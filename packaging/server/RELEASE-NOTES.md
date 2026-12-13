@@ -4,7 +4,7 @@ First public release of Chiron, the self-hosted AI learning and workspace that r
 
 ## 🔧 Fixes in this rebuild
 
-The 0.1.0 server and Docker packages were rebuilt with the fixes from the first days of public use. The app shows its build next to the version, for example Chiron 0.1.0 (a1b2c3d) in the footer and Settings > About, so rebuilds of the same version can be told apart. Server installs can update in place from Settings > About; the updater checks the app version and build, shows the version changelog and the fix-build changelog from commits, and backs up your data first.
+The 0.1.0 server and Docker packages were rebuilt with the fixes from the first days of public use. The app shows its build next to the version, for example Chiron 0.1.0 (a1b2c3d) in the footer and Settings > About, so rebuilds of the same version can be told apart. Server installs can update in place from Settings > About; the updater checks the app version and build, shows the version changelog and the fix-build changelog from commits, and backs up your data first. If the app does not come back within a minute after updating from the previous build, start it once with `~/chiron/tools/start.sh`; the restart fix is in this build.
 
 - Library uploads show skeleton rows with a progress bar, percentage, and uploaded size out of the total; failed uploads can be retried.
 - Book downloads run in the Library downloader, not inside the agent. The agent searches, starts the download, and reports a compact status; progress shows in the Library. If Gutendex is unreachable, downloads fall back to Project Gutenberg directly, then to a copy of the same title on Open Library / Internet Archive.
