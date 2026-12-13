@@ -699,6 +699,7 @@ const STRINGS_B = {
   'update.upToDate': S('Sudah versi dan build terbaru.', 'You are on the latest version and build.'),
   'update.changelogVersion': S('Changelog versi', 'Version changelog'),
   'update.changelogRebuild': S('Changelog build perbaikan', 'Fix-build changelog'),
+  'update.installedBuildCommit': S('Commit build terpasang', 'Installed build commit'),
   'update.apply': S('Update sekarang', 'Update now'),
   'update.confirmTitle': S('Update Chiron?', 'Update Chiron?'),
   'update.confirmBody': S('Data dicadangkan dulu, lalu paket terbaru diunduh, checksum diverifikasi, dipasang, dan aplikasi restart. Jangan tutup halaman ini selama proses berjalan.', 'Your data is backed up first, then the latest package is downloaded, its checksum verified, installed, and the app restarts. Keep this page open while it runs.'),

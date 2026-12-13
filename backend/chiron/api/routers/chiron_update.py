@@ -112,16 +112,44 @@ def _ver_tuple(v: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
 
 
-def _split_changelog(body: str) -> tuple[str, str]:
-    """(version changelog, rebuild changelog) from release notes."""
-    rebuild = ""
-    m = re.search(r"(?ms)^##[^\n]*[Rr]ebuild[^\n]*\n(.*?)(?=^## |\Z)",
-                  body or "")
-    version = body or ""
-    if m:
-        rebuild = m.group(1).strip()
-        version = (body[:m.start()] + body[m.end():]).strip()
-    return version, rebuild
+def _version_changelog(body: str) -> str:
+    """Release notes without any rebuild section; builds use commits."""
+    return re.sub(r"(?ms)^##[^\n]*[Rr]ebuild[^\n]*\n.*?(?=^## |\Z)",
+                  "", body or "").strip()
+
+
+def _commit_entry(c: dict) -> dict:
+    msg = ((c.get("commit") or {}).get("message") or "").strip()
+    return {"sha": (c.get("sha") or "")[:7],
+            "title": msg.splitlines()[0] if msg else "",
+            "url": c.get("html_url") or ""}
+
+
+async def _build_commits(client: httpx.AsyncClient, current: str,
+                         latest_sha: str) -> list[dict]:
+    """Commits between the installed build and the latest build.
+
+    Same or unknown installed build: the latest commit alone, as
+    context. A failed lookup yields no list rather than invented text.
+    """
+    if not latest_sha:
+        return []
+    current = (current or "").strip().lower()
+    try:
+        if re.fullmatch(r"[0-9a-f]{7,40}", current) and \
+                not latest_sha.startswith(current):
+            r = await client.get(
+                f"{API}/compare/{current}...{latest_sha}",
+                headers=HEADERS)
+            r.raise_for_status()
+            commits = r.json().get("commits") or []
+            return [_commit_entry(c) for c in reversed(commits[-100:])]
+        r = await client.get(f"{API}/commits/{latest_sha}",
+                             headers=HEADERS)
+        r.raise_for_status()
+        return [_commit_entry(r.json())]
+    except Exception:
+        return []
 
 
 async def _latest(client: httpx.AsyncClient) -> dict:
@@ -132,6 +160,7 @@ async def _latest(client: httpx.AsyncClient) -> dict:
         raise HTTPException(502, "No stable release found")
     tag = rel.get("tag_name") or ""
     build = ""
+    build_sha = ""
     try:
         ref = await client.get(f"{API}/git/ref/tags/{tag}",
                                headers=HEADERS)
@@ -143,18 +172,19 @@ async def _latest(client: httpx.AsyncClient) -> dict:
                                    headers=HEADERS)
             ann.raise_for_status()
             sha = (ann.json().get("object") or {}).get("sha") or sha
+        build_sha = sha
         build = sha[:7]
     except Exception:
         pass
-    version_log, rebuild_log = _split_changelog(rel.get("body") or "")
     return {
         "version": tag.lstrip("v"),
         "build": build,
+        "build_sha": build_sha,
         "name": rel.get("name"),
         "published_at": rel.get("published_at"),
         "url": rel.get("html_url"),
-        "changelog_version": version_log,
-        "changelog_rebuild": rebuild_log,
+        "changelog_version": _version_changelog(rel.get("body") or ""),
+        "changelog_commits": [],
         "assets": [{"name": a.get("name"),
                     "url": a.get("browser_download_url"),
                     "size": a.get("size") or 0}
@@ -168,6 +198,8 @@ async def check(version: str = "", build: str = "",
     async with httpx.AsyncClient(timeout=20, follow_redirects=True, trust_env=False) as c:
         try:
             latest = await _latest(c)
+            latest["changelog_commits"] = await _build_commits(
+                c, build, latest.pop("build_sha", ""))
         except HTTPException:
             raise
         except Exception as e:
@@ -424,6 +456,7 @@ async def apply(body: ApplyBody,
                       error="", done=False, mode=mode)
     async with httpx.AsyncClient(timeout=20, follow_redirects=True, trust_env=False) as c:
         latest = await _latest(c)
+    latest.pop("build_sha", None)
 
     def run() -> None:
         try:

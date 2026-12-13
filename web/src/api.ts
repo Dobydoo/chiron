@@ -1779,7 +1779,8 @@ export interface UpdateInfo {
   latest: {
     version: string; build: string; name: string | null
     published_at: string | null; url: string | null
-    changelog_version: string; changelog_rebuild: string
+    changelog_version: string
+    changelog_commits: { sha: string; title: string; url: string }[]
   }
   update_available: boolean
   update_kind: 'version' | 'rebuild' | null

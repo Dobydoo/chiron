@@ -69,9 +69,21 @@ export function UpdatePanel() {
         <details className="update-log"><summary>{t('update.changelogVersion')} {info.latest.version}</summary>
           <pre>{info.latest.changelog_version}</pre></details>
       )}
-      {info?.latest.changelog_rebuild && (
-        <details className="update-log"><summary>{t('update.changelogRebuild')}</summary>
-          <pre>{info.latest.changelog_rebuild}</pre></details>
+      {info && info.latest.changelog_commits.length > 0 && (
+        <details className="update-log" open={info.update_kind === 'rebuild'}>
+          <summary>{info.update_available
+            ? t('update.changelogRebuild') : t('update.installedBuildCommit')}</summary>
+          <ul className="update-commits">
+            {info.latest.changelog_commits.map((c) => (
+              <li key={c.sha}>
+                <code>{c.sha}</code>
+                {c.url
+                  ? <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
+                  : <span>{c.title}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <p className="desc">{info?.last_backup
         ? t('update.lastBackup', { when: fmtDate(info.last_backup.at) })
