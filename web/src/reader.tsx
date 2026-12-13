@@ -13,6 +13,8 @@ import { activeLang, translate, useT } from './i18n'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
+const READER_SPREAD_MIN_WIDTH = 880
+
 interface EntryMeta { id: string; filename: string; mime_type: string }
 
 async function fetchEntry(id: string): Promise<EntryMeta> {
@@ -109,7 +111,7 @@ function PdfBook({ fileId }: { fileId: string }) {
         setDoc(pdf); setNumPages(pdf.numPages)
         const positions = await getReadingPositions()
         const saved = positions[fileId]?.page
-        if (saved && saved >= 1 && saved <= pdf.numPages) setPage(saved % 2 === 0 ? saved - 1 : saved)
+        if (saved && saved >= 1 && saved <= pdf.numPages) setPage(saved)
       } catch {
         if (!cancelled) setErr(t('reader.pdfFail'))
       }
@@ -121,7 +123,7 @@ function PdfBook({ fileId }: { fileId: string }) {
     const el = wrapRef.current
     if (!el) return
     const measure = () => {
-      setSpread(el.clientWidth >= 660)
+      setSpread(el.clientWidth >= READER_SPREAD_MIN_WIDTH + 112)
       setStage({ w: el.clientWidth, h: el.clientHeight })
     }
     measure()
@@ -129,6 +131,11 @@ function PdfBook({ fileId }: { fileId: string }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [doc])
+
+  useEffect(() => {
+    if (!doc || !spread) return
+    setPage((p) => (p <= 1 || p % 2 === 0 ? p : p - 1))
+  }, [doc, spread])
 
   const renderPage = useCallback(async (n: number): Promise<string> => {
     const cache = cacheRef.current
@@ -151,8 +158,8 @@ function PdfBook({ fileId }: { fileId: string }) {
     let live = true
     ;(async () => {
       await renderPage(page)
-      if (spread) await renderPage(page + 1)
-      await renderPage(page + 2)
+      if (spread && page > 1) await renderPage(page + 1)
+      await renderPage(page + (spread ? 2 : 1))
       if (live) force((x) => x + 1)
     })()
     return () => { live = false }
@@ -168,15 +175,14 @@ function PdfBook({ fileId }: { fileId: string }) {
 
   const flip = useCallback(async (dir: 1 | -1) => {
     if (!doc || flipping) return
-    const step = spread ? 2 : 1
-    const target = page + dir * step
+    const target = !spread ? page + dir : dir === 1 ? (page === 1 ? 2 : page + 2) : (page === 2 ? 1 : page - 2)
     if (target < 1 || target > numPages) return
     const sheet = sheetRef.current
     if (!sheet) { setPage(target); return }
 
-    const front = dir === 1 ? await renderPage(spread ? page + 1 : page) : await renderPage(page)
-    const back = dir === 1 ? await renderPage(target) : await renderPage(spread ? target + 1 : target)
-    if (spread && dir === 1) await renderPage(target + 1)
+    const front = dir === 1 ? await renderPage(spread && page > 1 ? page + 1 : page) : await renderPage(page)
+    const back = dir === 1 ? await renderPage(target) : await renderPage(spread && target > 1 ? target + 1 : target)
+    if (spread && dir === 1 && target > 1) await renderPage(target + 1)
     if (spread && dir === -1) await renderPage(target)
     const frontEl = sheet.children[0] as HTMLElement
     const backEl = sheet.children[1] as HTMLElement
@@ -208,14 +214,15 @@ function PdfBook({ fileId }: { fileId: string }) {
   if (err) return <div className="app-pad"><p className="err">{err}</p></div>
   if (!doc) return <div className="app-pad"><p>{t('reader.loadingBook')}</p></div>
 
-  const left = img(page)
-  const right = spread ? img(page + 1) : ''
+  const coverSpread = spread && page === 1
+  const left = coverSpread ? '' : img(page)
+  const right = spread ? img(coverSpread ? 1 : page + 1) : ''
 
   const PAD_X = stage.w > 0 && stage.w <= 640 ? 46 : 64, PAD_Y = 14
   const availW = Math.max(0, stage.w - PAD_X * 2)
   const availH = Math.max(0, stage.h - PAD_Y * 2)
-  const aL = aspectsRef.current.get(page) ?? pageAspect
-  const aR = spread ? (aspectsRef.current.get(page + 1) ?? pageAspect) : 0
+  const aL = aspectsRef.current.get(coverSpread ? 1 : page) ?? pageAspect
+  const aR = spread ? (aspectsRef.current.get(coverSpread ? 1 : page + 1) ?? pageAspect) : 0
   let pageH = availH
   let leftW = pageH * aL
   let rightW = spread ? pageH * aR : 0
@@ -240,7 +247,7 @@ function PdfBook({ fileId }: { fileId: string }) {
               </div>
               {spread && (
                 <div style={{ width: rightW, height: pageH, flex: 'none', background: '#fff', borderLeft: '1px solid rgba(0,0,0,0.07)' }}>
-                  {right && <img src={right} alt={t('reader.pageAlt', { n: page + 1 })} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', background: '#fff' }} draggable={false} />}
+                  {right && <img src={right} alt={t('reader.pageAlt', { n: coverSpread ? 1 : page + 1 })} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', background: '#fff' }} draggable={false} />}
                 </div>
               )}
               {
@@ -259,7 +266,7 @@ function PdfBook({ fileId }: { fileId: string }) {
           <Icon name="chevron-left" size={22} />
         </button>
         <button className="reader-nav reader-nav-next" aria-label={t('reader.next')} title={t('reader.next')}
-          onClick={() => void flip(1)} disabled={page + (spread ? 2 : 1) > numPages || flipping}>
+          onClick={() => void flip(1)} disabled={(spread ? (page === 1 ? 2 : page + 2) : page + 1) > numPages || flipping}>
           <Icon name="chevron-right" size={22} />
         </button>
       </div>
@@ -268,7 +275,7 @@ function PdfBook({ fileId }: { fileId: string }) {
           <Icon name="square-pen" size={15} />{t('sign.open')}
         </button>
         <span style={{ flex: 1, textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>
-          {t('reader.pageOf', { label: spread && page + 1 <= numPages ? `${page}–${page + 1}` : String(page), total: numPages })}
+          {t('reader.pageOf', { label: spread && page > 1 && page + 1 <= numPages ? `${page}–${page + 1}` : String(page), total: numPages })}
         </span>
       </div>
       {signing && (
@@ -541,7 +548,7 @@ interface EpubRendition {
   display: (target?: string) => Promise<void>
   next: () => void
   prev: () => void
-  on: (event: string, cb: (loc: { start: { cfi: string; percentage: number } }) => void) => void
+  on: (event: string, cb: (loc: { start: { cfi: string; percentage: number; index?: number } }) => void) => void
   resize: (width: number, height: number) => void
   themes: {
     register: (name: string, rules: Record<string, Record<string, string>>) => void
@@ -623,6 +630,8 @@ function EpubBook({ fileId }: { fileId: string }) {
   const [progress, setProgress] = useState<number | null>(0)
   const [label, setLabel] = useState(() => translate(activeLang(), 'reader.loadingBook'))
   const [curl, setCurl] = useState<CurlState | null>(null)
+  const [spread, setSpread] = useState(false)
+  const [atCover, setAtCover] = useState(false)
   const dragRef = useRef<{ id: number; startX: number; startY: number; dir: 0 | 1 | -1; active: boolean } | null>(null)
   const curlRef = useRef<CurlState | null>(null)
   const settleRef = useRef(0)
@@ -644,6 +653,7 @@ function EpubBook({ fileId }: { fileId: string }) {
       if (w < 50 || h < 50) return
       if (Math.abs(w - sizeRef.current.w) <= 1 && Math.abs(h - sizeRef.current.h) <= 1) return
       sizeRef.current = { w, h }
+      setSpread(w >= READER_SPREAD_MIN_WIDTH)
       if (displayedRef.current) rendRef.current?.resize(w, h)
     }
     const ro = new ResizeObserver(() => {
@@ -696,7 +706,8 @@ function EpubBook({ fileId }: { fileId: string }) {
         const initW = Math.max(50, Math.floor(host.clientWidth))
         const initH = Math.max(50, Math.floor(host.clientHeight))
         sizeRef.current = { w: initW, h: initH }
-        const rendition = book.renderTo(host, { width: initW, height: initH, flow: 'paginated', spread: 'none' })
+        setSpread(initW >= READER_SPREAD_MIN_WIDTH)
+        const rendition = book.renderTo(host, { width: initW, height: initH, flow: 'paginated', spread: 'auto', minSpreadWidth: READER_SPREAD_MIN_WIDTH })
         rendRef.current = rendition
         const imgRules = {
           width: 'auto !important', height: 'auto !important',
@@ -715,6 +726,7 @@ function EpubBook({ fileId }: { fileId: string }) {
         })
         rendition.themes.select(themeRef.current)
         rendition.on('relocated', (loc) => {
+          setAtCover((loc.start.index ?? -1) === 0)
           setLabel(tRef.current('reader.epubPosition', { pct: (Math.round((loc.start.percentage ?? 0) * 1000) / 10).toFixed(0) }))
           void saveReadingPosition(fileId, { cfi: loc.start.cfi, fraction: loc.start.percentage })
         })
@@ -734,6 +746,7 @@ function EpubBook({ fileId }: { fileId: string }) {
           const h = Math.floor(hostNow.clientHeight)
           if (w >= 50 && h >= 50 && (Math.abs(w - sizeRef.current.w) > 1 || Math.abs(h - sizeRef.current.h) > 1)) {
             sizeRef.current = { w, h }
+            setSpread(w >= READER_SPREAD_MIN_WIDTH)
             rendition.resize(w, h)
           }
         }
@@ -875,13 +888,13 @@ function EpubBook({ fileId }: { fileId: string }) {
 
   return (
     <div className="epub-reader">
-      <div className="epub-stage" tabIndex={0}
+      <div className={`epub-stage${spread ? ' spread' : ''}`} tabIndex={0}
         onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) pointerDown(e) }}
         onPointerMove={(e) => { if (dragRef.current?.active) e.preventDefault(); pointerMove(e) }}
         onPointerUp={(e) => pointerUp(e)}
         onPointerCancel={(e) => pointerUp(e)}
         onKeyDown={(e) => keyTurn(e)}>
-        <div ref={hostRef} className="epub-host" />
+        <div ref={hostRef} className={`epub-host${spread && atCover ? ' cover-right' : ''}`} />
         {progress !== null && !err && (
           <div className="epub-loading" role="status">
             <p>{t('reader.loadingBook')}{progress > 0 ? ` ${progress}%` : ''}</p>
