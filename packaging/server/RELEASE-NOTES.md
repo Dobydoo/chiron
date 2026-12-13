@@ -4,24 +4,32 @@ First public release of Chiron, the self-hosted AI learning and workspace that r
 
 ## 🔧 Fixes in this rebuild
 
-The 0.1.0 packages were rebuilt with the fixes from the first day of public use. The app now shows its build next to the version, for example Chiron 0.1.0 (a1b2c3d) in the footer and Settings > About, so rebuilds of the same version can be told apart.
+The 0.1.0 server and Docker packages were rebuilt with the fixes from the first days of public use. The app shows its build next to the version, for example Chiron 0.1.0 (a1b2c3d) in the footer and Settings > About, so rebuilds of the same version can be told apart. Server installs can update in place from Settings > About; the updater checks the app version and build, shows the version changelog and the fix-build changelog from commits, and backs up your data first.
 
-- The setup wizard is a wide landscape card on desktop with aligned fields and helper text; the first tour step points at Settings.
-- Dialogs no longer overflow floating windows; they scroll inside and keep their buttons reachable.
-- Chat progress follows the active step, Thinking sits below the progress bar with a capped auto-scrolling height, and panel scrollbars stay hidden without arrow buttons.
-- Glass clarity and UI opacity now apply to the whole window body, not only the top bar.
-- Stacked buttons keep their normal height instead of squashing.
-- The Memory map is a 3D fact graph you can rotate, zoom, and search.
-- An in-app updater checks the app version and build, shows the version changelog and the fix-build changelog from commits, and updates the server in place with a data backup first. The build version in the footer is clickable to check for updates, and Settings > About has a Check update button.
-- The duplicate Conversations list under Reminder is gone; chat history lives in the Chat accordion.
+- Library uploads show skeleton rows with a progress bar, percentage, and uploaded size out of the total; failed uploads can be retried.
+- Book downloads run in the Library downloader, not inside the agent. The agent searches, starts the download, and reports a compact status; progress shows in the Library. If Gutendex is unreachable, downloads fall back to Project Gutenberg directly, then to a copy of the same title on Open Library / Internet Archive.
+- Browser spellcheck no longer underlines every Indonesian word in the composer.
+- Chat shows the progress panel and Thinking immediately when you send, your message shows Sending / Sent / Failed with retry, and agent narration appears live in the bubble, replaced by the next narration and finally by the clean answer. Earlier narration stays available as process notes in the progress panel.
+- The EPUB reader validates the file before opening, shows download progress, times out with an error and retry instead of a blank white page, and follows the app theme.
+- The reader follows the window size on maximize, restore, and resize, shows one or two pages by window width with the cover on the right of the spine, and turns pages with a paper fold that follows the first point you drag, with the mirrored text on the flap and the next page revealed underneath. Previous and next arrows sit below, flanking the progress indicator, and the left and right arrow keys turn pages while the reader window is active.
 
-Build changelog (commits since the previous 0.1.0 build, 268784f):
+Build changelog (commits since the previous 0.1.0 build, be1ef2c):
 
-- a89d873 In-app updater with manual backup, compact code comments
-- 4db123d Sidebar: drop duplicate conversations, clickable build version
-- 13807ce Updater: fix-build changelog from commits
+- 58b8e22 Library: upload skeleton rows with progress
+- a8088a2 Library: run book downloads in the Library downloader
+- 6524187 Composer: disable browser spellcheck
+- 0ccb865 Chat: keep agent narration in the progress panel, final answer only in the bubble
+- 00a811c Chat: instant progress panel and send status
+- d52de01 Chat: live narration in the bubble, replaced by the next segment
+- 6cd3048 Library: Gutenberg download fallback when Gutendex is unreachable
+- 476a1a8 Reader: EPUB loading validation, timeout, dark theme, side arrows
+- f8eb116 Reader: EPUB follows window size, page-curl drag, arrow keys
+- 74cdf36 Reader: one or two pages by window width
+- c0635f6 Reader: arrow keys anywhere in active window, bottom nav, natural page fold
+- b8f6de9 Desktop: offline replica for connect mode with two-way sync
+- a3d0a26 Reader: Apple Books page curl with mirrored flap and reveal
 
-Desktop installers attached to this release are from the previous build (268784f). Fixes after that build reach the desktop app with 0.1.1, so the desktop packages are not rebuilt for every server fix.
+Desktop installers attached to this release are from the previous build (268784f). Fixes after that build, including the desktop offline replica for connect mode, reach the desktop app with 0.1.1, so the desktop packages are not rebuilt for every server fix.
 
 ## 🖥️ Install (Linux server)
 
