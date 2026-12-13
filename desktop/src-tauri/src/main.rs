@@ -18,11 +18,14 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
 
 const LOCAL_PORT: u16 = 8765;
+const REPLICA_PORT: u16 = 8766;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
 struct Config {
     mode: Option<String>,
     server: Option<String>,
+    username: Option<String>,
 }
 
 struct Backend(Mutex<Option<Child>>);
@@ -111,7 +114,7 @@ fn force_auth_on(home: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn start_local_backend(app: &AppHandle, slot: &Mutex<Option<Child>>) -> Result<(), String> {
+fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, port: u16, replica: bool) -> Result<(), String> {
     if slot.lock().unwrap().is_some() {
         return Ok(());
     }
@@ -130,10 +133,16 @@ fn start_local_backend(app: &AppHandle, slot: &Mutex<Option<Child>>) -> Result<(
     if !backend.join("chiron").is_dir() {
         return Err("Bundled backend is missing from this install.".into());
     }
-    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let base_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let data_dir = if home_name.is_empty() { base_dir.clone() } else { base_dir.join(home_name) };
     fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&data_dir, fs::Permissions::from_mode(0o700));
+    }
 
-    let venv = data_dir.join("venv");
+    let venv = base_dir.join("venv");
     let py = venv_python(&venv);
     if !py.exists() {
         let system_py = find_python()?;
@@ -163,9 +172,10 @@ fn start_local_backend(app: &AppHandle, slot: &Mutex<Option<Child>>) -> Result<(
     force_auth_on(&data_dir)?;
     let child = Command::new(&py)
         .args(["-m", "chiron", "serve", "--host", "127.0.0.1", "--port"])
-        .arg(LOCAL_PORT.to_string())
+        .arg(port.to_string())
         .current_dir(&backend)
         .env("CHIRON_HOME", &data_dir)
+        .env("CHIRON_DESKTOP_REPLICA", if replica { "1" } else { "0" })
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -174,12 +184,39 @@ fn start_local_backend(app: &AppHandle, slot: &Mutex<Option<Child>>) -> Result<(
 
     let deadline = Instant::now() + Duration::from_secs(120);
     while Instant::now() < deadline {
-        if TcpStream::connect(("127.0.0.1", LOCAL_PORT)).is_ok() {
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(400));
     }
     Err("The local Chiron backend did not start in time.".into())
+}
+
+fn start_local_backend(app: &AppHandle, slot: &Mutex<Option<Child>>) -> Result<(), String> {
+    start_backend(app, slot, "", LOCAL_PORT, false)
+}
+
+/// POST JSON to the local replica backend (plain HTTP on loopback only).
+fn replica_connect(server: &str, username: &str, password: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let body = serde_json::json!({"server": server, "username": username, "password": password}).to_string();
+    let mut stream = TcpStream::connect(("127.0.0.1", REPLICA_PORT))
+        .map_err(|e| format!("local replica is not running: {e}"))?;
+    stream.set_read_timeout(Some(Duration::from_secs(180))).ok();
+    let req = format!(
+        "POST /api/chiron/sync/connect HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(), body
+    );
+    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp).map_err(|e| e.to_string())?;
+    if resp.starts_with("HTTP/1.1 200") || resp.starts_with("HTTP/1.0 200") {
+        Ok(())
+    } else if resp.contains("401") {
+        Err("Server rejected those credentials.".into())
+    } else {
+        Err("Could not pair with the server. Check the address and that the server is updated.".into())
+    }
 }
 
 #[tauri::command]
@@ -188,17 +225,42 @@ async fn choose_mode(
     state: State<'_, Backend>,
     mode: String,
     server: Option<String>,
+    username: Option<String>,
+    password: Option<String>,
 ) -> Result<(), String> {
     match mode.as_str() {
         "client" => {
+            // Connect mode runs the bundled backend as an offline replica
+            // of the server account: the webview always talks to the local
+            // replica, which syncs with the server when it is reachable
+            // and keeps working (notes, tasks, practice, library) when
+            // the server is down.
             let raw = server.clone().ok_or("server address is required")?;
             let url = if raw.starts_with("http://") || raw.starts_with("https://") {
                 raw
             } else {
                 format!("https://{raw}")
             };
-            save_config(&app, &Config { mode: Some(mode), server: Some(url.clone()) })?;
-            navigate(&app, &url)
+            let app2 = app.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let slot = Mutex::new(state.0.lock().unwrap().take());
+            std::thread::spawn(move || {
+                let result = start_backend(&app2, &slot, "offline-replica", REPLICA_PORT, true);
+                let child = slot.lock().unwrap().take();
+                let _ = tx.send((result, child));
+            });
+            let (result, child) = rx.recv().map_err(|e| e.to_string())?;
+            *state.0.lock().unwrap() = child;
+            result?;
+            if let (Some(user), Some(pass)) = (username.clone(), password.clone()) {
+                if !user.is_empty() && !pass.is_empty() {
+                    replica_connect(&url, &user, &pass)?;
+                }
+            }
+            save_config(&app, &Config {
+                mode: Some(mode), server: Some(url), username: username.clone(),
+            })?;
+            navigate(&app, &format!("http://127.0.0.1:{REPLICA_PORT}"))
         }
         "local" => {
             let app2 = app.clone();
@@ -214,7 +276,7 @@ async fn choose_mode(
             let (result, child) = rx.recv().map_err(|e| e.to_string())?;
             *state.0.lock().unwrap() = child;
             result?;
-            save_config(&app, &Config { mode: Some(mode), server: None })?;
+            save_config(&app, &Config { mode: Some(mode), server: None, username: None })?;
             navigate(&app, &format!("http://127.0.0.1:{LOCAL_PORT}"))
         }
         _ => Err(format!("unknown mode: {mode}")),

@@ -21,7 +21,9 @@
   .card strong { display:block; font-size:16px; margin-bottom:4px; }
   .card span { color:var(--muted); font-size:14px; line-height:1.5; }
   .row { display:none; gap:8px; margin:4px 0 16px; animation: rise .3s ease both; }
-  .row.open { display:flex; }
+  .row.open { display:flex; flex-wrap:wrap; }
+  .row input { min-width:0; }
+  .row #server { flex-basis:100%; }
   input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
           background:var(--card); color:var(--text); font:inherit; }
   input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
@@ -46,11 +48,13 @@
 
   <button class="card" id="client">
     <strong>Connect to my Chiron server</strong>
-    <span>Client mode. Point this app at a Chiron server you already run, on your network or on the internet.</span>
+    <span>Client mode. Point this app at a Chiron server you already run. A local copy keeps your library, notes, tasks, and practice working when the server is down, and syncs back automatically when it returns.</span>
   </button>
 
   <div class="row" id="server-row">
     <input id="server" type="url" placeholder="https://chiron.example.com" autocomplete="url">
+    <input id="username" type="text" placeholder="Username" autocomplete="username">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
     <button class="go" id="connect">Connect</button>
   </div>
 
@@ -62,12 +66,13 @@
   const status = document.getElementById('status');
   const say = (t) => { status.textContent = t; };
 
-  async function go(mode, server) {
+  async function go(mode, server, username, password) {
     try {
       say(mode === 'local'
         ? 'Starting Chiron on this computer. First start can take a few minutes.'
-        : 'Connecting to your server.');
-      await invoke('choose_mode', { mode, server: server || null });
+        : 'Connecting and syncing your local copy. First sync can take a while.');
+      await invoke('choose_mode', { mode, server: server || null,
+        username: username || null, password: password || null });
     } catch (e) { say(String(e)); }
   }
 
@@ -78,8 +83,11 @@
   });
   document.getElementById('connect').addEventListener('click', () => {
     const v = document.getElementById('server').value.trim();
+    const u = document.getElementById('username').value.trim();
+    const pw = document.getElementById('password').value;
     if (!v) { say('Enter your server address first.'); return; }
-    go('client', v);
+    if (!u || !pw) { say('Enter your server username and password to pair the offline copy.'); return; }
+    go('client', v, u, pw);
   });
 
   // Returning user: resume the saved mode without showing the picker.

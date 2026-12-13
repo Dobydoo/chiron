@@ -10,6 +10,7 @@ import { Icon, type IconName } from './icons'
 import { Dialog, Dropdown, useTheme, useUiPrefs } from './ui'
 import { initAppearanceSync } from './prefsync'
 import { AppGate } from './pinpad'
+import { SyncStatusPill } from './syncStatus'
 import { AppErrorBoundary } from './boundary'
 import { fetchPrivacyStatus, lockNow, startPrivacyAutoLock, type PrivacyScope } from './privacy'
 import {
@@ -1265,6 +1266,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
                 <Icon name="square-pen" size={16} />
                 {t('shell.newChat')}
               </button>
+              <SyncStatusPill />
               <button type="button" className="side-version" onClick={() => setUpdateOpen(true)}
                 title={t('update.check')} aria-label={`${APP_VERSION_LABEL}. ${t('update.check')}`}>
                 {APP_VERSION_LABEL}

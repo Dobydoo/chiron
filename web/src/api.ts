@@ -53,7 +53,32 @@ export async function login(username: string, password: string): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
+  // Desktop offline replica: logout revokes the sync token and wipes
+  // the local copy. On a normal server this endpoint 404s harmlessly.
+  await req('/api/chiron/sync/disconnect', { method: 'POST' }).catch(() => undefined)
   await req('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
+}
+
+export interface SyncStatus {
+  configured: boolean
+  state: string
+  pending: number
+  server?: string
+  last_sync_at?: number
+  conflicts?: Array<{ path: string; kind: string; conflict_copy?: string }>
+}
+
+export async function getSyncStatus(): Promise<SyncStatus | null> {
+  const r = await req('/api/chiron/sync/status').catch(() => null)
+  if (!r || !r.ok) return null
+  return r.json()
+}
+
+export async function syncNow(): Promise<SyncStatus> {
+  const r = await req('/api/chiron/sync/now', { method: 'POST' })
+  if (!r.ok) throw new Error('sync failed')
+  const d = await r.json()
+  return { configured: true, ...d }
 }
 
 export interface HermesDetect {

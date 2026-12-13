@@ -307,6 +307,7 @@ async def lifespan(app: FastAPI):
         _asyncio.create_task(_google_sync_periodic()),
         _asyncio.create_task(_study_plan_periodic()),
         _asyncio.create_task(_telemetry_periodic()),
+        _asyncio.create_task(_offline_sync_periodic()),
     ]
     logger.info("Chiron periodic background tasks started")
 
@@ -641,6 +642,11 @@ app.include_router(_chiron_telemetry_router)
 from chiron.api.routers.chiron_update import router as _chiron_update_router  # noqa: E402
 
 app.include_router(_chiron_update_router)
+
+from chiron.api.routers.chiron_sync import periodic_sync_task as _offline_sync_periodic  # noqa: E402
+from chiron.api.routers.chiron_sync import router as _chiron_sync_router  # noqa: E402
+
+app.include_router(_chiron_sync_router)
 
 
 try:
