@@ -46,6 +46,7 @@ env:
 jobs:
   build:
     name: Desktop (${{ matrix.platform }})
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-desktop]')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -263,6 +264,7 @@ jobs:
 
   arch:
     name: Desktop (arch)
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-desktop]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     container: archlinux:latest
@@ -361,9 +363,11 @@ jobs:
   release:
     name: Attach installers to the release
     if: >-
-      github.ref_type == 'tag' ||
+      (github.ref_type == 'tag' ||
       inputs.attach_to_release != '' ||
-      contains(github.event.head_commit.message, '[attach-release]')
+      contains(github.event.head_commit.message, '[attach-release]')) &&
+      (github.event_name == 'workflow_dispatch' ||
+      !contains(github.event.head_commit.message, '[skip-desktop]'))
     needs: [build, arch]
     runs-on: ubuntu-latest
     timeout-minutes: 15

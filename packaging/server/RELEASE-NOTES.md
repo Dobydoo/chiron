@@ -12,6 +12,16 @@ The 0.1.0 packages were rebuilt with the fixes from the first day of public use.
 - Glass clarity and UI opacity now apply to the whole window body, not only the top bar.
 - Stacked buttons keep their normal height instead of squashing.
 - The Memory map is a 3D fact graph you can rotate, zoom, and search.
+- An in-app updater checks the app version and build, shows the version changelog and the fix-build changelog from commits, and updates the server in place with a data backup first. The build version in the footer is clickable to check for updates, and Settings > About has a Check update button.
+- The duplicate Conversations list under Reminder is gone; chat history lives in the Chat accordion.
+
+Build changelog (commits since the previous 0.1.0 build, 268784f):
+
+- a89d873 In-app updater with manual backup, compact code comments
+- 4db123d Sidebar: drop duplicate conversations, clickable build version
+- 13807ce Updater: fix-build changelog from commits
+
+Desktop installers attached to this release are from the previous build (268784f). Fixes after that build reach the desktop app with 0.1.1, so the desktop packages are not rebuilt for every server fix.
 
 ## 🖥️ Install (Linux server)
 
