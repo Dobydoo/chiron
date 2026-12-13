@@ -1090,11 +1090,16 @@ class FindBooksTool(BaseTool):
                 "agent never downloads book bytes itself and must not use exec, "
                 "curl, or a shell for books. action='status' takes "
                 "`download_id` (or source + book_id) and returns the Library "
-                "downloader's structured status. Only claim a book is saved "
+                "downloader's structured status. For download, also pass "
+                "`title` and `authors` from the search result so Library "
+                "rows and same-title fallback keep the real metadata. "
+                "Only claim a book is saved "
                 "when status is 'done' or 'already'; if it is queued, "
                 "downloading, or processing, call status again or tell the user "
-                "progress is visible in Library. Only has_download=true rows "
-                "can be downloaded."
+                "progress is visible in Library. If status is 'failed', "
+                "report the structured error plainly and offer retry; "
+                "never describe a failed download as a truncated result. "
+                "Only has_download=true rows can be downloaded."
             ),
             parameters=[
                 ToolParameter(
@@ -1134,6 +1139,19 @@ class FindBooksTool(BaseTool):
                     type="string",
                     description="download/status: the book_id from the search result.",
                     required=False,
+                ),
+                ToolParameter(
+                    name="title",
+                    type="string",
+                    description="download: book title from the search result.",
+                    required=False,
+                ),
+                ToolParameter(
+                    name="authors",
+                    type="array",
+                    description="download: author names from the search result.",
+                    required=False,
+                    items={"type": "string"},
                 ),
                 ToolParameter(
                     name="download_id",
@@ -1222,10 +1240,22 @@ class FindBooksTool(BaseTool):
         book_id = str(kwargs.get("book_id") or "").strip()
         if source not in ("gutenberg", "openlibrary", "archive") or not book_id:
             return _fail("Untuk mengunduh, sebutkan source dan book_id dari hasil pencarian.")
-        started = await start_book_download(user_id, source, book_id)
+        title = _clip_text(kwargs.get("title"), 300)
+        raw_authors = kwargs.get("authors") or []
+        if isinstance(raw_authors, str):
+            raw_authors = [raw_authors]
+        authors = [_clip_text(a, 120) for a in raw_authors if str(a).strip()][:5]
+        started = await start_book_download(user_id, source, book_id, title, authors)
         status = await wait_book_download(user_id, started["download_id"], timeout=100.0)
         payload = dict(status or started)
         payload["agent_downloaded"] = False
+        if payload.get("status") == "failed":
+            payload["message"] = (
+                f"Library download failed for {payload.get('title') or book_id}: "
+                f"{payload.get('error') or 'unknown error'}. Tell the user it "
+                "failed and can be retried from Library or by asking again; "
+                "do not say the result was truncated."
+            )
         return _structured_tool_result(payload, success=payload.get("status") != "failed")
 
     async def _status(self, user_id: str, kwargs: dict[str, Any]) -> ToolResult:
@@ -1244,4 +1274,11 @@ class FindBooksTool(BaseTool):
             )
         payload = dict(status)
         payload["agent_downloaded"] = False
+        if payload.get("status") == "failed":
+            payload["message"] = (
+                f"Library download failed for {payload.get('title') or 'this book'}: "
+                f"{payload.get('error') or 'unknown error'}. Tell the user it "
+                "failed and can be retried from Library or by asking again; "
+                "do not say the result was truncated."
+            )
         return _structured_tool_result(payload, success=payload.get("status") != "failed")

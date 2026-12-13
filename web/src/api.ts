@@ -439,6 +439,8 @@ export interface OADownload {
   library_file_id?: string | null
   location?: string
   downloader?: string
+  resolved_source?: string
+  fallback_from?: string
 }
 
 export type BookDownload = OADownload & {
@@ -508,11 +510,11 @@ export async function searchBooks(params: {
   return r.json()
 }
 
-export async function downloadBook(source: string, bookId: string, title = ''): Promise<BookDownload> {
+export async function downloadBook(source: string, bookId: string, title = '', authors: string[] = []): Promise<BookDownload> {
   const r = await req('/api/chiron/books/download', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, book_id: bookId, title }),
+    body: JSON.stringify({ source, book_id: bookId, title, authors }),
   })
   if (!r.ok) {
     const d = await r.json().catch(() => null) as { detail?: string } | null

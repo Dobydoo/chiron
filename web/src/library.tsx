@@ -589,7 +589,7 @@ export function LibraryApp() {
     if (!d.source || !d.book_id) return
     setDlWatch(true)
     try {
-      await downloadBook(d.source, d.book_id, d.title)
+      await downloadBook(d.source, d.book_id, d.title === d.book_id ? '' : d.title, d.authors ?? [])
       setDownloads(await fetchDownloads())
     } catch (ex) {
       toast({ kind: 'error', body: ex instanceof Error ? ex.message : t('bk.fail') })
@@ -1405,7 +1405,7 @@ function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
     setActing(b.book_key)
     onDownloadStart()
     try {
-      const res = await downloadBook(src, dlId, b.title)
+      const res = await downloadBook(src, dlId, b.title, b.authors)
       if (['done', 'already'].includes(res.status) && res.library_file_id) {
         setResults((prev) => prev.map((x) => (x.book_key === b.book_key
           ? { ...x, in_library: true, library_file_id: res.library_file_id ?? null }

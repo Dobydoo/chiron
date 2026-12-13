@@ -32,6 +32,7 @@ import asyncio
 import logging
 import os
 import re
+import xml.etree.ElementTree as ET
 import time
 from typing import Any
 from urllib.parse import quote
@@ -85,6 +86,8 @@ def _public_download(rec: dict[str, Any]) -> dict[str, Any]:
         "download_id": rec.get("id", ""),
         "source": rec.get("source", ""),
         "source_label": rec.get("source_label", ""),
+        "resolved_source": rec.get("resolved_source", ""),
+        "fallback_from": rec.get("fallback_from", ""),
         "book_id": rec.get("book_id", ""),
         "book_key": rec.get("book_key", ""),
         "title": rec.get("title", ""),
@@ -112,8 +115,13 @@ def _dl_record(
     source: str = "",
     book_id: str = "",
     title: str = "",
+    authors: list[str] | None = None,
     status: str = "queued",
 ) -> dict[str, Any]:
+    title = (title or "").strip()
+    if title == book_id:
+        title = ""
+    clean_authors = [str(a).strip()[:120] for a in (authors or []) if str(a).strip()][:5]
     mine = _downloads.setdefault(user_id, {})
     rec = mine.get(key)
     if rec is None or rec.get("status") in ("done", "already", "failed"):
@@ -123,8 +131,10 @@ def _dl_record(
             "source_label": _SOURCE_LABELS.get(source, ""),
             "book_id": book_id,
             "book_key": f"{source}:{book_id}" if source and book_id else "",
-            "title": title or book_id,
-            "authors": [],
+            "title": title or (f"Project Gutenberg #{book_id}" if source == "gutenberg" and book_id else book_id),
+            "authors": clean_authors,
+            "resolved_source": "",
+            "fallback_from": "",
             "format": "",
             "filename": "",
             "received": 0,
@@ -140,6 +150,8 @@ def _dl_record(
     else:
         if title:
             rec["title"] = title
+        if clean_authors:
+            rec["authors"] = clean_authors
         if source:
             rec["source"] = source
             rec["source_label"] = _SOURCE_LABELS.get(source, "")
@@ -227,6 +239,7 @@ def _openlibrary_base() -> str:
 async def _get_json(
     url: str,
     params: dict[str, Any] | list[tuple[str, str]] | None = None,
+    timeout: float = _SEARCH_TIMEOUT,
 ) -> dict[str, Any]:
     """One JSON GET; raises httpx errors / ValueError to the caller,
     which decides whether the failure is fatal (download resolve) or
@@ -235,7 +248,7 @@ async def _get_json(
     ``url`` itself — httpx replaces the URL query with ``params``
     whenever params is passed, even an empty dict."""
     async with httpx.AsyncClient(
-        timeout=_SEARCH_TIMEOUT, follow_redirects=True,
+        timeout=timeout, follow_redirects=True,
         verify=_SSL_CONTEXT, headers={"User-Agent": _USER_AGENT},
         proxy=_proxy_url(), trust_env=False,
     ) as client:
@@ -345,7 +358,7 @@ async def _search_gutendex(
     params: dict[str, Any] = {"search": q, "page": page}
     if lang:
         params["languages"] = lang
-    data = await _get_json(f"{_gutendex_base()}/books", params)
+    data = await _get_json(f"{_gutendex_base()}/books/", params)
     results = []
     for raw in data.get("results") or []:
         if not isinstance(raw, dict):
@@ -574,6 +587,7 @@ class BookBody(BaseModel):
     source: str
     book_id: str
     title: str = ""
+    authors: list[str] = []
 
 
 def _verify_magic(data: bytes, kind: str) -> bool:
@@ -654,8 +668,44 @@ async def _stream_book(
     return data
 
 
-async def _resolve_gutenberg(book_id: str) -> tuple[str, str, dict[str, Any]]:
-    """(url, kind, ref-fields) from a fresh Gutendex record."""
+async def _gutenberg_rdf_fields(book_id: str) -> dict[str, Any]:
+    """Title/authors straight from Project Gutenberg, bypassing Gutendex."""
+    url = f"{GUTENBERG_BASE}/ebooks/{book_id}.rdf"
+    async with httpx.AsyncClient(
+        timeout=15.0, follow_redirects=True, verify=_SSL_CONTEXT,
+        proxy=_proxy_url(), trust_env=False,
+        headers={"User-Agent": _USER_AGENT},
+    ) as client:
+        resp = await client.get(url)
+        resp.raise_for_status()
+    root = ET.fromstring(resp.content)
+    ns = {
+        "dcterms": "http://purl.org/dc/terms/",
+        "pgterms": "http://www.gutenberg.org/2009/pgterms/",
+    }
+    title = (root.findtext(".//dcterms:title", default="", namespaces=ns) or "").strip()
+    authors = [
+        (node.text or "").strip()
+        for node in root.findall(".//dcterms:creator//pgterms:name", ns)
+        if (node.text or "").strip()
+    ]
+    if not title:
+        raise ValueError("Metadata Gutenberg tanpa judul")
+    return {
+        "title": title,
+        "authors": authors,
+        "year": None,
+        "publisher": "Project Gutenberg",
+        "cover_url": f"{GUTENBERG_BASE}/cache/epub/{book_id}/pg{book_id}.cover.medium.jpg",
+    }
+
+
+async def _resolve_gutenberg(
+    book_id: str, title: str = "", authors: list[str] | None = None,
+) -> tuple[str, str, dict[str, Any]]:
+    """(url, kind, ref-fields); Gutendex is a catalog, not a single point
+    of failure — when it is unreachable, resolve the deterministic
+    Project Gutenberg EPUB and RDF metadata directly."""
     if not re.fullmatch(r"\d+", book_id):
         raise HTTPException(status_code=422, detail="ID buku Gutenberg tidak valid")
     cached = _GUTENBERG_DL_CACHE.get(f"gutenberg:{book_id}")
@@ -670,47 +720,115 @@ async def _resolve_gutenberg(book_id: str) -> tuple[str, str, dict[str, Any]]:
         }
     data = None
     last_exc: Exception | None = None
-    for _attempt in range(2):
+    for attempt in range(2):
         try:
-            data = await _get_json(f"{_gutendex_base()}/books/{book_id}")
+            data = await _get_json(
+                f"{_gutendex_base()}/books/{book_id}/", timeout=12.0
+            )
             break
         except httpx.HTTPStatusError as exc:
             last_exc = exc
-            break
-        except (httpx.HTTPError, ValueError) as exc:
-            last_exc = exc
-    if data is None:
-        exc = last_exc
-        if isinstance(exc, httpx.HTTPStatusError):
             if exc.response.status_code == 404:
                 raise HTTPException(
                     status_code=404, detail="Buku tidak ditemukan di Project Gutenberg"
                 ) from exc
-            raise HTTPException(
-                status_code=502,
-                detail="Project Gutenberg (gutendex.com) membalas dengan error",
-            ) from exc
-        _log.warning("Gutendex resolve failed: %r", exc)
-        raise HTTPException(
-            status_code=502, detail="Project Gutenberg (gutendex.com) tidak terjangkau"
-        ) from exc
-    picked = _gutenberg_pick_format(data.get("formats") or {})
-    if picked is None:
-        raise HTTPException(
-            status_code=422,
-            detail="Buku ini tidak punya format yang bisa diunduh dari Project Gutenberg",
-        )
-    url, kind = picked
-    norm = normalize_gutenberg(data)
-    _GUTENBERG_DL_CACHE[norm["book_key"]] = (time.time(), url, kind, norm)
-    fields = {
-        "title": norm["title"],
-        "authors": norm["authors"],
-        "year": None,
-        "publisher": "",
-        "cover_url": norm.get("cover_url") or "",
-    }
-    return url, kind, fields
+            if attempt == 0:
+                await asyncio.sleep(0.5)
+        except (httpx.HTTPError, ValueError) as exc:
+            last_exc = exc
+            if attempt == 0:
+                await asyncio.sleep(0.5)
+    if data is not None:
+        picked = _gutenberg_pick_format(data.get("formats") or {})
+        if picked is not None:
+            url, kind = picked
+            norm = normalize_gutenberg(data)
+            _GUTENBERG_DL_CACHE[norm["book_key"]] = (time.time(), url, kind, norm)
+            return url, kind, {
+                "title": norm["title"],
+                "authors": norm["authors"],
+                "year": None,
+                "publisher": "",
+                "cover_url": norm.get("cover_url") or "",
+            }
+        _log.warning("Gutendex record %s has no downloadable format; direct fallback", book_id)
+    else:
+        _log.warning("Gutendex resolve failed, direct Gutenberg fallback: %r", last_exc)
+    try:
+        fields = await _gutenberg_rdf_fields(book_id)
+    except Exception as exc:  # noqa: BLE001 — supplied metadata is enough
+        _log.warning("Gutenberg RDF metadata failed for %s: %r", book_id, exc)
+        fields = {
+            "title": title.strip() if title.strip() and title.strip() != book_id
+            else f"Project Gutenberg #{book_id}",
+            "authors": [str(a).strip() for a in (authors or []) if str(a).strip()][:5],
+            "year": None,
+            "publisher": "Project Gutenberg",
+            "cover_url": f"{GUTENBERG_BASE}/cache/epub/{book_id}/pg{book_id}.cover.medium.jpg",
+        }
+    if title.strip() and title.strip() != book_id and fields["title"].startswith("Project Gutenberg #"):
+        fields["title"] = title.strip()
+    if authors and not fields.get("authors"):
+        fields["authors"] = [str(a).strip() for a in authors if str(a).strip()][:5]
+    return f"{GUTENBERG_BASE}/ebooks/{book_id}.epub3.images", "epub", fields
+
+
+def _norm_title(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+
+
+async def _resolve_title_fallback(
+    title: str, authors: list[str],
+) -> tuple[str, str, dict[str, Any], str] | None:
+    """Same-title Open Library / Internet Archive copy."""
+    wanted = _norm_title(title)
+    if not wanted or wanted.isdigit():
+        return None
+    query = title + (f" {authors[0]}" if authors else "")
+    searches = await asyncio.gather(
+        _search_openlibrary(query, "", 1, 10),
+        _search_archive(query, "", 1, 10),
+        return_exceptions=True,
+    )
+    candidates: list[dict[str, Any]] = []
+    for part in searches:
+        if isinstance(part, Exception):
+            continue
+        candidates.extend(part[0])
+    surname = _norm_title(authors[0]).split()[0] if authors and _norm_title(authors[0]) else ""
+
+    def title_score(item: dict[str, Any]) -> int | None:
+        raw = re.sub(r"\[[^\]]*\]", " ", str(item.get("title") or ""))
+        cand = _norm_title(raw.split("|")[0])
+        inverted = re.sub(r"^(.+), the$", r"the \1", raw.strip().lower())
+        cand_inv = _norm_title(inverted.split("|")[0])
+        if cand == wanted or cand_inv == wanted:
+            score = 0
+        elif cand.startswith(wanted + " ") or cand_inv.startswith(wanted + " "):
+            score = 1
+        elif f" {wanted} " in f" {cand} ":
+            score = 2
+        else:
+            return None
+        cand_authors = _norm_title(" ".join(item.get("authors") or []))
+        if surname and cand_authors and surname not in cand_authors and surname not in cand:
+            return None
+        return score
+
+    ranked = sorted(
+        (item for item in candidates if item.get("has_download") and title_score(item) is not None),
+        key=lambda item: title_score(item) or 0,
+    )
+    for item in ranked:
+        source_label = str(item.get("source") or "")
+        book_id = str(item.get("book_key") or "").partition(":")[2] or str(item.get("book_id") or "")
+        if source_label == "Open Library" and book_id:
+            url, kind, fields = await _resolve_openlibrary(book_id)
+            return url, kind, fields, "openlibrary"
+        if source_label == "Internet Archive" and book_id:
+            url, kind, fields = await _resolve_archive(book_id)
+            return url, kind, fields, "archive"
+    return None
 
 
 def _ia_pick_file(files: Any) -> tuple[str, str] | None:
@@ -846,13 +964,16 @@ async def _resolve_archive(identifier: str) -> tuple[str, str, dict[str, Any]]:
     return url, kind, fields
 
 
-async def _run_book_download(user_id: str, source: str, book_id: str) -> dict[str, Any]:
+async def _run_book_download(
+    user_id: str, source: str, book_id: str,
+    title: str = "", authors: list[str] | None = None,
+) -> dict[str, Any]:
     """Library-owned download job. Callers only start/check this job."""
     source_label = _SOURCE_LABELS[source]
     book_key = f"{source}:{book_id}"
     dl_key = f"book:{book_key}"
     payload = TokenPayload(username="", role="user", user_id=user_id)
-    rec = _dl_record(user_id, dl_key, source=source, book_id=book_id, status="queued")
+    rec = _dl_record(user_id, dl_key, source=source, book_id=book_id, title=title, authors=authors, status="queued")
     try:
         index = await _book_index(user_id)
         if book_key in index:
@@ -874,17 +995,46 @@ async def _run_book_download(user_id: str, source: str, book_id: str) -> dict[st
                 return _public_download(rec)
         rec["status"] = "downloading"
         if source == "gutenberg":
-            url, kind, fields = await _resolve_gutenberg(book_id)
+            url, kind, fields = await _resolve_gutenberg(book_id, title, authors)
         elif source == "archive":
             url, kind, fields = await _resolve_archive(book_id)
         else:
             url, kind, fields = await _resolve_openlibrary(book_id)
         rec.update({
-            "title": fields.get("title") or book_id,
-            "authors": fields.get("authors") or [],
+            "title": fields.get("title") or title or book_id,
+            "authors": fields.get("authors") or authors or [],
             "format": kind.upper(),
+            "resolved_source": source,
         })
-        data = await _stream_book(user_id, dl_key, url, kind)
+        try:
+            data = await _stream_book(user_id, dl_key, url, kind)
+        except HTTPException as primary_exc:
+            fallback = None
+            if source == "gutenberg":
+                try:
+                    fallback = await _resolve_title_fallback(
+                        str(fields.get("title") or title),
+                        list(fields.get("authors") or authors or []),
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    _log.warning("Title fallback resolve failed: %r", exc)
+            if fallback is None:
+                raise
+            url, kind, fields, resolved = fallback
+            _log.warning(
+                "Book %s primary download failed (%s); using %s fallback",
+                book_key, primary_exc.detail, resolved,
+            )
+            rec.update({
+                "title": fields.get("title") or rec["title"],
+                "authors": fields.get("authors") or rec["authors"],
+                "format": kind.upper(),
+                "resolved_source": resolved,
+                "fallback_from": source,
+                "received": 0,
+                "total": None,
+            })
+            data = await _stream_book(user_id, dl_key, url, kind)
         rec["status"] = "processing"
         rec["received"] = len(data)
         rec["total"] = len(data)
@@ -898,7 +1048,7 @@ async def _run_book_download(user_id: str, source: str, book_id: str) -> dict[st
         )
         rec["filename"] = filename
         ref = {
-            "source": source_label,
+            "source": _SOURCE_LABELS.get(str(rec.get("resolved_source") or source), source_label),
             "book_key": book_key,
             "openalex_id": "",
             "doi": "",
@@ -932,7 +1082,8 @@ async def _run_book_download(user_id: str, source: str, book_id: str) -> dict[st
 
 
 async def start_book_download(
-    user_id: str, source: str, book_id: str, title: str = ""
+    user_id: str, source: str, book_id: str, title: str = "",
+    authors: list[str] | None = None,
 ) -> dict[str, Any]:
     source = (source or "").strip().lower()
     book_id = (book_id or "").strip()
@@ -944,12 +1095,12 @@ async def start_book_download(
     _prune_downloads(user_id)
     task = _download_tasks.get((user_id, dl_key))
     if task is not None and not task.done():
-        return _public_download(_dl_record(user_id, dl_key, source=source, book_id=book_id, title=title))
-    rec = _dl_record(user_id, dl_key, source=source, book_id=book_id, title=title, status="queued")
+        return _public_download(_dl_record(user_id, dl_key, source=source, book_id=book_id, title=title, authors=authors))
+    rec = _dl_record(user_id, dl_key, source=source, book_id=book_id, title=title, authors=authors, status="queued")
     rec["status"] = "queued"
     rec["error"] = ""
     rec["finished_at"] = None
-    task = asyncio.create_task(_run_book_download(user_id, source, book_id))
+    task = asyncio.create_task(_run_book_download(user_id, source, book_id, title, authors))
     _download_tasks[(user_id, dl_key)] = task
 
     def _cleanup(done: asyncio.Task[dict[str, Any]]) -> None:
@@ -1017,7 +1168,10 @@ async def wait_book_download(
 async def books_download(
     body: BookBody, payload: TokenPayload = Depends(require_auth),
 ) -> dict[str, Any]:
-    return await start_book_download(payload.user_id, body.source, body.book_id, body.title[:300])
+    return await start_book_download(
+        payload.user_id, body.source, body.book_id, body.title[:300],
+        [str(a)[:120] for a in body.authors[:5]],
+    )
 
 
 @router.get("/downloads/status")
