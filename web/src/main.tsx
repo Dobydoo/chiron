@@ -16,6 +16,9 @@ if (!favicon.isConnected) document.head.appendChild(favicon)
 
 document.documentElement.dataset.theme = storedTheme()
 
+// No browser spellcheck anywhere: it underlines Indonesian and mixed-language text word by word.
+document.documentElement.spellcheck = false
+
 applyUiPrefs(storedUiPrefs())
 
 installChunkRecovery()

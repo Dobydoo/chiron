@@ -2214,7 +2214,7 @@ export function ChatApp() {
             ))}
           </div>
         )}
-        <textarea ref={taRef} rows={1} value={input}
+        <textarea ref={taRef} rows={1} value={input} spellCheck={false}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() }
