@@ -424,12 +424,29 @@ def _apply_server(latest: dict) -> None:
     _set("restart", 100, done=True)
 
     def restart() -> None:
+        # Spawn the replacement detached via start.sh, then exit. An
+        # in-place execv from this worker thread left the dev instance
+        # dead after a successful apply (verified 14 Dec 2026), and a
+        # detached spawn also survives the old process exiting.
         time.sleep(1.5)
+        env = dict(os.environ)
+        env.setdefault("CHIRON_HOST", "127.0.0.1")
+        env.setdefault("CHIRON_PORT", "8001")
+        start = root / "tools" / "start.sh"
+        if start.exists():
+            log = open(_backup_dir() / "updater-restart.log", "ab")
+            subprocess.Popen(
+                ["/bin/sh", "-c", 'sleep 2; exec "$1"', "sh", str(start)],
+                env=env, cwd=str(root), stdin=subprocess.DEVNULL,
+                stdout=log, stderr=subprocess.STDOUT,
+                start_new_session=True)
+            time.sleep(0.5)
+            os._exit(0)
         os.chdir(root / "backend")
         os.execv(sys.executable,
                  [sys.executable, "-m", "chiron", "serve",
-                  "--host", os.environ.get("CHIRON_HOST", "127.0.0.1"),
-                  "--port", os.environ.get("CHIRON_PORT", "8001")])
+                  "--host", env["CHIRON_HOST"],
+                  "--port", env["CHIRON_PORT"]])
 
     threading.Thread(target=restart, daemon=True).start()
 
