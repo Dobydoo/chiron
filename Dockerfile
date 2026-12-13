@@ -12,6 +12,8 @@ FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
 WORKDIR /build/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --legacy-peer-deps --no-audit --no-fund
+ARG CHIRON_BUILD_HASH=
+ENV CHIRON_BUILD_HASH=$CHIRON_BUILD_HASH
 COPY web/ ./
 RUN npm run build
 

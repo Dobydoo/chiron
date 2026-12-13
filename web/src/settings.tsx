@@ -24,7 +24,7 @@ import { TelemetryExplainer, TelemetryToggle } from './telemetry'
 import chironIcon from './assets/chiron-icon.png'
 import { MemoryGraph } from './memoryGraph'
 import { useDeviceAccentTheme, useLogoVariant } from './logoAssets'
-import { APP_NAME, APP_VERSION } from './version'
+import { APP_VERSION_LABEL } from './version'
 
 // Settings app: profile, appearance (theme), the custom-URL LLM
 // connection, user administration, password, Hermes memory sync, about.
@@ -3368,9 +3368,9 @@ function AboutCard() {
     <Section icon="info" title={t('settings.about.title')}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
         <img src={aboutIconUrl} alt="Chiron" style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'cover', display: 'block' }} />
-        <span style={{ fontSize: 16, fontWeight: 700 }}>{APP_NAME} {APP_VERSION}</span>
+        <span style={{ fontSize: 16, fontWeight: 700 }}>{APP_VERSION_LABEL}</span>
       </div>
-      <div className="kv-row"><span className="k">{t('settings.about.app')}</span><span className="v">{APP_NAME} {APP_VERSION}</span></div>
+      <div className="kv-row"><span className="k">{t('settings.about.app')}</span><span className="v">{APP_VERSION_LABEL}</span></div>
       <p className="desc" style={{ margin: '12px 0 0' }}>
         {t('settings.about.desc')}
       </p>

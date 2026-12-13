@@ -2,6 +2,17 @@
 
 First public release of Chiron, the self-hosted AI learning and workspace that runs on your own server, or your desktop. Bring your own AI provider key; your books, notes, calendar, and email stay on your machine.
 
+## 🔧 Fixes in this rebuild
+
+The 0.1.0 packages were rebuilt with the fixes from the first day of public use. The app now shows its build next to the version, for example Chiron 0.1.0 (a1b2c3d) in the footer and Settings > About, so rebuilds of the same version can be told apart.
+
+- The setup wizard is a wide landscape card on desktop with aligned fields and helper text; the first tour step points at Settings.
+- Dialogs no longer overflow floating windows; they scroll inside and keep their buttons reachable.
+- Chat progress follows the active step, Thinking sits below the progress bar with a capped auto-scrolling height, and panel scrollbars stay hidden without arrow buttons.
+- Glass clarity and UI opacity now apply to the whole window body, not only the top bar.
+- Stacked buttons keep their normal height instead of squashing.
+- The Memory map is a 3D fact graph you can rotate, zoom, and search.
+
 ## 🖥️ Install (Linux server)
 
 ```bash

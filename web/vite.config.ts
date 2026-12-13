@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { readdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { execSync } from 'node:child_process'
 
 // Retain recent hashed assets across builds. Vite's default
 // emptyOutDir deletes the previous build's chunks the moment a build
@@ -46,7 +47,24 @@ function retainPreviousAssets(): Plugin {
 // Chiron shell (dev): API calls go to the Chiron backend on :8001 so the
 // cookie-based auth works same-origin. Production builds are served by
 // FastAPI itself, so no proxy is needed there.
+// Short commit hash of the build, shown next to the version in the UI
+// (Chiron 0.1.0 (a1b2c3d)) so re-releases of one version can be told
+// apart. CI passes GITHUB_SHA; Docker passes CHIRON_BUILD_HASH as a
+// build arg; local builds read the checkout.
+function buildHash(): string {
+  const fromEnv = process.env.CHIRON_BUILD_HASH || process.env.GITHUB_SHA || ''
+  if (fromEnv) return fromEnv.slice(0, 7)
+  try {
+    return execSync('git rev-parse --short=7 HEAD', { encoding: 'utf8' }).trim()
+  } catch {
+    return ''
+  }
+}
+
 export default defineConfig({
+  define: {
+    __CHIRON_BUILD_HASH__: JSON.stringify(buildHash()),
+  },
   plugins: [react(), tailwindcss(), retainPreviousAssets()],
   build: {
     // See retainPreviousAssets above: never delete the previous

@@ -335,7 +335,7 @@ jobs:
           useradd --create-home builder
           chown -R builder:builder "${GITHUB_WORKSPACE}"
           su builder -s /bin/bash -c \
-            "cd '${GITHUB_WORKSPACE}/packaging/arch' && HOME=/home/builder makepkg --force --noconfirm"
+            "cd '${GITHUB_WORKSPACE}/packaging/arch' && HOME=/home/builder CHIRON_BUILD_HASH='${GITHUB_SHA}' makepkg --force --noconfirm"
           ls -lh packaging/arch/*.pkg.tar.zst
 
       - name: Rename Arch package to the uniform asset pattern

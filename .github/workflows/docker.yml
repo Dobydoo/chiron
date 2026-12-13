@@ -66,6 +66,8 @@ jobs:
         with:
           context: .
           push: true
+          build-args: |
+            CHIRON_BUILD_HASH=${{ github.sha }}
           tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.title=Chiron
