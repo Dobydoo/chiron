@@ -21,6 +21,21 @@ function fmtSize(n: number): string {
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
+interface UploadItem {
+  id: string
+  file: File
+  folder: string
+  loaded: number
+  status: 'queued' | 'uploading' | 'processing' | 'done' | 'error'
+  error?: string
+}
+
+function uploadPct(u: UploadItem): number {
+  if (u.status === 'done') return 100
+  if (!u.file.size) return u.status === 'queued' ? 0 : 100
+  return Math.min(100, Math.floor((u.loaded / u.file.size) * 100))
+}
+
 function kindOf(e: LibraryEntry, t: TFunc): string {
   const m = e.mime_type || ''
   if (m === 'application/pdf') return 'PDF'
@@ -162,10 +177,14 @@ export function LibraryApp() {
   const { openApp } = useShell()
   const [entries, setEntries] = useState<LibraryEntry[]>(() => libraryCache?.entries ?? [])
   const [meta, setMeta] = useState<LibraryMeta>(() => libraryCache?.meta ?? { folders: [], assignments: {} })
+  const metaRef = useRef(meta)
+  useEffect(() => { metaRef.current = meta }, [meta])
   const [folder, setFolder] = useState<string>('__all')
   const [q, setQ] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [uploads, setUploads] = useState<UploadItem[]>([])
+  const uploadSeq = useRef(0)
   const [err, setErr] = useState('')
+  const busy = uploads.some((u) => u.status === 'queued' || u.status === 'uploading' || u.status === 'processing')
   const [loading, setLoading] = useState(() => libraryCache === null)
   const [confirmDel, setConfirmDel] = useState<{ id: string; name: string } | null>(null)
   const [delBusy, setDelBusy] = useState(false)
@@ -319,21 +338,75 @@ export function LibraryApp() {
   const folderLabel = folder === '__all' ? t('library.allFiles')
     : folder === '__none' ? t('library.noFolder') : folder
 
+  const patchUpload = useCallback((id: string, patch: Partial<UploadItem>) => {
+    setUploads((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)))
+  }, [])
+
+  const runUpload = useCallback(async (item: UploadItem): Promise<boolean> => {
+    patchUpload(item.id, { status: 'uploading', loaded: 0, error: undefined })
+    try {
+      const entry = await uploadLibrary(item.file, ({ loaded }) => {
+        patchUpload(item.id, {
+          loaded,
+          status: loaded >= item.file.size ? 'processing' : 'uploading',
+        })
+      })
+      if (item.folder) {
+        const m: LibraryMeta = {
+          folders: [...metaRef.current.folders],
+          assignments: { ...metaRef.current.assignments, [entry.id]: item.folder },
+        }
+        metaRef.current = m
+        setMeta(m)
+        await saveLibraryMeta(m)
+      }
+      setEntries((prev) => (prev.some((e) => e.id === entry.id) ? prev : [entry, ...prev]))
+      patchUpload(item.id, { status: 'done', loaded: item.file.size })
+      window.setTimeout(() => setUploads((prev) => prev.filter((u) => u.id !== item.id)), 700)
+      return true
+    } catch (ex) {
+      patchUpload(item.id, {
+        status: 'error',
+        error: ex instanceof Error ? ex.message : t('library.uploadFail'),
+      })
+      return false
+    }
+  }, [patchUpload, t])
+
   const onUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return
-    setBusy(true); setErr('')
-    try {
-      const newMeta: LibraryMeta = { folders: [...meta.folders], assignments: { ...meta.assignments } }
-      for (const f of Array.from(files)) {
-        const entry = await uploadLibrary(f)
-        if (folder !== '__all' && folder !== '__none') newMeta.assignments[entry.id] = folder
-
+    setErr('')
+    if (fileRef.current) fileRef.current.value = ''
+    const targetFolder = folder !== '__all' && folder !== '__none' ? folder : ''
+    const items: UploadItem[] = Array.from(files).map((file) => ({
+      id: `up-${++uploadSeq.current}`,
+      file,
+      folder: targetFolder,
+      loaded: 0,
+      status: 'queued',
+    }))
+    setUploads((prev) => [...items, ...prev])
+    const queue = [...items]
+    let anyDone = false
+    const worker = async () => {
+      for (;;) {
+        const item = queue.shift()
+        if (!item) return
+        if (await runUpload(item)) anyDone = true
       }
-      if (folder !== '__all' && folder !== '__none') await saveLibraryMeta(newMeta)
+    }
+    await Promise.all(Array.from({ length: Math.min(3, items.length) }, () => worker()))
+    if (anyDone) {
+      window.dispatchEvent(new CustomEvent('chiron-library-changed'))
       await refresh()
-    } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : t('library.uploadFail'))
-    } finally { setBusy(false) }
+    }
+  }
+
+  const retryUpload = async (item: UploadItem) => {
+    if (await runUpload(item)) {
+      window.dispatchEvent(new CustomEvent('chiron-library-changed'))
+      await refresh()
+    }
   }
 
   const newFolder = () => setFolderName('')
@@ -445,8 +518,36 @@ export function LibraryApp() {
     else if (action === 'pdf-md') void runTool(`pdf-md:${e.id}`, () => convertPdfToText(e.id, 'md', langCode))
     else if (action === 'pdf-txt') void runTool(`pdf-txt:${e.id}`, () => convertPdfToText(e.id, 'txt', langCode))
   }
+  const uploadTotalBytes = uploads.reduce((n, u) => n + u.file.size, 0)
+  const uploadLoadedBytes = uploads.reduce((n, u) => n + (u.status === 'done' ? u.file.size : u.loaded), 0)
+  const uploadTotalPct = uploadTotalBytes > 0 ? Math.min(100, Math.floor((uploadLoadedBytes / uploadTotalBytes) * 100)) : 0
+  const uploadDoneCount = uploads.filter((u) => u.status === 'done').length
   const from = visible.length === 0 ? 0 : (page - 1) * pageSize + 1
   const to = Math.min(visible.length, page * pageSize)
+
+  const uploadStatusText = (u: UploadItem) => {
+    const pct = uploadPct(u)
+    if (u.status === 'error') return u.error || t('library.uploadFail')
+    if (u.status === 'queued') return `${t('library.uploadQueued')} · ${fmtSize(u.file.size)}`
+    if (u.status === 'processing') return `${t('library.uploadProcessing')} · ${fmtSize(u.file.size)} · ${pct}%`
+    if (u.status === 'done') return `${t('library.uploadDone')} · ${fmtSize(u.file.size)} · 100%`
+    return `${fmtSize(u.loaded)} ${t('dl.of')} ${fmtSize(u.file.size)} · ${pct}%`
+  }
+  const uploadBar = (u: UploadItem) => (
+    <span className={`lib-upload-bar${u.status === 'error' ? ' error' : ''}`} role="progressbar"
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadPct(u)} aria-label={u.file.name}>
+      <span className="lib-upload-bar-fill" style={{ width: `${uploadPct(u)}%` }} />
+    </span>
+  )
+  const uploadActions = (u: UploadItem) => u.status === 'error' ? (
+    <span className="lib-upload-actions">
+      <button type="button" className="btn-ghost small" onClick={() => void retryUpload(u)}>{t('common.retry')}</button>
+      <button type="button" className="lib-icon-btn" title={t('common.close')} aria-label={t('common.close')}
+        onClick={() => setUploads((prev) => prev.filter((x) => x.id !== u.id))}>
+        <Icon name="x" size={15} />
+      </button>
+    </span>
+  ) : null
 
   return (
     <div className="lib-root" style={{ display: 'flex', height: '100%', minHeight: 0 }}>
@@ -520,7 +621,7 @@ export function LibraryApp() {
               <Icon name="refresh-cw" size={15} />{t('tools.open')}
             </button>
             <button className="btn-primary" style={{ height: 36, width: 'auto', padding: '0 18px' }} disabled={busy} onClick={() => fileRef.current?.click()}>
-              <Icon name="plus" size={15} />{busy ? t('library.uploading') : t('library.upload')}
+              <Icon name="plus" size={15} />{busy ? `${t('library.uploading')} ${uploadTotalPct}%` : t('library.upload')}
             </button>
           </div>
         </div>
@@ -560,14 +661,39 @@ export function LibraryApp() {
             <button className="btn-ghost small" onClick={() => setSel(new Set())}>{t('library.clearSelection')}</button>
           </div>
         )}
+        {uploads.length > 0 && (
+          <div className="lib-upload-summary" role="status">
+            <span className="lib-upload-summary-text">
+              {t('library.uploadSummary', { done: uploadDoneCount, total: uploads.length })}
+              {' · '}{fmtSize(uploadLoadedBytes)} {t('dl.of')} {fmtSize(uploadTotalBytes)} · {uploadTotalPct}%
+            </span>
+            <span className="lib-upload-bar lib-upload-summary-bar" role="progressbar"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadTotalPct}>
+              <span className="lib-upload-bar-fill" style={{ width: `${uploadTotalPct}%` }} />
+            </span>
+          </div>
+        )}
         {view === 'grid' && (
           <div className="lib-table-scroll">
-            {visible.length === 0 ? (
+            {visible.length === 0 && uploads.length === 0 ? (
               <p style={{ color: 'var(--muted)', fontSize: 13.5, padding: '14px' }}>
                 {loading ? t('common.loading') : t('library.empty')}
               </p>
             ) : (
               <div className="lib-grid">
+                {uploads.map((u) => (
+                  <div key={u.id} className={`lib-card lib-upload-card${u.status === 'error' ? ' error' : ''}`} aria-busy={u.status !== 'error'}>
+                    <span className="lib-cover lib-cover-lg lib-upload-skeleton" aria-hidden="true">
+                      <span className="lib-upload-skel-line wide" />
+                      <span className="lib-upload-skel-line" />
+                      <span className="lib-upload-skel-line short" />
+                    </span>
+                    <span className="lib-card-title">{u.file.name}</span>
+                    {uploadBar(u)}
+                    <span className="lib-upload-status">{uploadStatusText(u)}</span>
+                    {uploadActions(u)}
+                  </div>
+                ))}
                 {pageItems.map((e) => {
                   const ref = refs[e.id]
                   const authors = ref?.authors?.length ? ref.authors.join(', ') : ''
@@ -646,11 +772,32 @@ export function LibraryApp() {
               ))}
               <span>{t('library.colActions')}</span>
             </div>
-            {visible.length === 0 && (
+            {visible.length === 0 && uploads.length === 0 && (
               <p style={{ color: 'var(--muted)', fontSize: 13.5, padding: '14px' }}>
                 {loading ? t('common.loading') : t('library.empty')}
               </p>
             )}
+            {uploads.map((u) => (
+              <div key={u.id} className={`lib-trow lib-upload-row${u.status === 'error' ? ' error' : ''}`} aria-busy={u.status !== 'error'}>
+                {selectMode && <span className="lib-tcell" />}
+                <span className="lib-tcell lib-title-cell">
+                  <span className="lib-cover lib-cover-sm lib-upload-skeleton" aria-hidden="true">
+                    <span className="lib-upload-skel-line wide" />
+                    <span className="lib-upload-skel-line short" />
+                  </span>
+                  <span className="lib-title-text lib-upload-title">
+                    <span className="lib-title-name">{u.file.name}</span>
+                    {uploadBar(u)}
+                  </span>
+                </span>
+                <span className="lib-tcell dim"><span className="lib-upload-skel-line" aria-hidden="true" /></span>
+                <span className="lib-tcell"><span className="lib-kind-chip">{(u.file.name.split('.').pop() || 'File').toUpperCase().slice(0, 6)}</span></span>
+                <span className="lib-tcell dim">{u.folder || t('library.noFolder')}</span>
+                <span className="lib-tcell dim">{uploadStatusText(u)}</span>
+                <span className="lib-tcell dim">{fmtSize(u.file.size)}</span>
+                <span className="lib-tcell lib-row-actions">{uploadActions(u)}</span>
+              </div>
+            ))}
             {pageItems.map((e) => {
               const ref = refs[e.id]
               const authors = ref?.authors?.length ? ref.authors.join(', ') : '—'

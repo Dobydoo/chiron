@@ -202,13 +202,29 @@ export async function listLibrary(limit = 200, scope?: 'library' | 'gallery'): P
   return r.json()
 }
 
-export async function uploadLibrary(file: File): Promise<LibraryEntry> {
+export interface UploadProgress { loaded: number; total: number }
 
-  const fd = new FormData()
-  fd.append('file', file)
-  const r = await req('/api/chiron/library/upload', { method: 'POST', body: fd })
-  if (!r.ok) throw new Error(tr('api.upload'))
-  return r.json()
+export function uploadLibrary(file: File, onProgress?: (p: UploadProgress) => void): Promise<LibraryEntry> {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/chiron/library/upload')
+    xhr.withCredentials = true
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.({ loaded: Math.min(e.loaded, file.size), total: file.size })
+    }
+    xhr.onload = () => {
+      let data: unknown = null
+      try { data = JSON.parse(xhr.responseText) } catch { /* handled below */ }
+      if (xhr.status >= 200 && xhr.status < 300 && data) { resolve(data as LibraryEntry); return }
+      const detail = (data as { detail?: string } | null)?.detail
+      reject(new Error(detail || tr('api.upload')))
+    }
+    xhr.onerror = () => reject(new Error(tr('api.upload')))
+    xhr.onabort = () => reject(new Error(tr('api.upload')))
+    xhr.send(fd)
+  })
 }
 
 export async function deleteLibrary(id: string): Promise<void> {

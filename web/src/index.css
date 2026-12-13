@@ -3029,6 +3029,50 @@ input[type="range"].sb-range { width: 100%; accent-color: var(--accent); cursor:
 .lib-dl-bar.indet .lib-dl-bar-fill { animation: none; }
 .lib-dl-bar-fill { transition: none; }
 }
+.lib-upload-summary {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  font-size: calc(var(--font-base) * 0.89655); animation: slideDown 0.16s ease;
+}
+.lib-upload-summary-text { font-weight: 600; white-space: nowrap; }
+.lib-upload-bar {
+  display: block; height: 6px; border-radius: 999px; background: var(--surface2);
+  overflow: hidden; margin-top: 6px;
+}
+.lib-upload-summary-bar { flex: 1 1 160px; margin-top: 0; }
+.lib-upload-bar-fill {
+  display: block; height: 100%; border-radius: 999px; background: var(--accent);
+  transition: width 200ms ease;
+}
+.lib-upload-bar.error .lib-upload-bar-fill { background: var(--danger); }
+.lib-upload-row { cursor: default; }
+.lib-upload-row:hover { background: transparent; }
+.lib-upload-row.error .lib-upload-status, .lib-upload-card.error .lib-upload-status { color: var(--danger); }
+.lib-upload-title { flex: 1; }
+.lib-upload-status { font-size: calc(var(--font-base) * 0.82759); color: var(--muted); }
+.lib-upload-actions { display: inline-flex; align-items: center; gap: 4px; }
+.lib-upload-card { cursor: default; }
+.lib-upload-card:hover { transform: none; border-color: var(--border); box-shadow: none; }
+.lib-upload-skeleton {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  background: linear-gradient(100deg, var(--surface2) 40%, color-mix(in srgb, var(--surface2) 55%, var(--border)) 50%, var(--surface2) 60%);
+  background-size: 200% 100%; animation: libUploadShimmer 1.4s ease-in-out infinite;
+}
+.lib-cover-sm.lib-upload-skeleton { padding: 8px 6px; gap: 6px; }
+.lib-upload-skel-line {
+  display: block; height: 10px; width: 72%; border-radius: 5px;
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
+}
+.lib-upload-skel-line.wide { width: 92%; }
+.lib-upload-skel-line.short { width: 48%; }
+@keyframes libUploadShimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lib-upload-summary { animation: none; }
+  .lib-upload-skeleton { animation: none; }
+  .lib-upload-bar-fill { transition: none; }
+}
+
 .lib-select-row { padding: var(--sp-2) var(--sp-4) 0; display: flex; align-items: center; gap: var(--sp-3); }
 .lib-select-toggle {
   background: none; border: none; padding: var(--sp-1) var(--sp-2); margin-left: calc(var(--sp-2) * -1);
