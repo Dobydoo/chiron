@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "co-writer",
+  "distribution": "chiron-co-writer",
+  "requires": [
+    "knowledge"
+  ],
+  "optional": [],
+  "paths": [
+    "chiron/co_writer",
+    "chiron/api/routers/co_writer.py",
+    "chiron/capabilities/notes",
+    "chiron/notes"
+  ],
+  "capabilities": {},
+  "loops": {
+    "notes": {
+      "class_path": "chiron.capabilities.notes.capability:NotesCapability"
+    }
+  },
+  "tools": {
+    "write_note": {
+      "class_path": "chiron.capabilities.notes.tools:WriteNoteTool",
+      "order": 0
+    },
+    "search_notes": {
+      "class_path": "chiron.capabilities.notes.tools:SearchNotesTool",
+      "order": 1
+    },
+    "note_read": {
+      "class_path": "chiron.capabilities.notes.tools:NoteReadTool",
+      "order": 2
+    },
+    "note_suggest": {
+      "class_path": "chiron.capabilities.notes.tools:NoteSuggestTool",
+      "order": 3
+    }
+  },
+  "routes": [
+    {
+      "reference": "chiron.api.routers.co_writer:router",
+      "options": {
+        "prefix": "/api",
+        "tags": [
+          "documents"
+        ]
+      },
+      "auth": "learning",
+      "order": 628
+    }
+  ],
+  "commands": [],
+  "navigation": [
+    "/co-writer"
+  ],
+  "services": [],
+  "requirements": [],
+  "executables": []
+}

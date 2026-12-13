@@ -1,0 +1,37 @@
+[importlinter]
+root_package = chiron
+
+[importlinter:contract:core-purity]
+name = Core contains values and protocols only
+type = forbidden
+source_modules =
+    chiron.core
+forbidden_modules =
+    chiron.app
+    chiron.api
+    chiron.runtime
+    chiron.services
+
+[importlinter:contract:no-api-backimports]
+name = Runtime and service layers do not import API adapters
+type = forbidden
+source_modules =
+    chiron.runtime
+    chiron.services
+    chiron.knowledge
+    chiron.learning
+    chiron.multi_user
+    chiron.capabilities
+    chiron.agents
+forbidden_modules =
+    chiron.api
+ignore_imports =
+    chiron.learning.tests.** -> chiron.api.**
+
+[importlinter:contract:app-adapter-direction]
+name = Application does not import API adapters
+type = forbidden
+source_modules =
+    chiron.app
+forbidden_modules =
+    chiron.api

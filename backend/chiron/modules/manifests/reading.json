@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "id": "reading",
+  "distribution": "chiron-reading",
+  "requires": [
+    "knowledge",
+    "parsing",
+    "mastery",
+    "notebook"
+  ],
+  "optional": [],
+  "paths": [
+    "chiron/capabilities/reading",
+    "chiron/reading",
+    "chiron/video_learning",
+    "chiron/api/routers/reading.py",
+    "chiron/api/routers/reading_extensions.py",
+    "chiron/api/routers/video_learning.py",
+    "chiron/api/routers/voice.py",
+    "chiron/services/reading_hints.py"
+  ],
+  "capabilities": {
+    "immersive_reading": {
+      "class_path": "chiron.capabilities.reading.mode:ImmersiveReadingCapability",
+      "config_model": "chiron.runtime.request_contracts:ImmersiveReadingRequestConfig",
+      "manifest": {
+        "name": "immersive_reading",
+        "description": "Read a document alongside the assistant, which cites the exact page or section behind every claim.",
+        "stages": [
+          "responding"
+        ],
+        "tools_used": [
+          "reading_list_tabs",
+          "reading_switch_tab",
+          "material_outline",
+          "search_material",
+          "read_material",
+          "view_figure",
+          "reader_goto",
+          "reader_annotate",
+          "web_search",
+          "exec",
+          "reason"
+        ],
+        "cli_aliases": [
+          "reading",
+          "read"
+        ]
+      },
+      "order": 9
+    }
+  },
+  "loops": {
+    "immersive_reading": {
+      "class_path": "chiron.capabilities.reading.capability:ReadingCapability"
+    }
+  },
+  "tools": {
+    "reading_list_tabs": {
+      "class_path": "chiron.capabilities.reading.tools:ReadingListTabsTool",
+      "order": 85
+    },
+    "reading_switch_tab": {
+      "class_path": "chiron.capabilities.reading.tools:ReadingSwitchTabTool",
+      "order": 86
+    },
+    "material_outline": {
+      "class_path": "chiron.capabilities.reading.tools:MaterialOutlineTool",
+      "order": 87
+    },
+    "search_material": {
+      "class_path": "chiron.capabilities.reading.tools:SearchMaterialTool",
+      "order": 88
+    },
+    "read_material": {
+      "class_path": "chiron.capabilities.reading.tools:ReadMaterialTool",
+      "order": 89
+    },
+    "view_figure": {
+      "class_path": "chiron.capabilities.reading.tools:ViewFigureTool",
+      "order": 90
+    },
+    "reader_goto": {
+      "class_path": "chiron.capabilities.reading.tools:ReaderGotoTool",
+      "order": 91
+    },
+    "reader_annotate": {
+      "class_path": "chiron.capabilities.reading.tools:ReaderAnnotateTool",
+      "order": 92
+    }
+  },
+  "routes": [
+    {
+      "reference": "chiron.api.routers.reading:router",
+      "options": {
+        "prefix": "/api/reading",
+        "tags": [
+          "reading"
+        ]
+      },
+      "auth": "learning",
+      "order": 650
+    },
+    {
+      "reference": "chiron.api.routers.reading_extensions:router",
+      "options": {
+        "prefix": "/api/reading",
+        "tags": [
+          "reading-extensions"
+        ]
+      },
+      "auth": "learning",
+      "order": 656
+    },
+    {
+      "reference": "chiron.api.routers.video_learning:settings_router",
+      "options": {
+        "prefix": "/api/settings/video-learning",
+        "tags": [
+          "video-learning-settings"
+        ]
+      },
+      "auth": "admin",
+      "order": 722
+    },
+    {
+      "reference": "chiron.api.routers.voice:router",
+      "options": {
+        "prefix": "/api/voice",
+        "tags": [
+          "voice"
+        ]
+      },
+      "auth": "learning",
+      "order": 775
+    },
+    {
+      "reference": "chiron.api.routers.video_learning:router",
+      "options": {
+        "prefix": "/api/video-learning",
+        "tags": [
+          "video-learning"
+        ]
+      },
+      "auth": "learning",
+      "order": 778
+    }
+  ],
+  "commands": [],
+  "navigation": [
+    "/reading",
+    "/learning/reading",
+    "/learning/watching"
+  ],
+  "services": [],
+  "requirements": [
+    "youtube-transcript-api>=1.2.0,<2.0.0"
+  ],
+  "executables": [],
+  "entry_points": {
+    "chiron.reading_extensions": {
+      "read_aloud": "chiron.reading.read_aloud:ReadAloudExtension",
+      "guided_learning": "chiron.reading.study_guidance:StudyGuidanceExtension",
+      "vocabulary": "chiron.reading.vocabulary:VocabularyExtension",
+      "quiz": "chiron.reading.quiz:ReadingQuizExtension",
+      "translation": "chiron.reading.translation:TranslationExtension"
+    }
+  }
+}

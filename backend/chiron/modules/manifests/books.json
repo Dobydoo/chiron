@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "books",
+  "distribution": "chiron-books",
+  "requires": [
+    "knowledge",
+    "parsing",
+    "questions",
+    "visualize",
+    "mastery"
+  ],
+  "optional": [
+    "notebook",
+    "renderer-manim"
+  ],
+  "paths": [
+    "chiron/book",
+    "chiron_cli/book.py",
+    "chiron/api/routers/book.py",
+    "chiron/multi_user/book_access.py"
+  ],
+  "capabilities": {},
+  "loops": {},
+  "tools": {
+    "propose_book_edit": {
+      "class_path": "chiron.book.authoring_tool:ProposeBookEditTool",
+      "order": 390
+    }
+  },
+  "routes": [
+    {
+      "reference": "chiron.api.routers.book:router",
+      "options": {
+        "prefix": "/api",
+        "tags": [
+          "books"
+        ]
+      },
+      "auth": "learning",
+      "order": 646
+    },
+    {
+      "reference": "chiron.api.routers.book:ws_router",
+      "options": {
+        "prefix": "/ws",
+        "tags": [
+          "books"
+        ]
+      },
+      "auth": "public",
+      "order": 649
+    }
+  ],
+  "commands": [
+    {
+      "name": "book",
+      "register": "chiron_cli.book:register",
+      "help": "Manage book."
+    }
+  ],
+  "navigation": [
+    "/books",
+    "/learning/books"
+  ],
+  "services": [],
+  "requirements": [],
+  "executables": [],
+  "http_paths": [
+    "/api/multi-user/admin/books"
+  ]
+}

@@ -1,0 +1,129 @@
+# Maintainer: Widodo
+#
+# Chiron desktop (Tauri shell) for Arch Linux.
+#
+# The package installs:
+#   /usr/bin/chiron-desktop                 the Tauri binary
+#   /usr/lib/chiron/resources/backend/      Python engine
+#   /usr/lib/chiron/resources/web/dist/     built web interface
+#   /usr/share/applications/app.usechiron.desktop.desktop
+#   /usr/share/icons/hicolor/512x512/apps/chiron.png
+#
+# No Python virtual environment is packaged. On first local-mode
+# launch the shell creates one under the user's data directory and
+# installs /usr/lib/chiron/resources/backend/requirements/full.txt.
+# Client mode (connect to an existing Chiron server) needs no Python,
+# but python is a hard dependency so local mode works out of the box.
+#
+# Building by hand:
+#   cd packaging/arch && makepkg -si
+# CI (.github/workflows/desktop.yml, arch job) drops a locally built
+# chiron-desktop-$pkgver.tar.gz next to this file, and makepkg then
+# uses that file instead of downloading the GitHub archive below.
+
+pkgname=chiron-desktop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="The AI Learning & Workspace that runs on your server, or your desktop"
+arch=('x86_64')
+url="https://usechiron.app"
+license=('Apache-2.0')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'librsvg'
+  'libappindicator-gtk3'
+  'openssl'
+  'hicolor-icon-theme'
+  # backend/pyproject.toml: requires-python >=3.11,<3.15
+  'python>=3.11'
+  'python<3.15'
+  # Lets the first-run venv bootstrap pip (ensurepip) on Arch.
+  'python-pip'
+)
+makedepends=(
+  'rust'
+  'cargo'
+  'nodejs'
+  'npm'
+  'pkgconf'
+)
+options=('!lto' '!debug')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/Dobydoo/chiron/archive/refs/tags/$pkgver.tar.gz")
+# SKIP is deliberate for now: the archive checksum can only be pinned
+# once the $pkgver tag exists on GitHub, and CI builds from a local
+# tarball of the checkout. After tagging a release, replace SKIP with
+# the real sha256 of the archive and regenerate .SRCINFO with:
+#   makepkg --printsrcinfo > .SRCINFO
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/chiron-$pkgver"
+
+  # Keep cargo/npm caches inside $srcdir so a manual makepkg run does
+  # not scatter build state through the builder's home directory.
+  export CARGO_HOME="$srcdir/cargo-home"
+  export npm_config_cache="$srcdir/npm-cache"
+  export CARGO_INCREMENTAL=0
+
+  # Web interface first: packaging/prepare-resources.sh needs web/dist.
+  npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
+  npm run build --prefix web
+
+  # Same resource layout as the .deb/.rpm/NSIS bundles:
+  # desktop/resources/backend + desktop/resources/web/dist, without
+  # backend/data, __pycache__ or any .venv.
+  bash packaging/prepare-resources.sh
+
+  # Plain cargo build, not `cargo tauri build`: the Arch package lays
+  # out the binary and resources itself in package() below, so no
+  # Tauri CLI is needed. This relies on desktop/ui being committed
+  # static files (Tauri's beforeBuildCommand only runs under the CLI)
+  # and on desktop/src-tauri/Cargo.lock being committed.
+  cargo build --release \
+    --manifest-path desktop/src-tauri/Cargo.toml
+}
+
+check() {
+  cd "$srcdir/chiron-$pkgver"
+
+  test -x desktop/src-tauri/target/release/chiron-desktop
+  test -f desktop/resources/backend/pyproject.toml
+  test -f desktop/resources/backend/requirements/full.txt
+  test -f desktop/resources/web/dist/index.html
+  test ! -e desktop/resources/backend/data
+  test ! -e desktop/resources/backend/.venv
+}
+
+package() {
+  cd "$srcdir/chiron-$pkgver"
+
+  install -Dm755 desktop/src-tauri/target/release/chiron-desktop \
+    "$pkgdir/usr/bin/chiron-desktop"
+
+  # Same internal layout as the Tauri bundles (resources/backend,
+  # resources/web/dist), rooted at /usr/lib/chiron instead of Tauri's
+  # resource_dir(). The shell falls back to this root when
+  # resource_dir() has no resources/backend in it; see
+  # packaging/README.md.
+  install -dm755 "$pkgdir/usr/lib/chiron/resources/web"
+  cp -a desktop/resources/backend "$pkgdir/usr/lib/chiron/resources/backend"
+  cp -a desktop/resources/web/dist "$pkgdir/usr/lib/chiron/resources/web/dist"
+
+  # Bytecode from the build machine must not ship; the first run
+  # compiles what it needs inside the user's venv.
+  find "$pkgdir/usr/lib/chiron" -name __pycache__ -type d -prune \
+    -exec rm -rf {} +
+
+  install -Dm644 packaging/linux/chiron.desktop \
+    "$pkgdir/usr/share/applications/app.usechiron.desktop.desktop"
+  install -Dm644 docs/images/chiron-logo.png \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/chiron.png"
+
+  install -Dm644 backend/LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md \
+    "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 packaging/README.md \
+    "$pkgdir/usr/share/doc/$pkgname/packaging-README.md"
+}

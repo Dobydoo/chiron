@@ -1,0 +1,18 @@
+[Unit]
+Description=Chiron backend (Chiron fork)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust these paths to where you installed Chiron.
+WorkingDirectory=/opt/chiron
+Environment=CHIRON_HOME=/opt/chiron/backend
+Environment=CHIRON_HOST=127.0.0.1
+Environment=CHIRON_PORT=8001
+ExecStart=/opt/chiron/tools/start.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

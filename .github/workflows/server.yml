@@ -1,0 +1,100 @@
+name: Server release
+
+# Builds the server package (chiron-<version>.tar.gz), install.sh and
+# SHA256SUMS, and attaches them to the GitHub Release for the tag.
+# Version tags carry no v prefix, for example 0.1.0.
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Existing release tag to attach server assets to, without v"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Server package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the web interface
+        run: |
+          npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
+          npm run build --prefix web
+
+      - name: Package the server tarball
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          STAGE="dist-package/chiron-${VERSION}"
+          mkdir -p "${STAGE}/web" "${STAGE}/tools"
+          rsync -a \
+            --exclude data \
+            --exclude .venv \
+            --exclude __pycache__ \
+            --exclude '*.pyc' \
+            --exclude .env \
+            backend "${STAGE}/"
+          cp -a web/dist "${STAGE}/web/"
+          cp tools/start.sh "${STAGE}/tools/"
+          cp README.md "${STAGE}/"
+          mkdir -p release-assets
+          tar -czf "release-assets/chiron-${VERSION}.tar.gz" \
+            -C dist-package "chiron-${VERSION}"
+          sed "s/^VERSION=.*/VERSION=\"${VERSION}\"/" \
+            packaging/server/install.sh > release-assets/install.sh
+          chmod +x release-assets/install.sh
+          (cd release-assets && sha256sum "chiron-${VERSION}.tar.gz" install.sh > SHA256SUMS)
+          sed "s/0\.1\.0/${VERSION}/g" \
+            packaging/server/RELEASE-NOTES.md > release-notes.md
+          ls -lh release-assets
+          cat release-assets/SHA256SUMS
+
+      - name: Attach server assets to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release edit "${VERSION}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Chiron ${VERSION}" \
+              --notes-file release-notes.md
+          else
+            gh release create "${VERSION}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Chiron ${VERSION}" \
+              --notes-file release-notes.md
+          fi
+          gh release upload "${VERSION}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber

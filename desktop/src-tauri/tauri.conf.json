@@ -1,0 +1,71 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "height": 840,
+        "label": "main",
+        "minHeight": 600,
+        "minWidth": 900,
+        "title": "Chiron",
+        "width": 1280
+      }
+    ],
+    "withGlobalTauri": true
+  },
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Education",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1",
+          "librsvg2-2",
+          "python3 (>= 3.11) | python3.11",
+          "python3-venv | python3.11-venv"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "libayatana-appindicator-gtk3",
+          "librsvg2",
+          "python3 >= 3.11"
+        ]
+      }
+    },
+    "longDescription": "Chiron is a self-hosted AI learning and workspace. Run it fully on this computer, or connect to your own Chiron server. Bring your own AI provider key.",
+    "resources": {
+      "../resources/backend": "resources/backend",
+      "../resources/web/dist": "resources/web/dist"
+    },
+    "shortDescription": "Self-hosted AI learning and workspace",
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage",
+      "nsis"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "identifier": "app.usechiron.desktop",
+  "productName": "Chiron",
+  "version": "0.1.0"
+}

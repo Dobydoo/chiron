@@ -1,0 +1,10 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "chiron-cli"
+dynamic = ["version", "dependencies"]
+description = "Compatibility install for the minimal Chiron CLI"
+requires-python = ">=3.11,<3.15"
+[tool.setuptools]
+packages = []

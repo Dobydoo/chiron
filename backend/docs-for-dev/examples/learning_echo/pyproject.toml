@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chiron-learning-echo"
+version = "1.0.0"
+description = "Minimal Chiron Tool and Capability plugin example"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+packages = ["learning_echo"]
+
+[tool.setuptools.package-data]
+learning_echo = ["chiron.plugin.json", "frontend/*"]

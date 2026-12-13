@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "questions",
+  "distribution": "chiron-questions",
+  "requires": [
+    "parsing"
+  ],
+  "optional": [
+    "knowledge"
+  ],
+  "paths": [
+    "chiron/agents/question",
+    "chiron/api/routers/practice.py",
+    "chiron/api/routers/question.py",
+    "chiron/api/routers/question_notebook.py",
+    "chiron/tools/question"
+  ],
+  "capabilities": {
+    "deep_question": {
+      "class_path": "chiron.agents.question.capability:DeepQuestionCapability",
+      "config_model": "chiron.runtime.request_contracts:DeepQuestionRequestConfig",
+      "manifest": {
+        "name": "deep_question",
+        "description": "Fast question generation (Template batches -> Generate).",
+        "stages": [
+          "ideation",
+          "generation"
+        ],
+        "tools_used": [
+          "rag",
+          "web_search",
+          "exec"
+        ],
+        "cli_aliases": [
+          "quiz"
+        ]
+      },
+      "order": 3
+    }
+  },
+  "loops": {},
+  "tools": {
+    "question_bank": {
+      "class_path": "chiron.tools.builtin:QuestionBankTool",
+      "order": 21
+    },
+    "save_practice_task": {
+      "class_path": "chiron.tools.builtin:SavePracticeTaskTool",
+      "order": 22
+    },
+    "save_study_plan": {
+      "class_path": "chiron.tools.builtin:SaveStudyPlanTool",
+      "order": 22
+    }
+  },
+  "routes": [
+    {
+      "reference": "chiron.api.routers.question:router",
+      "options": {
+        "prefix": "/api/question",
+        "tags": [
+          "question"
+        ]
+      },
+      "auth": "learning",
+      "order": 572
+    },
+    {
+      "reference": "chiron.api.routers.question:ws_router",
+      "options": {
+        "prefix": "/ws/questions",
+        "tags": [
+          "question"
+        ]
+      },
+      "auth": "public",
+      "order": 617
+    },
+    {
+      "reference": "chiron.api.routers.question_notebook:router",
+      "options": {
+        "prefix": "/api/question-notebook",
+        "tags": [
+          "question-notebook"
+        ]
+      },
+      "auth": "learning",
+      "order": 689
+    },
+    {
+      "reference": "chiron.api.routers.practice:router",
+      "options": {
+        "prefix": "/api/question-notebook/practice",
+        "tags": [
+          "practice"
+        ]
+      },
+      "auth": "learning",
+      "order": 695
+    }
+  ],
+  "commands": [],
+  "navigation": [],
+  "services": [],
+  "requirements": [],
+  "executables": []
+}

@@ -1,0 +1,15 @@
+.git
+.github
+docs
+README.md
+web/node_modules
+web/dist
+backend/data
+backend/.venv
+.venv
+**/__pycache__
+**/*.pyc
+*.tar.gz
+.env
+.env.*
+!backend/.env.example

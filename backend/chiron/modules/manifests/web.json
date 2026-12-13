@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "web",
+  "distribution": "chiron-web",
+  "requires": [
+    "server"
+  ],
+  "optional": [],
+  "paths": [
+    "chiron_web"
+  ],
+  "capabilities": {},
+  "loops": {},
+  "tools": {},
+  "routes": [],
+  "commands": [],
+  "navigation": [],
+  "services": [],
+  "requirements": [],
+  "executables": []
+}

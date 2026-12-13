@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chiron</title>
+<style>
+  :root { color-scheme: light dark; --bg:#0e0f12; --card:#171a20; --text:#f2f3f5; --muted:#a7adb8; --line:#262b34; --accent:#d9a441; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f4ef; --card:#ffffff; --text:#1b1d21; --muted:#5c636e; --line:#e3ded2; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; padding:24px; }
+  main { width:min(560px,100%); animation: rise .45s ease both; }
+  @keyframes rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+  h1 { font-size:28px; margin:0 0 6px; letter-spacing:-.02em; }
+  .sub { color:var(--muted); margin:0 0 24px; line-height:1.5; }
+  .card { display:block; width:100%; text-align:left; background:var(--card); color:var(--text);
+          border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:0 0 12px;
+          cursor:pointer; transition: border-color .18s ease, transform .18s ease; font:inherit; }
+  .card:hover, .card:focus-visible { border-color:var(--accent); transform:translateY(-1px); outline:none; }
+  .card strong { display:block; font-size:16px; margin-bottom:4px; }
+  .card span { color:var(--muted); font-size:14px; line-height:1.5; }
+  .row { display:none; gap:8px; margin:4px 0 16px; animation: rise .3s ease both; }
+  .row.open { display:flex; }
+  input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
+          background:var(--card); color:var(--text); font:inherit; }
+  input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button.go { padding:12px 18px; border-radius:12px; border:0; background:var(--accent);
+              color:#191204; font:inherit; font-weight:600; cursor:pointer; }
+  #status { color:var(--muted); font-size:14px; min-height:20px; line-height:1.5; }
+  .ver { color:var(--muted); font-size:12px; margin-top:20px; }
+  @media (prefers-reduced-motion: reduce) {
+    main, .row { animation:none; } .card { transition:none; } .card:hover { transform:none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Welcome to Chiron</h1>
+  <p class="sub">Choose how this app connects. You can change this later by removing the app config.</p>
+
+  <button class="card" id="local">
+    <strong>Run everything on this computer</strong>
+    <span>Full local mode. Chiron starts its own backend here and keeps your books, notes, and data in your user folder. First start installs Python dependencies and can take a few minutes.</span>
+  </button>
+
+  <button class="card" id="client">
+    <strong>Connect to my Chiron server</strong>
+    <span>Client mode. Point this app at a Chiron server you already run, on your network or on the internet.</span>
+  </button>
+
+  <div class="row" id="server-row">
+    <input id="server" type="url" placeholder="https://chiron.example.com" autocomplete="url">
+    <button class="go" id="connect">Connect</button>
+  </div>
+
+  <p id="status" role="status"></p>
+  <p class="ver">Chiron 0.1.0</p>
+</main>
+<script>
+  const invoke = window.__TAURI__.core.invoke;
+  const status = document.getElementById('status');
+  const say = (t) => { status.textContent = t; };
+
+  async function go(mode, server) {
+    try {
+      say(mode === 'local'
+        ? 'Starting Chiron on this computer. First start can take a few minutes.'
+        : 'Connecting to your server.');
+      await invoke('choose_mode', { mode, server: server || null });
+    } catch (e) { say(String(e)); }
+  }
+
+  document.getElementById('local').addEventListener('click', () => go('local'));
+  document.getElementById('client').addEventListener('click', () => {
+    document.getElementById('server-row').classList.add('open');
+    document.getElementById('server').focus();
+  });
+  document.getElementById('connect').addEventListener('click', () => {
+    const v = document.getElementById('server').value.trim();
+    if (!v) { say('Enter your server address first.'); return; }
+    go('client', v);
+  });
+
+  // Returning user: resume the saved mode without showing the picker.
+  invoke('saved_mode').then((cfg) => {
+    if (cfg && cfg.mode) go(cfg.mode, cfg.server);
+  }).catch(() => {});
+</script>
+</body>
+</html>

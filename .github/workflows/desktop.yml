@@ -1,0 +1,389 @@
+name: Desktop
+
+# Builds five desktop packages: Debian/Ubuntu (.deb), Fedora (.rpm)
+# and AppImage from one Ubuntu job, Arch (.pkg.tar.zst via
+# packaging/arch/PKGBUILD in an Arch container), and Windows (NSIS).
+#
+# Triggers:
+#   - manual run (workflow_dispatch): artifacts only, no release
+#   - version tag without a v prefix (for example 0.1.0): artifacts are
+#     also attached to the GitHub Release for that tag
+#
+# The shell lives in desktop/ (desktop/src-tauri/tauri.conf.json,
+# identifier app.usechiron.desktop, productName Chiron). CI prepares
+# desktop/resources/ before building; see packaging/README.md for the
+# exact path contract the shell must match.
+on:
+  workflow_dispatch:
+    inputs:
+      attach_to_release:
+        description: "Existing release tag to attach installers to (for example 0.1.0); empty for artifacts only"
+        required: false
+        default: ""
+        type: string
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+    branches:
+      - main
+    paths:
+      - desktop/**
+      - packaging/**
+      - .github/workflows/desktop.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: Desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-22.04
+            bundles: deb,rpm,appimage
+          - platform: windows
+            os: windows-latest
+            bundles: nsis
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the desktop shell contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in \
+            desktop/src-tauri/tauri.conf.json \
+            desktop/src-tauri/Cargo.toml; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing $f. The desktop shell must be merged before this workflow can build."
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Validate tauri.conf.json against the release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("fs");
+          const conf = JSON.parse(
+            fs.readFileSync("desktop/src-tauri/tauri.conf.json", "utf8"),
+          );
+          const fail = (msg) => {
+            console.error(`::error::${msg}`);
+            process.exit(1);
+          };
+          if (conf.identifier !== "app.usechiron.desktop") {
+            fail(`identifier must be app.usechiron.desktop, got ${conf.identifier}`);
+          }
+          if (conf.productName !== "Chiron") {
+            fail(`productName must be Chiron, got ${conf.productName}`);
+          }
+          const resources = JSON.stringify(conf.bundle?.resources ?? "");
+          if (
+            !resources.includes("resources/backend") ||
+            !resources.includes("resources/web")
+          ) {
+            fail(
+              "bundle.resources must ship the prepared backend and web/dist " +
+                "from desktop/resources (see packaging/README.md).",
+            );
+          }
+          if (process.env.GITHUB_REF_TYPE === "tag") {
+            if (conf.version !== process.env.GITHUB_REF_NAME) {
+              fail(
+                `tauri.conf.json version ${conf.version} does not match tag ` +
+                  `${process.env.GITHUB_REF_NAME} (tags carry no v prefix).`,
+              );
+            }
+          }
+          console.log(`Chiron desktop ${conf.version} (${conf.identifier})`);
+          NODE
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      # cargo install of the Tauri CLI is the slow part of a cold run,
+      # so cache the resulting binary per OS.
+      - name: Cache Tauri CLI (Linux)
+        if: matrix.platform == 'linux'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-v2-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Cache Tauri CLI (Windows)
+        if: matrix.platform == 'windows'
+        uses: actions/cache@v6
+        with:
+          path: ~\.cargo\bin\cargo-tauri.exe
+          key: tauri-cli-v2-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Tauri CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          if cargo tauri --version >/dev/null 2>&1; then
+            cargo tauri --version
+          else
+            cargo install tauri-cli --version '^2.0.0' --locked
+          fi
+
+      - name: Build the web interface
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
+          npm run build --prefix web
+
+      # Optional: only when the shell carries its own package.json
+      # (for example for @tauri-apps/api or a desktop/ui build step).
+      - name: Install desktop frontend dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f desktop/package.json ]; then
+            if [ -f desktop/package-lock.json ]; then
+              npm ci --prefix desktop --legacy-peer-deps --no-audit --no-fund
+            else
+              npm install --prefix desktop --legacy-peer-deps --no-audit --no-fund
+            fi
+          else
+            echo "No desktop/package.json; skipping."
+          fi
+
+      # Copies backend/ (no data, __pycache__ or .venv) and web/dist
+      # into desktop/resources/. No venv is bundled on purpose.
+      - name: Prepare bundled resources
+        shell: bash
+        run: bash packaging/prepare-resources.sh
+
+      - name: Build and bundle
+        shell: bash
+        working-directory: desktop
+        run: cargo tauri build --bundles ${{ matrix.bundles }}
+
+      # One artifact per distributor, so each download is unambiguous.
+      - name: Upload Debian/Ubuntu package
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiron-debian-ubuntu-x86_64
+          path: desktop/src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+      - name: Upload Fedora package
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiron-fedora-x86_64
+          path: desktop/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+
+      - name: Upload AppImage
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiron-appimage-x86_64
+          path: desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+      - name: Upload Windows installer
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiron-windows-x86_64
+          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  arch:
+    name: Desktop (arch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Everything in depends + makedepends of packaging/arch/PKGBUILD,
+      # preinstalled so makepkg does not need sudo/pacman sync rights.
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel \
+            git \
+            rust \
+            cargo \
+            nodejs \
+            npm \
+            webkit2gtk-4.1 \
+            gtk3 \
+            librsvg \
+            libappindicator-gtk3 \
+            openssl \
+            pkgconf \
+            python \
+            python-pip \
+            hicolor-icon-theme
+
+      # On a version tag the package version follows the tag; on a
+      # manual run it stays at the pkgver committed in the PKGBUILD.
+      # The source tarball is built from this checkout and placed next
+      # to the PKGBUILD, so makepkg uses it instead of downloading the
+      # GitHub archive (which does not exist yet for a manual run).
+      - name: Prepare local source tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME}"
+            COMMITTED="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
+            if [ "${COMMITTED}" != "${VERSION}" ]; then
+              echo "::warning::PKGBUILD pkgver ${COMMITTED} != tag ${VERSION}; building ${VERSION} for this run. Bump pkgver and .SRCINFO in the repo."
+            fi
+            sed -i "s/^pkgver=.*/pkgver=${VERSION}/" packaging/arch/PKGBUILD
+          else
+            VERSION="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
+          fi
+          echo "Building chiron-desktop ${VERSION} for Arch"
+          tar -czf "/tmp/chiron-desktop-${VERSION}.tar.gz" \
+            --exclude='./.git' \
+            --exclude='./desktop/resources' \
+            --exclude='./desktop/src-tauri/target' \
+            --exclude='./web/node_modules' \
+            --exclude='./web/dist' \
+            --exclude='./backend/data' \
+            --exclude='./backend/.venv' \
+            --exclude='*/__pycache__' \
+            --exclude='*.pyc' \
+            --exclude='./backend/.env' \
+            --transform "s,^\\.,chiron-${VERSION}," \
+            .
+          mv "/tmp/chiron-desktop-${VERSION}.tar.gz" packaging/arch/
+          ls -lh packaging/arch/
+
+      # makepkg refuses to run as root, and the container starts as root.
+      - name: Build the Arch package
+        shell: bash
+        run: |
+          set -euo pipefail
+          useradd --create-home builder
+          chown -R builder:builder "${GITHUB_WORKSPACE}"
+          su builder -s /bin/bash -c \
+            "cd '${GITHUB_WORKSPACE}/packaging/arch' && HOME=/home/builder makepkg --force --noconfirm"
+          ls -lh packaging/arch/*.pkg.tar.zst
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiron-arch-x86_64
+          path: packaging/arch/*.pkg.tar.zst
+          if-no-files-found: error
+
+  release:
+    name: Attach installers to the release
+    if: >-
+      github.ref_type == 'tag' ||
+      inputs.attach_to_release != '' ||
+      contains(github.event.head_commit.message, '[attach-release]')
+    needs: [build, arch]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: chiron-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attach installers to the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_INPUT: ${{ inputs.attach_to_release }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          TAG="${TAG_INPUT}"
+          if [ -z "${TAG}" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "${TAG}" ]; then
+            TAG="$(printf '%s' "${COMMIT_MESSAGE}" | sed -n 's/.*\[attach-release \([0-9][0-9.]*\)\].*/\1/p')"
+          fi
+          if [ -z "${TAG}" ]; then
+            echo "::error::No release tag resolved."
+            exit 1
+          fi
+          echo "Attaching installers to release ${TAG}"
+          ls -lh release-assets
+          (cd release-assets && sha256sum -- * > ../SHA256SUMS-desktop.txt)
+          mv SHA256SUMS-desktop.txt release-assets/
+          cat > release-notes.md <<'EOF'
+          Desktop installers for Chiron: Windows (NSIS), Debian/Ubuntu
+          (.deb), Fedora (.rpm), Arch (.pkg.tar.zst) and AppImage for
+          other Linux distributions (make it executable, then run it;
+          it still needs WebKitGTK 4.1 and GTK 3 on the system).
+
+          Local mode needs Python 3.11 or newer on the machine; the app
+          creates its own virtual environment on first launch. Client
+          mode (connecting to your own Chiron server) needs no Python.
+
+          The Windows installer is not code-signed yet, so SmartScreen
+          may warn on first run: choose "More info", then "Run anyway".
+          Verify downloads against SHA256SUMS-desktop.txt.
+          EOF
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] && ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "::error::Release ${TAG} does not exist; refusing to create one when attaching."
+            exit 1
+          fi
+          if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "${TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Chiron ${TAG}" \
+              --notes-file release-notes.md
+          fi
+          gh release upload "${TAG}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber

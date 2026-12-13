@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "calendar",
+  "distribution": "chiron-calendar",
+  "requires": [],
+  "optional": [
+    "mastery",
+    "partners"
+  ],
+  "paths": [
+    "chiron/services/calendar",
+    "chiron/services/cron",
+    "chiron/api/routers/calendar.py",
+    "chiron/tools/cron_tool.py"
+  ],
+  "capabilities": {},
+  "loops": {},
+  "tools": {
+    "cron": {
+      "class_path": "chiron.tools.builtin:CronTool",
+      "order": 24
+    }
+  },
+  "routes": [
+    {
+      "reference": "chiron.api.routers.calendar:router",
+      "options": {
+        "prefix": "/api/calendar",
+        "tags": [
+          "calendar"
+        ]
+      },
+      "auth": "learning",
+      "order": 640
+    }
+  ],
+  "commands": [],
+  "navigation": [
+    "/calendar"
+  ],
+  "services": [
+    {
+      "id": "cron",
+      "start": "chiron.services.cron.module_service:start_cron",
+      "stop": "chiron.services.cron.module_service:stop_cron"
+    }
+  ],
+  "requirements": [
+    "croniter>=6.0.0,<7.0.0",
+    "python-dateutil>=2.9.0,<3.0.0"
+  ],
+  "executables": []
+}

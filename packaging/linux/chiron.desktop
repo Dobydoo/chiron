@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Chiron
+Comment=The AI Learning & Workspace that runs on your server, or your desktop
+Exec=chiron-desktop
+Icon=chiron
+Terminal=false
+Categories=Education;Office;Utility;
+Keywords=learning;workspace;AI;library;notes;calendar;
