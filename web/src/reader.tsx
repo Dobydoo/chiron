@@ -6,7 +6,7 @@ import {
   fetchStoredSignatureUrl, getReadingPositions, getSignatureStatus, libraryDownloadUrl,
   saveReadingPosition, saveStoredSignature, signPdf, verifySignature,
 } from './api'
-import { Dialog } from './ui'
+import { Dialog, useTheme } from './ui'
 import { Icon } from './icons'
 import { toast } from './notify'
 import { activeLang, translate, useT } from './i18n'
@@ -254,18 +254,22 @@ function PdfBook({ fileId }: { fileId: string }) {
           )}
         </div>
         {}
-        <button aria-label={t('reader.prev')} onClick={() => void flip(-1)} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '26%', background: 'transparent', border: 'none', cursor: 'w-resize', zIndex: 6 }} />
-        <button aria-label={t('reader.next')} onClick={() => void flip(1)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '26%', background: 'transparent', border: 'none', cursor: 'e-resize', zIndex: 6 }} />
+        <button className="reader-nav reader-nav-prev" aria-label={t('reader.prev')} title={t('reader.prev')}
+          onClick={() => void flip(-1)} disabled={page <= 1 || flipping}>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button className="reader-nav reader-nav-next" aria-label={t('reader.next')} title={t('reader.next')}
+          onClick={() => void flip(1)} disabled={page + (spread ? 2 : 1) > numPages || flipping}>
+          <Icon name="chevron-right" size={22} />
+        </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderTop: '1px solid var(--border)', background: 'var(--titlebar)' }}>
         <button className="btn-ghost" style={{ height: 32 }} onClick={() => setSigning(true)}>
           <Icon name="square-pen" size={15} />{t('sign.open')}
         </button>
-        <button className="btn-ghost" style={{ height: 32 }} onClick={() => void flip(-1)} disabled={page <= 1 || flipping}>{t('reader.prev')}</button>
         <span style={{ flex: 1, textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>
           {t('reader.pageOf', { label: spread && page + 1 <= numPages ? `${page}–${page + 1}` : String(page), total: numPages })}
         </span>
-        <button className="btn-ghost" style={{ height: 32 }} onClick={() => void flip(1)} disabled={page + (spread ? 2 : 1) > numPages || flipping}>{t('reader.next')}</button>
       </div>
       {signing && (
         <SignatureStudio fileId={fileId} numPages={numPages} initialPage={page}
@@ -538,56 +542,117 @@ interface EpubRendition {
   next: () => void
   prev: () => void
   on: (event: string, cb: (loc: { start: { cfi: string; percentage: number } }) => void) => void
+  themes: {
+    register: (name: string, rules: Record<string, Record<string, string>>) => void
+    select: (name: string) => void
+  }
   destroy: () => void
 }
-interface EpubBook {
+interface EpubBookHandle {
   renderTo: (el: HTMLElement, opts: Record<string, unknown>) => EpubRendition
   ready: Promise<void>
   destroy: () => void
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error('timeout')), ms)),
+  ])
+}
+
 function EpubBook({ fileId }: { fileId: string }) {
   const { t } = useT()
+  const [theme] = useTheme()
   const tRef = useRef(t)
   tRef.current = t
+  const themeRef = useRef(theme)
+  themeRef.current = theme
   const hostRef = useRef<HTMLDivElement>(null)
   const rendRef = useRef<EpubRendition | null>(null)
   const [err, setErr] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [progress, setProgress] = useState<number | null>(0)
   const [label, setLabel] = useState(() => translate(activeLang(), 'reader.loadingBook'))
   const touchX = useRef<number | null>(null)
 
   useEffect(() => {
-    let book: EpubBook | null = null
+    rendRef.current?.themes.select(theme)
+  }, [theme])
+
+  useEffect(() => {
+    let book: EpubBookHandle | null = null
     let cancelled = false
+    setErr('')
+    setProgress(0)
+    setLabel(tRef.current('reader.loadingBook'))
     ;(async () => {
       try {
-        const buf = await (await fetch(libraryDownloadUrl(fileId), { credentials: 'include' })).arrayBuffer()
+        const resp = await fetch(libraryDownloadUrl(fileId), { credentials: 'include' })
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+        const total = Number(resp.headers.get('content-length') ?? 0)
+        let buf: ArrayBuffer
+        if (resp.body && total > 0) {
+          const reader = resp.body.getReader()
+          const chunks: Uint8Array[] = []
+          let got = 0
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            chunks.push(value)
+            got += value.byteLength
+            if (!cancelled) setProgress(Math.min(99, Math.round((got / total) * 100)))
+          }
+          const merged = new Uint8Array(got)
+          let off = 0
+          for (const c of chunks) { merged.set(c, off); off += c.byteLength }
+          buf = merged.buffer
+        } else {
+          buf = await resp.arrayBuffer()
+        }
+        const head = new Uint8Array(buf.slice(0, 4))
+        if (buf.byteLength < 1024 || head[0] !== 0x50 || head[1] !== 0x4b) {
+          throw new Error('not an epub archive')
+        }
         if (cancelled || !hostRef.current) return
-        book = (ePub as (d: ArrayBuffer) => unknown)(buf) as EpubBook
+        if (!cancelled) setProgress(null)
+        book = (ePub as (d: ArrayBuffer) => unknown)(buf) as EpubBookHandle
         const rendition = book.renderTo(hostRef.current, { width: '100%', height: '100%', flow: 'paginated' })
         rendRef.current = rendition
-        await book.ready
-        const positions = await getReadingPositions()
-        const saved = positions[fileId]
-        await rendition.display(saved?.cfi ?? undefined)
+        rendition.themes.register('dark', {
+          body: { background: '#211d17 !important', color: '#ece5d8 !important' },
+          a: { color: '#e0a458 !important' },
+        })
+        rendition.themes.register('light', {
+          body: { background: '#fffdf7 !important', color: '#26221c !important' },
+        })
+        rendition.themes.select(themeRef.current)
         rendition.on('relocated', (loc) => {
           setLabel(tRef.current('reader.epubPosition', { pct: (Math.round((loc.start.percentage ?? 0) * 1000) / 10).toFixed(0) }))
           void saveReadingPosition(fileId, { cfi: loc.start.cfi, fraction: loc.start.percentage })
         })
-        setLabel(tRef.current('reader.epubHint'))
+        await withTimeout(book.ready, 20000)
+        const positions = await getReadingPositions().catch((): Record<string, { cfi?: string }> => ({}))
+        const saved = positions[fileId]
+        try {
+          await withTimeout(rendition.display(saved?.cfi ?? undefined), 20000)
+        } catch {
+          if (!saved?.cfi) throw new Error('display failed')
+          await withTimeout(rendition.display(undefined), 20000)
+        }
+        if (!cancelled) setLabel((cur) => (cur === tRef.current('reader.loadingBook') ? tRef.current('reader.epubHint') : cur))
       } catch {
-        if (!cancelled) setErr(tRef.current('reader.epubFail'))
+        if (!cancelled) { setProgress(null); setErr(tRef.current('reader.epubFail')) }
       }
     })()
-    return () => { cancelled = true; book?.destroy() }
-  }, [fileId])
+    return () => { cancelled = true; rendRef.current = null; book?.destroy() }
+  }, [fileId, attempt])
 
   const turn = (dir: 1 | -1) => { if (dir === 1) rendRef.current?.next(); else rendRef.current?.prev() }
 
-  if (err) return <div className="app-pad"><p className="err">{err}</p></div>
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#fff' }}>
-      <div style={{ flex: 1, position: 'relative', minHeight: 0 }}
+    <div className="epub-reader">
+      <div className="epub-stage"
         onTouchStart={(e) => { touchX.current = e.touches[0].clientX }}
         onTouchEnd={(e) => {
           if (touchX.current === null) return
@@ -595,11 +660,29 @@ function EpubBook({ fileId }: { fileId: string }) {
           if (Math.abs(dx) > 48) turn(dx < 0 ? 1 : -1)
           touchX.current = null
         }}>
-        <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
-        <button aria-label={t('reader.prev')} onClick={() => turn(-1)} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '22%', background: 'transparent', border: 'none', cursor: 'w-resize', zIndex: 3 }} />
-        <button aria-label={t('reader.next')} onClick={() => turn(1)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '22%', background: 'transparent', border: 'none', cursor: 'e-resize', zIndex: 3 }} />
+        <div ref={hostRef} className="epub-host" />
+        {progress !== null && !err && (
+          <div className="epub-loading" role="status">
+            <p>{t('reader.loadingBook')}{progress > 0 ? ` ${progress}%` : ''}</p>
+            <div className="epub-loading-bar"><span style={{ width: `${progress}%` }} /></div>
+          </div>
+        )}
+        {err && (
+          <div className="epub-loading" role="alert">
+            <p className="err">{err}</p>
+            <button className="btn-primary small" onClick={() => setAttempt((a) => a + 1)}>{t('common.retry')}</button>
+          </div>
+        )}
+        <button className="reader-nav reader-nav-prev" aria-label={t('reader.prev')} title={t('reader.prev')}
+          onClick={() => turn(-1)}>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button className="reader-nav reader-nav-next" aria-label={t('reader.next')} title={t('reader.next')}
+          onClick={() => turn(1)}>
+          <Icon name="chevron-right" size={22} />
+        </button>
       </div>
-      <div style={{ padding: '7px 14px', borderTop: '1px solid var(--border)', fontSize: 12.5, color: 'var(--muted)', textAlign: 'center', background: 'var(--titlebar)' }}>{label}</div>
+      <div className="epub-footer">{err ? t('reader.epubFail') : label}</div>
     </div>
   )
 }
