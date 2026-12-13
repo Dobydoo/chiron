@@ -28,6 +28,7 @@ Build changelog (commits since the previous 0.1.0 build, be1ef2c):
 - c0635f6 Reader: arrow keys anywhere in active window, bottom nav, natural page fold
 - b8f6de9 Desktop: offline replica for connect mode with two-way sync
 - a3d0a26 Reader: Apple Books page curl with mirrored flap and reveal
+- c666172 Updater: restart via detached start.sh after apply
 
 Desktop installers attached to this release are from the previous build (268784f). Fixes after that build, including the desktop offline replica for connect mode, reach the desktop app with 0.1.1, so the desktop packages are not rebuilt for every server fix.
 
