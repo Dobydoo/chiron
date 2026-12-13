@@ -43,8 +43,8 @@ def _inline_image_key(block: Any) -> str | None:
         }
     else:
         return None
-    # Include detail, MIME and other options: only exactly equal image blocks
-    # are interchangeable. No bytes are decoded and no URLs are fetched.
+
+
     encoded = json.dumps(compact, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(encoded.encode()).hexdigest()
 

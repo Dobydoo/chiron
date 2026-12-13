@@ -59,7 +59,7 @@ class Evidence:
 class AdapterResult:
     evidence: tuple[Evidence, ...]
     original_source_ids: bool = False
-    # Optional chunk-to-history provenance; recall counts unique retained events.
+
     source_ids: Mapping[str, str] | None = None
     metadata: Mapping[str, Any] | None = None
 
@@ -175,7 +175,7 @@ async def raw_recent(context: CaseInput) -> AdapterResult:
 
 
 def _words(text: str) -> list[str]:
-    # Retain common operators so e.g. -2 cannot exactly match +2 or 2.
+
     return re.findall(r"\w+|[-+*/=<>^≤≥]", text.casefold().replace("−", "-"))
 
 
@@ -201,12 +201,12 @@ async def memory_snapshot(context: CaseInput) -> AdapterResult:
             store = MemoryStore()
             for slot, text in context.l3_snapshot:
                 await store.overwrite_doc("L3", slot, text)
-            # Avoid treating the user-facing no-memory sentinel as evidence.
+
             if not any(text.strip() for _, text in context.l3_snapshot):
                 return AdapterResult(())
             text = store.read_l3_concat()
-    # One native tool response is one indivisible evidence span. Do not claim
-    # original-source recall from the presence of references in a memory artifact.
+
+
     return AdapterResult((Evidence("l3", text),))
 
 

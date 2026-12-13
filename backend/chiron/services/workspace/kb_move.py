@@ -76,9 +76,8 @@ def _shared_grants(name: str) -> list[str]:
 
 
 def _legacy_account_id(name: str) -> str:
-    # Historical general-chat selections used a role-specific prefix. Keep
-    # that alias only for the owning account; custom workspaces can have
-    # same-name KBs, so their legacy IDs cannot be redirected globally.
+
+
     role = "admin" if get_current_user().is_admin else "user"
     return f"{role}:kb:{name}"
 
@@ -93,8 +92,8 @@ def preview_kb_move(source_id: str, target_workspace_id: str) -> dict:
         raise WorkspaceError("Choose a knowledge base from the library.")
     source_workspace_id, name = parsed
     target_workspace_id = str(target_workspace_id or "")
-    # Move is a library operation. Chat selection is a read ceiling for turns,
-    # not an ownership check for managing a different stored KB.
+
+
     resolve_qualified(source_id, require_write=True)
     source_root, source_archived = _root(source_workspace_id)
     target_root, target_archived = _root(target_workspace_id)
@@ -215,7 +214,7 @@ def _restore_assignments(previous: dict[str, dict]) -> None:
 
 def _copy_kb(source: Path, destination: Path) -> None:
     destination.mkdir(parents=True)
-    # _snapshot verifies every byte and backs up SQLite with WAL state.
+
     _snapshot(source, destination)
     for directory, dirs, _ in os.walk(source, followlinks=False):
         for name in dirs:
@@ -290,7 +289,7 @@ def _rebase_llamaindex_paths(
             if value.startswith(source_prefix) or key == "image_path":
                 updated = rewrite_path(value, key)
                 return updated, updated != value
-            # Some LlamaIndex stores embed node objects as serialized JSON.
+
             if key == "__data__" and value.startswith("{") and source_prefix in value:
                 parsed = json.loads(value)
                 rebased_data, changed = rewrite(parsed)
@@ -308,7 +307,7 @@ def _rebase_llamaindex_paths(
         if not (storage / "index_store.json").is_file():
             continue
         for path in (docstore, *storage.glob("*vector_store.json")):
-            # The FAISS store keeps binary bytes under a .json filename.
+
             if path != docstore:
                 with path.open("rb") as handle:
                     if handle.read(1) != b"{":
@@ -439,8 +438,8 @@ def move_kb(source_id: str, target_workspace_id: str) -> dict:
             try:
                 shutil.rmtree(source_hidden)
             except OSError:
-                # The hidden original remains available for manual recovery;
-                # it does not appear as an active knowledge base.
+
+
                 plan["cleanup_path"] = str(source_hidden)
         plan["status"] = "moved"
         return plan

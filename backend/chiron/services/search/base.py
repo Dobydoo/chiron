@@ -13,7 +13,7 @@ from chiron.services.config import search_provider_credentials
 
 from .types import WebSearchResponse
 
-# Legacy name retained for provider metadata only.
+
 SEARCH_API_KEY_ENV = "SEARCH_API_KEY"
 
 
@@ -28,8 +28,8 @@ class BaseSearchProvider(ABC):
     display_name: str = "Base Provider"
     description: str = ""
     requires_api_key: bool = True
-    supports_answer: bool = False  # Whether provider generates LLM answers
-    BASE_URL: str = ""  # Each provider defines its own endpoint
+    supports_answer: bool = False
+    BASE_URL: str = ""
     API_KEY_ENV_VARS: tuple[str, ...] = (SEARCH_API_KEY_ENV,)
 
     def __init__(self, api_key: str | None = None, **kwargs: Any) -> None:

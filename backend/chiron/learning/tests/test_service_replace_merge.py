@@ -54,9 +54,6 @@ def _make_named_module(mod_id: str, points: list[tuple[str, str]]) -> LearningMo
     )
 
 
-# ── replace_modules / init_modules (replace semantics) ────────────────────
-
-
 class TestReplaceModules:
     @staticmethod
     def _pending(question_id: str = "q1", kp_id: str = "kp2") -> PendingQuestion:
@@ -355,7 +352,7 @@ class TestReplaceModules:
         progress.mastery_levels["kp1"] = 0.8
         progress.mastery_levels["kp2"] = 0.3
 
-        # kp1 survives into the new module set, kp2 is dropped.
+
         service.replace_modules(progress, [_make_module("m2", ["kp1"])])
         assert progress.mastery_levels["kp1"] == 0.8
         assert "kp2" not in progress.mastery_levels
@@ -422,9 +419,6 @@ class TestReplaceModules:
         assert progress.mastery_levels["test_m0_kp1"] == 0.4
 
 
-# ── mastery policy (recency-weighted with low-confidence cap) ─────────────
-
-
 class TestMasteryPolicy:
     def _service_with_attempts(self, tmp_path: Path, kp_id: str, outcomes: list[bool]):
         from chiron.learning.models import QuizAttempt
@@ -468,12 +462,9 @@ class TestMasteryPolicy:
         right_score = mostly_right.calculate_mastery(p_right, "kp1")
         wrong_score = mostly_wrong.calculate_mastery(p_wrong, "kp2")
 
-        # Three attempts with two correct clears the single-attempt cap of 0.5.
+
         assert right_score > 0.5
         assert right_score > wrong_score
-
-
-# ── grade_and_record (unified fail-closed pipeline) ───────────────────────
 
 
 class TestGradeAndRecord:
@@ -499,9 +490,9 @@ class TestGradeAndRecord:
         assert result is True
         assert len(progress.quiz_attempts) == 1
         assert progress.quiz_attempts[0].is_correct is True
-        # A single correct attempt is capped at 0.5 by the mastery policy.
+
         assert progress.mastery_levels["kp1"] == 0.5
-        # Pipeline persists.
+
         loaded = store.load("book1")
         assert loaded is not None
         assert len(loaded.quiz_attempts) == 1
@@ -557,7 +548,7 @@ class TestGradeAndRecord:
     def test_correct_answer_graduates_active_error_record(self, tmp_path: Path):
         store, service, progress = self._progress(tmp_path)
 
-        # First answer is wrong -> opens an active error record.
+
         service.grade_and_record(
             progress,
             question_id="q1",
@@ -568,7 +559,7 @@ class TestGradeAndRecord:
         )
         assert progress.error_records[0].status == "active"
 
-        # Second answer is correct -> graduates the record.
+
         service.grade_and_record(
             progress,
             question_id="q1",
@@ -593,7 +584,7 @@ class TestGradeAndRecord:
             scheduler=scheduler,
         )
 
-        # A repetition state was created and the review queue rebuilt for it.
+
         assert "kp1" in progress.repetition_states
         assert progress.repetition_states["kp1"].consecutive_correct == 1
         assert [t.knowledge_point_id for t in progress.review_queue] == ["kp1"]

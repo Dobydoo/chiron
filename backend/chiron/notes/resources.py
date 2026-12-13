@@ -22,7 +22,7 @@ def normalize_note_resources(markdown, blocks=None, *, workspace_id="", publishe
         return cache[url]
 
     def text(value):
-        # Leave fenced code examples verbatim; only Markdown destinations are links.
+
         pieces = re.split(r"(^```[^\n]*\n[\s\S]*?^```[^\n]*$)", value, flags=re.M)
         for i in range(0, len(pieces), 2):
             pieces[i] = re.sub(

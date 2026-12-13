@@ -150,8 +150,8 @@ class VisualizerRegistry:
 
 
 def get_visualizer_registry() -> VisualizerRegistry:
-    # Per-user paths are resolved by PathService/current-user context, so a
-    # process singleton would leak one user's installed set into another's.
+
+
     return VisualizerRegistry()
 
 

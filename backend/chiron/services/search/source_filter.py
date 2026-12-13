@@ -21,9 +21,7 @@ _logger = logging.getLogger(__name__)
 _ALLOWED_PORTS = frozenset({80, 443})
 _PRIVATE_HOST_SUFFIXES = (".local", ".internal", ".lan", ".home.arpa")
 
-# Opt-in educational allowlist (#375). Enabled only when
-# ``use_educational_trusted_domains`` is true — never silently replaces an
-# empty trusted list.
+
 EDUCATIONAL_TRUSTED_DOMAINS: tuple[str, ...] = (
     "wikipedia.org",
     "wikimedia.org",
@@ -45,8 +43,7 @@ EDUCATIONAL_TRUSTED_DOMAINS: tuple[str, ...] = (
     "cam.ac.uk",
 )
 
-# Title / snippet / URL-path heuristics. Prefer strong tokens over soft words
-# that collide with educational topics (e.g. bare "sex" in sex education).
+
 _UNSAFE_CONTENT_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -79,9 +76,7 @@ _UNSAFE_URL_PATH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 _MODERATION_URL = "https://api.openai.com/v1/moderations"
 _MODERATION_TIMEOUT_S = 8.0
 
-# Google Web Risk Lookup (#375 stage 3). Opt-in via ``use_web_risk`` plus an
-# API key; the free tier is the 100k lookups/month the issue pinned its hopes
-# on, so results are cached briefly and shared lookups are deduplicated.
+
 _WEB_RISK_URL = "https://webrisk.googleapis.com/v1/uris:search"
 _WEB_RISK_TIMEOUT_S = 5.0
 _WEB_RISK_THREAT_TYPES = ("MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE")
@@ -224,11 +219,8 @@ def _moderation_rejections(
     Fail open on transport/API errors so a Moderation outage does not blank
     every web-search turn — heuristics already ran.
     """
-    # Key by each exact submitted text so a caller can look up its own row text.
-    # Re-stripping here (text.strip()[:4000]) silently desynced the key from the
-    # submitted text when the caller's text ended in whitespace — e.g. a long
-    # reference whose own [:4000] cut landed on a space — so the lookup missed
-    # and a flagged reference failed open. Cap only the payload sent to the API.
+
+
     unique_texts = list(dict.fromkeys(text for text in texts if text.strip()))
     if not unique_texts or not api_key:
         return {}
@@ -255,7 +247,7 @@ def _request_openai_moderation(texts: list[str], *, api_key: str) -> list[bool]:
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=_MODERATION_TIMEOUT_S) as response:  # nosec B310 - hardcoded https constant URL
+    with urllib.request.urlopen(request, timeout=_MODERATION_TIMEOUT_S) as response:
         raw = json.loads(response.read().decode("utf-8"))
     results = raw.get("results") if isinstance(raw, dict) else None
     if not isinstance(results, list) or len(results) != len(texts):
@@ -273,7 +265,7 @@ def _request_web_risk(url: str, *, api_key: str) -> bool:
         headers={"User-Agent": "Chiron-source-filter/1.0"},
         method="GET",
     )
-    with urllib.request.urlopen(request, timeout=_WEB_RISK_TIMEOUT_S) as response:  # nosec B310 - hardcoded https constant URL
+    with urllib.request.urlopen(request, timeout=_WEB_RISK_TIMEOUT_S) as response:
         raw = json.loads(response.read().decode("utf-8"))
     threat = raw.get("threat") if isinstance(raw, dict) else None
     return bool(isinstance(threat, dict) and threat)
@@ -453,8 +445,8 @@ def filter_web_search_response(
 
     web_risk_flagged: set[str] = set()
     if web_risk_active:
-        # Only look up URLs that survived every earlier stage — moderation-
-        # flagged or heuristic-rejected rows must not burn lookup quota.
+
+
         web_risk_flagged = _web_risk_rejections(
             [row[0].url for row in (*citation_rows, *result_rows) if not row[1]],
             api_key=web_risk_key,
@@ -508,23 +500,21 @@ def filter_web_search_response(
     }
 
     if not removed_citations and not removed_results:
-        # Still record policy flags so callers / Settings can introspect.
+
         response.metadata["source_filter"] = policy_meta
         return response
 
     if removed_citations and response.answer.strip():
         # Provider-authored prose is indivisible: even if it cites only one of
-        # the retained labels explicitly, it may have synthesized claims from
-        # every returned source. The caller will rebuild an answer solely from
-        # the retained raw results.
+
+
         response.answer = ""
         answer_invalidated = True
         policy_meta["answer_invalidated"] = True
 
     if removed_citations:
-        # The prose citing the old labels is gone, so renumber the retained
-        # citations to match the positional [i] markers the consolidator
-        # writes when it rebuilds the answer from raw results.
+
+
         for index, citation in enumerate(kept_citations, 1):
             citation.id = index
             citation.reference = f"[{index}]"

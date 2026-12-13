@@ -21,8 +21,6 @@ from chiron.learning.scheduler import SpacedRepetitionScheduler
 from chiron.learning.service import LearningService
 from chiron.learning.storage import LearningStore
 
-# ── Helpers ──────────────────────────────────────────────────────────────
-
 
 def _make_progress(book_id="book1") -> LearningProgress:
     progress = LearningProgress(book_id=book_id)
@@ -39,9 +37,6 @@ def _make_progress(book_id="book1") -> LearningProgress:
     progress.current_module_id = "m1"
     progress.knowledge_types["kp1"] = KnowledgeType.CONCEPT
     return progress
-
-
-# ── compute_mastery policy: low-confidence cap ─────────────────────────────
 
 
 def test_compute_mastery_single_correct_is_capped_at_half():
@@ -81,9 +76,6 @@ def test_compute_mastery_weighs_recent_attempts_more_heavily():
     assert declining == pytest.approx(0.643, abs=1e-3)
 
 
-# ── grade_and_record: the unified post-answer pipeline ─────────────────────
-
-
 def test_grade_and_record_correct_updates_capped_mastery_and_persists(tmp_path):
     store = LearningStore(root=tmp_path)
     service = LearningService(store)
@@ -100,7 +92,7 @@ def test_grade_and_record_correct_updates_capped_mastery_and_persists(tmp_path):
     )
 
     assert result is True
-    # Single correct attempt -> capped at 0.5, NOT 1.0.
+
     assert progress.mastery_levels["kp1"] == 0.5
     assert len(progress.quiz_attempts) == 1
     assert progress.quiz_attempts[0].is_correct is True
@@ -129,7 +121,7 @@ def test_grade_and_record_fail_closed_without_expected_answer(tmp_path):
 
     assert result is False
     assert progress.quiz_attempts[0].is_correct is False
-    # Wrong answer creates an active error record.
+
     assert len(progress.error_records) == 1
     assert progress.error_records[0].status == "active"
 
@@ -153,7 +145,7 @@ def test_grade_and_record_advances_sr_state_and_builds_queue(tmp_path):
     )
 
     assert "kp1" in progress.repetition_states
-    # A correct answer advanced the interval index past the initial 0.
+
     assert progress.repetition_states["kp1"].interval_index >= 1
     assert progress.repetition_states["kp1"].stability > 0
     assert progress.repetition_states["kp1"].review_count == 1
@@ -207,9 +199,6 @@ def test_grade_and_record_blank_wrong_is_metacognitive(tmp_path):
     assert progress.quiz_attempts[0].error_type == ErrorType.METACOGNITIVE
 
 
-# ── Error-record graduation across attempts ────────────────────────────────
-
-
 def test_error_record_graduates_on_later_correct_answer(tmp_path):
     """A wrong answer opens an active error record; a later correct answer for
     the same question + KP graduates it, and mastery climbs out of the cap."""
@@ -217,7 +206,7 @@ def test_error_record_graduates_on_later_correct_answer(tmp_path):
     service = LearningService(store)
     progress = _make_progress()
 
-    # First attempt wrong.
+
     service.grade_and_record(
         progress,
         question_id="q1",
@@ -229,7 +218,7 @@ def test_error_record_graduates_on_later_correct_answer(tmp_path):
     assert len(progress.error_records) == 1
     assert progress.error_records[0].status == "active"
 
-    # Two correct attempts on the same question + KP.
+
     for _ in range(2):
         service.grade_and_record(
             progress,
@@ -240,14 +229,11 @@ def test_error_record_graduates_on_later_correct_answer(tmp_path):
             expected_answer="paris",
         )
 
-    # The error record graduated on the first correct answer.
+
     assert progress.error_records[0].status == "graduated"
-    # 3 attempts total (1 wrong + 2 right) lifts mastery above the 1-attempt cap.
+
     assert len(progress.quiz_attempts) == 3
     assert progress.mastery_levels["kp1"] > 0.5
-
-
-# ── Pending-question lifecycle + qualitative recording (loop-driven path) ──
 
 
 def test_pending_question_set_and_clear_round_trip(tmp_path):
@@ -406,7 +392,7 @@ def test_record_qualitative_multi_turn_repair_does_not_compound_lapses(tmp_path,
     moment = [1_700_000_000.0]
     monkeypatch.setattr("chiron.learning.service.time.time", lambda: moment[0])
 
-    # Turn 1: initial incomplete explanation
+
     service.record_qualitative_in_memory(
         progress, "kp1", passed=False, evidence="incomplete concept", scheduler=scheduler
     )
@@ -416,7 +402,7 @@ def test_record_qualitative_multi_turn_repair_does_not_compound_lapses(tmp_path,
     stability_after_fail = state.stability
     due_after_fail = state.next_review_at
 
-    # Turn 2: 3 minutes later, formative clarification still incomplete
+
     moment[0] += 3 * 60
     service.record_qualitative_in_memory(
         progress, "kp1", passed=False, evidence="partial clarification", scheduler=scheduler
@@ -426,7 +412,7 @@ def test_record_qualitative_multi_turn_repair_does_not_compound_lapses(tmp_path,
     assert state.stability == stability_after_fail
     assert state.next_review_at == due_after_fail
 
-    # Turn 3: 7 minutes from start, completed explanation
+
     moment[0] += 4 * 60
     service.record_qualitative_in_memory(
         progress, "kp1", passed=True, evidence="complete explanation", scheduler=scheduler
@@ -439,7 +425,7 @@ def test_record_qualitative_multi_turn_repair_does_not_compound_lapses(tmp_path,
     assert state.next_review_at == due_after_fail
     assert state.retrievability == 1.0
 
-    # Ensure replay produces the exact same state
+
     replayed = scheduler.replay(KnowledgeType.CONCEPT, progress.learning_evidence)
     assert state.model_dump() == pytest.approx(replayed.model_dump())
 

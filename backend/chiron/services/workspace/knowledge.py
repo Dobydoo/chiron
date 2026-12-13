@@ -11,9 +11,8 @@ from pathlib import Path
 from chiron.core.errors import AccessError
 
 library_request: ContextVar[bool] = ContextVar("knowledge_library_request", default=False)
-# The workspace whose library page made a library request. Library requests
-# run unscoped so qualified ids resolve into any store, but the page lists only
-# the knowledge bases stored in the workspace it is opened in.
+
+
 library_viewer: ContextVar[str | None] = ContextVar("knowledge_library_viewer", default=None)
 
 
@@ -99,7 +98,7 @@ def resolve_qualified(kb_ref: str, *, require_write=False):
     if parsed is None:
         return _resolve_kb(kb_ref, require_write=require_write)
     workspace_id, name = parsed
-    # Catalog lookup validates the current account's ownership. Do not accept
+
     # filesystem paths or switch authenticated users based on a reference.
     try:
         from chiron.services.workspace.models import WorkspaceError
@@ -109,7 +108,7 @@ def resolve_qualified(kb_ref: str, *, require_write=False):
             with workspace_context(workspace_id) as scope:
                 if require_write and scope.archived:
                     raise WorkspaceError("Restore this workspace before changing its resources.")
-                # Explicit own prefix prevents fallback to a granted admin KB.
+
                 resource = _resolve_kb(f"user:kb:{name}", require_write=require_write)
         finally:
             library_request.reset(token)
@@ -135,7 +134,7 @@ def knowledge_catalog() -> list[dict]:
     token = library_request.set(False)
     try:
         for row in rows:
-            # One missing folder must not hide the rest of the resource library.
+
             from chiron.services.workspace.models import WorkspaceError
 
             try:
@@ -212,8 +211,8 @@ def resolve_selected(kb_ref: str, selected: list[str], *, require_write=False):
     _, name = _strip_resource_prefix(kb_ref)
     if kb_ref in selected:
         return resolve_qualified(kb_ref, require_write=require_write)
-    # Old conversations store bare names. Preserve these only if the selection
-    # identifies one unambiguous resource; never guess between same-name KBs.
+
+
     matches = [
         rid for rid in selected if (parse_kb_id(rid) or _strip_resource_prefix(rid))[1] == name
     ]
@@ -224,8 +223,6 @@ def resolve_selected(kb_ref: str, selected: list[str], *, require_write=False):
     raise AccessError(status_code=403, detail="Knowledge base is not assigned to this workspace")
 
 
-# Explicit learning-source choices add read access within the current account;
-# they never grant writes or change the workspace receiving generated content.
 learning_source_kbs: ContextVar[frozenset[str]] = ContextVar(
     "learning_source_kbs", default=frozenset()
 )

@@ -96,8 +96,8 @@ class PartnerGroupStore:
         groups: list[PartnerGroupConfig] = []
         for path in sorted(self.root.glob("*/config.json")):
             group = self._read_unchecked(path)
-            # Listing is a cross-directory scan, so ownership must be visible at
-            # this boundary rather than hidden inside a permissive file reader.
+
+
             if group is not None and group.owner_id == owner_id:
                 groups.append(group)
         return sorted(groups, key=lambda item: item.updated_at, reverse=True)
@@ -291,9 +291,8 @@ class GroupTranscriptStore:
             created_at = messages[0].created_at
             updated_at = messages[-1].created_at
         else:
-            # A normalized filename is not reversible. The only empty files we
-            # can identify safely are those created in this process, where the
-            # original key is still available to the caller.
+
+
             if empty_session_key is None:
                 return None
             session_key = empty_session_key

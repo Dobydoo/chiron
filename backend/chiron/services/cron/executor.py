@@ -143,7 +143,7 @@ async def _execute_chat_job(job: CronJob) -> tuple[str, str | None]:
 
     prompt = _reminder_prompt(job)
     with user_context(user):
-        # The session lives in the store of the workspace it was scheduled from.
+
         try:
             scope = resolve_workspace_scope(job.owner.workspace_id)
         except WorkspaceError:

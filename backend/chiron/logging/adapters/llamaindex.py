@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """Scoped LlamaIndex stdlib logging configuration."""
 
 from __future__ import annotations

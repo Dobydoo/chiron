@@ -58,9 +58,8 @@ def validate_session_key(session_key: str) -> str:
     if not _KEY_RE.fullmatch(key):
         raise ValueError("Invalid Partner session key")
     stem = safe_filename(key)
-    # Existing channel sessions can have Unicode, spaces or punctuation in
-    # their listed stems. Only colon's legacy filename substitution is allowed
-    # when accepting a noncanonical caller key; all other lossy aliases fail.
+
+
     if not stem or stem != key.replace(":", "_"):
         raise ValueError("Invalid Partner session key")
     return stem
@@ -119,9 +118,8 @@ def set_web_continuity(
     with _state_lock(path):
         previous = _read(path)
         old_key = previous["session_key"] if previous["enabled"] else None
-        # A turn on the selected key must finish before another browser can
-        # switch away or disable continuity. The nonblocking per-session lock
-        # also serializes this update with a just-started web turn.
+
+
         if old_key and old_key != state["session_key"] and idle_lock is not None:
             with idle_lock(str(old_key)):
                 _write(path, state)

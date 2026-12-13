@@ -27,10 +27,8 @@ class IdeationAgent(BookAgent):
         base_url: str | None = None,
         api_version: str | None = None,
         language: str = "en",
-        # None, not "openai": BaseAgent falls back to the configured
-        # provider only when this is falsy. Hard-coding it forced every
-        # user onto the OpenAI wire format. Matches the pattern in
-        # chiron/agents/research/pipeline.py:403.
+
+
         binding: str | None = None,
     ) -> None:
         super().__init__(
@@ -71,8 +69,7 @@ class IdeationAgent(BookAgent):
                 return ""
             return "".join(chunks)
 
-        # ``title`` is the one field the proposal cannot be rebuilt without, so
-        # it is what tells a thinking-only response apart from a real one.
+
         payload = await json_with_reasoning_retry(
             _run,
             expected_key="title",

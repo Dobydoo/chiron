@@ -32,8 +32,8 @@ def _get_nested(data: dict[str, Any], path: str, default: str = "") -> str:
 def get_learning_prompts(language: str = "zh") -> dict[str, Any]:
     """Load localized Mastery Path LLM prompts."""
     lang = parse_language(language)
-    # Regional codes reuse their base locale's file ("zh-tw" -> zh.yaml); a
-    # language with no file of its own lands on English, not Chinese (#712).
+
+
     candidates = dict.fromkeys([lang, lang.split("-", 1)[0], "en", "zh"])
     for candidate in candidates:
         path = _PROMPT_DIR / f"{candidate}.yaml"
@@ -50,17 +50,12 @@ def notebook_generation_prompts(language: str, records_json: str) -> tuple[str, 
     prompts = get_learning_prompts(language)
     system_prompt = _get_nested(prompts, "notebook.system", NOTEBOOK_SYSTEM)
     user_template = _get_nested(prompts, "notebook.user", NOTEBOOK_USER)
-    # Only en/zh ship prompt files, so a Japanese learner is handed English
-    # scaffolding. The directive — the same one book, quiz and Deep Research
-    # already append — is what makes the answer come back in the language that
-    # was actually asked for (#712).
+
+
     system_prompt = append_language_directive(system_prompt, parse_language(language))
     return system_prompt, user_template.format(records_json=records_json)
 
 
-#: What a regeneration says when the learner asked for specific documents to
-#: be included. Kept beside the templates rather than inside them because an
-#: ordinary first draft must not carry an empty header for it.
 _MUST_COVER_HEADERS = {
     "zh": "上一版路线漏掉了下面这些文件，这一版必须为每一个都安排位置：",
     "en": (
@@ -100,9 +95,8 @@ def topic_generation_prompts(
         "Design a route for {name}: {goal}. Sources: {sources_json}",
     )
     system_prompt = append_language_directive(system_prompt, parse_language(language))
-    # The cap travels in the prompt as well as being enforced after the fact:
-    # a model told "3-8 modules" will not offer fourteen, so raising the
-    # server-side limit alone would change nothing.
+
+
     system_prompt = system_prompt.replace("{module_limit}", str(max(3, int(module_limit or 8))))
     return system_prompt, user_template.format(
         name=name,

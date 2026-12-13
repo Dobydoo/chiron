@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Error Utilities - Error formatting and handling utilities
 """
@@ -55,13 +55,13 @@ def format_exception_message(exc: Exception) -> str:
     """
     message = str(exc)
 
-    # Try to parse JSON error messages (common in API errors)
+
     potential_json = _find_json_block(message)
     if potential_json:
         try:
             error_data = json.loads(potential_json)
 
-            # Standard extraction logic
+
             if isinstance(error_data, dict) and "error" in error_data:
                 error_info = error_data["error"]
                 if isinstance(error_info, dict):
@@ -77,5 +77,5 @@ def format_exception_message(exc: Exception) -> str:
         except (json.JSONDecodeError, AttributeError):
             pass
 
-    # Return original message if parsing fails
+
     return message

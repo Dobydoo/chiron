@@ -15,10 +15,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-# fsync failures weaken the durability promise but do not corrupt the write:
-# the replacement below still publishes complete content. Warn about them,
-# rate-limited, so a failing disk fills the log once per interval instead of
-# once per write.
+
 _FSYNC_WARNING_INTERVAL_SECONDS = 60.0
 _last_fsync_warning_at: float | None = None
 _fsync_warning_lock = threading.Lock()

@@ -46,9 +46,7 @@ from chiron.utils.file_types import FileTypeRouter
 
 logger = logging.getLogger(__name__)
 
-# Optional parser libraries are resolved on first use.  The public-ish module
-# names remain overrideable because downstream deployments and tests use
-# ``None`` to force the pure-OOXML fallback.
+
 _NOT_LOADED = object()
 fitz: Any = _NOT_LOADED
 PdfReader: Any = _NOT_LOADED
@@ -59,24 +57,18 @@ PptxPresentation: Any = _NOT_LOADED
 
 
 _OFFICE_EXTENSIONS: frozenset[str] = frozenset(FileTypeRouter.PARSER_EXTENSIONS)
-# Text-like formats are sourced from the KB file router so chat and KB stay
-# in sync. Adding a new code / config extension in one place propagates here.
+
+
 TEXT_LIKE_EXTENSIONS: frozenset[str] = frozenset(FileTypeRouter.TEXT_EXTENSIONS)
 SUPPORTED_DOC_EXTENSIONS: frozenset[str] = _OFFICE_EXTENSIONS | TEXT_LIKE_EXTENSIONS
 
-# Built-in defaults, kept as module constants for callers that pass explicit
-# budgets (the KB text_only engine, tests). The chat turn path resolves the
-# effective values from system.json via ``_current_limits()`` on every call,
-# so the /settings/attachments page applies without a restart.
+
 MAX_DOC_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_DOC_BYTES = 25 * 1024 * 1024
 MAX_EXTRACTED_CHARS_PER_DOC = 200_000
 MAX_EXTRACTED_CHARS_TOTAL = 150_000
 
-# Embedded images harvested from document attachments are emitted as extra
-# image-type records and injected into the LLM request. Per-document caps live
-# in ``document_images``; these bound what one chat turn may carry in total so
-# a deck of image-heavy slides cannot balloon the request payload without end.
+
 MAX_EMBEDDED_IMAGES_PER_TURN = 16
 MAX_EMBEDDED_IMAGE_BYTES_PER_TURN = 12 * 1024 * 1024
 
@@ -110,7 +102,7 @@ _PDF_MAGIC = b"%PDF-"
 _OOXML_MAGIC = b"PK\x03\x04"
 
 _EPUB_CONTENT_EXTENSIONS: frozenset[str] = frozenset({".xhtml", ".html", ".htm"})
-#: Where an EPUB declares its package document, relative to the book root.
+
 _EPUB_CONTAINER_PATH = "META-INF/container.xml"
 _EPUB_MAX_MEMBERS = 4096
 _EPUB_MAX_MEMBER_BYTES = 20 * 1024 * 1024
@@ -370,7 +362,7 @@ def _extract_pdf(data: bytes, filename: str) -> str:
     global fitz, PdfReader, _PypdfNotDecryptedError
     if fitz is _NOT_LOADED:
         try:
-            import fitz as fitz_module  # pymupdf
+            import fitz as fitz_module
 
             fitz = fitz_module
         except ImportError:  # pragma: no cover
@@ -488,10 +480,8 @@ def _extract_docx(data: bytes, filename: str) -> str:
             logger.info("python-docx failed on %s; falling back to raw OOXML: %s", filename, exc)
 
     fallback = _extract_docx_ooxml(data, filename)
-    # The raw OOXML path shares the namespace-aware renderer used by rich
-    # extraction, so it preserves native math and table content that
-    # python-docx's ``Paragraph.text`` can silently flatten or omit. Prefer it
-    # whenever it succeeds; length is not a correctness signal for equations.
+
+
     if fallback.strip():
         return fallback
     if primary_text.strip():
@@ -1002,8 +992,8 @@ def normalize_epub_archive(data: bytes, filename: str) -> bytes:
             )
             prefix = container[: -len(_EPUB_CONTAINER_PATH)] if container else ""
             if prefix and not all(info.filename.startswith(prefix) for info in useful):
-                # A package document buried among unrelated root files is not
-                # a wrapped book. Leave it for the extractor's fallback path.
+
+
                 prefix = ""
             if not prefix and not has_residue:
                 return data
@@ -1221,7 +1211,7 @@ def _extract_xlsx_ooxml(data: bytes, filename: str) -> str:
         shared_strings = _xlsx_shared_strings(zf, filename)
         sheet_names = _xlsx_sheet_names(zf, filename)
         if sheet_names is None:
-            # Keep best-effort extraction for archives without workbook metadata.
+
             sheet_members = sorted(
                 (name for name in zf.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", name)),
                 key=lambda name: [
@@ -1249,8 +1239,8 @@ def _extract_xlsx_ooxml(data: bytes, filename: str) -> str:
                         for letter in reference.group(1).upper():
                             column = column * 26 + ord(letter) - ord("A") + 1
                     text = _xlsx_cell_text(cell, shared_strings)
-                    # XFD is the final Excel column. Invalid/missing references
-                    # keep the legacy sequential fallback without huge padding.
+
+
                     if 1 <= column <= 16384:
                         cells.extend([""] * max(0, column - len(cells)))
                         cells[column - 1] = text
@@ -1424,9 +1414,7 @@ def extract_documents_from_records(
                 + f"... (truncated, {len(text)} chars total; turn quota hit)"
             )
 
-        # Harvest embedded pictures and emit them as image-type records right
-        # after the document, so vision models see what the text refers to and
-        # the UI previews them like any pasted screenshot.
+
         doc_id = str(record.get("id") or "")
         stem = filename[: -len(_ext(filename))] or filename
         images = _embedded_images_for_document(filename, data)

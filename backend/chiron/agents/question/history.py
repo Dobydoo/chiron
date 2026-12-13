@@ -64,11 +64,8 @@ async def load_session_quiz_history(
         return []
 
     items: list[dict[str, Any]] = list(result.get("items") or [])
-    # Store returns DESC, but rows with identical ``created_at`` (a single
-    # upsert call writes all rows at the same timestamp) come back in
-    # insertion order — so a plain reverse() would still flip them. Sort
-    # explicitly by (created_at ASC, id ASC) so the prompt reads earliest
-    # → latest, deterministically.
+
+
     items.sort(key=lambda r: (float(r.get("created_at") or 0.0), int(r.get("id") or 0)))
 
     entries: list[QuizHistoryEntry] = []
@@ -80,8 +77,8 @@ async def load_session_quiz_history(
             continue
         user_answer = str(raw.get("user_answer") or "").strip()
         correct_answer = str(raw.get("correct_answer") or "").strip()
-        # The DB column is a 0/1 INTEGER with default 0 — we can't tell
-        # "answered wrong" from "not answered yet" purely from is_correct.
+
+
         # The user_answer field is authoritative for "did they attempt this".
         if not user_answer:
             is_correct: bool | None = None

@@ -290,8 +290,8 @@ async def request_managed_update(_request: ManagedUpdateRequest) -> dict[str, An
         raise HTTPException(status_code=503, detail=str(exc)) from None
     if not result.update_available:
         raise HTTPException(status_code=409, detail="No newer Chiron release is available")
-    # Re-check installation evidence immediately before reserving the job. A
-    # deployment changing underneath this request fails closed.
+
+
     confirmed = get_update_installation()
     if confirmed.mode != "pypi" or not confirmed.automatic_update:
         raise HTTPException(
@@ -330,10 +330,10 @@ async def get_system_status():
         "search": {"status": "optional", "provider": None, "testable": True},
     }
 
-    # Check backend status (this endpoint itself proves backend is online)
+
     result["backend"]["status"] = "online"
 
-    # Check LLM configuration
+
     try:
         llm_config = get_llm_config()
         result["llm"]["model"] = llm_config.model
@@ -345,7 +345,7 @@ async def get_system_status():
         result["llm"]["status"] = "error"
         result["llm"]["error"] = str(e)
 
-    # Check Embeddings configuration
+
     try:
         embedding_config = get_embedding_config()
         result["embeddings"]["model"] = embedding_config.model
@@ -391,9 +391,7 @@ async def get_system_status():
         result["search"]["status"] = "error"
         result["search"]["error"] = str(e)
 
-    # Non-admin users have no need to know which model the admin configured;
-    # exposing the name leaks operational detail and would let curious users
-    # fingerprint the deployment. Strip the identifying fields.
+
     if not get_current_user().is_admin:
         for section in ("llm", "embeddings"):
             result[section].pop("model", None)
@@ -421,8 +419,7 @@ async def get_memory_usage():
     if not snapshot.processes:
         return {"available": False}
 
-    # Fold the tree into one row per role, largest first, so the tooltip stays
-    # readable when capabilities have spawned a dozen short-lived sandboxes.
+
     grouped: dict[str, dict[str, int]] = {}
     for proc in snapshot.processes:
         row = grouped.setdefault(proc.label, {"count": 0, "rss_bytes": 0})
@@ -471,17 +468,17 @@ async def test_llm_connection():
         model = llm_config.model
         base_url = llm_config.base_url.rstrip("/")
 
-        # Sanitize Base URL (remove /chat/completions suffix if present)
+
         for suffix in ["/chat/completions", "/completions"]:
             if base_url.endswith(suffix):
                 base_url = base_url[: -len(suffix)]
 
-        # Handle API Key (inject dummy if missing for local LLMs)
+
         api_key = llm_config.api_key
         if not api_key:
             api_key = "sk-no-key-required"
 
-        # Send a minimal test request with a prompt that guarantees output
+
         test_prompt = "Say 'OK' to confirm you are working. Do not produce long output."
         token_kwargs = get_token_limit_kwargs(model, max_tokens=200)
 
@@ -541,8 +538,7 @@ async def test_embeddings_connection():
         model = embedding_config.model
         binding = embedding_config.binding
 
-        # Probe a tiny batch so "connection OK" also exercises the path RAG
-        # uses for multi-chunk indexing.
+
         test_texts = ["test", "retrieval batch probe"]
         embeddings = await embedding_client.embed(test_texts)
 

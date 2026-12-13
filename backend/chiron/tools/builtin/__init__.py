@@ -60,7 +60,7 @@ class BrainstormTool(_PromptHintsMixin, BaseTool):
     async def execute(self, **kwargs: Any) -> ToolResult:
         from chiron.tools.brainstorm import brainstorm
 
-        # Let the service resolve trusted LLM settings.
+
         result = await brainstorm(
             topic=kwargs.get("topic", ""),
             context=kwargs.get("context", ""),
@@ -351,8 +351,8 @@ class RAGTool(_PromptHintsMixin, BaseTool):
                         result.public_result = {
                             "content": "Selected source view presented.",
                             "sources": rows,
-                            # Rides on the tool_result event so the web client can
-                            # show each page at the call that presented it.
+
+
                             "metadata": {
                                 "presented_sources": [
                                     {
@@ -718,9 +718,6 @@ class KbFilesTool(_PromptHintsMixin, BaseTool):
         )
 
 
-# How many of a skill's files a not-found message names before it truncates.
-# Enough to identify the right path in any skill shaped like the ones shipped;
-# short enough that a skill carrying a reference tree cannot flood the turn.
 _SKILL_FILE_LIST_LIMIT = 40
 
 
@@ -791,7 +788,7 @@ class KnowledgeFrontierTool(_PromptHintsMixin, BaseTool):
         if manifest is None:
             raise ValueError(f"Knowledge base '{kb_name}' is not accessible.")
 
-        # Let the service resolve trusted LLM settings.
+
         result = await discover_frontier(
             kb_name=kb_name,
             manifest=manifest,
@@ -829,7 +826,7 @@ class WebSearchTool(_PromptHintsMixin, BaseTool):
     async def execute(self, **kwargs: Any) -> ToolResult:
         from chiron.tools.web_search import web_search
 
-        # Model calls search in memory; programmatic callers own result-file paths.
+
         result = await asyncio.to_thread(web_search, query=kwargs.get("query", ""))
 
         if isinstance(result, dict):
@@ -875,7 +872,7 @@ class ReasonTool(_PromptHintsMixin, BaseTool):
     async def execute(self, **kwargs: Any) -> ToolResult:
         from chiron.tools.reason import reason
 
-        # Let the service resolve trusted LLM settings.
+
         result = await reason(
             query=kwargs.get("query", ""),
             context=kwargs.get("context", ""),
@@ -1089,9 +1086,7 @@ class ZoteroSearchToolWrapper(_PromptHintsMixin, BaseTool):
 class GeoGebraAnalysisTool(_PromptHintsMixin, BaseTool):
     """Analyze a math-problem image and generate GeoGebra visualization commands."""
 
-    # Ceiling on a single vision analysis call (see the timeout branch in
-    # ``execute``). Reasoning VL models legitimately take minutes on hard
-    # figures; this only guards against provider stalls.
+
     _VISION_ANALYSIS_TIMEOUT_S = 240
 
     def get_definition(self) -> ToolDefinition:
@@ -1124,8 +1119,8 @@ class GeoGebraAnalysisTool(_PromptHintsMixin, BaseTool):
 
         question = kwargs.get("question", "")
         image_base64 = kwargs.get("image_base64", "")
-        # language is server-injected from the user's session setting by the
-        # chat pipeline; never accept an LLM-provided override.
+
+
         language = kwargs.get("language") or "zh"
 
         if not image_base64:
@@ -1134,10 +1129,7 @@ class GeoGebraAnalysisTool(_PromptHintsMixin, BaseTool):
                 success=False,
             )
 
-        # VisionSolverAgent expects a fully-qualified ``data:image/<fmt>;base64,…``
-        # URI for the OpenAI image_url shape. The chat pipeline injects this
-        # form already, but defensively normalize for any other caller (or a
-        # hallucinated kwarg) so we don't silently fall through 4 empty stages.
+
         if not image_base64.startswith("data:"):
             image_base64 = f"data:image/png;base64,{image_base64}"
 
@@ -1149,10 +1141,8 @@ class GeoGebraAnalysisTool(_PromptHintsMixin, BaseTool):
         )
 
         try:
-            # Bound the vision call: reasoning models (e.g. Qwen3-VL-*-Thinking)
-            # can take minutes on hard figures, but an unbounded await would
-            # hang the whole turn if the provider stalls. 240s covers long
-            # thinking while still failing loudly instead of silently.
+
+
             result = await asyncio.wait_for(
                 agent.process(
                     question_text=question,
@@ -1419,7 +1409,7 @@ class WriteMemoryTool(_PromptHintsMixin, BaseTool):
             )
 
         store = get_memory_store()
-        # Emit an L1 trace so the preference's footnote points at a real event.
+
         event = TraceEvent.new(
             "chat",
             "preference_stated",
@@ -1444,8 +1434,8 @@ class WriteMemoryTool(_PromptHintsMixin, BaseTool):
         entry_id = result0.entry_id if result0 else None
         deduplicated = bool(result0 and result0.detail == "duplicate")
         if deduplicated:
-            # Give the model an explicit "already saved" signal so it stops
-            # re-issuing the same write_memory in later turns (issue #647).
+
+
             content = f"preference already saved (entry={entry_id}); skipped duplicate."
         else:
             content = f"preference {op}ed (entry={entry_id or target_id})."
@@ -1771,8 +1761,8 @@ class QuestionBankTool(_PromptHintsMixin, BaseTool):
 
         outcome = await run_question_bank(
             action=str(kwargs.get("action") or "overview"),
-            # ``filter`` is the schema name the model sees; the pure
-            # function avoids shadowing the builtin.
+
+
             filter_mode=str(kwargs.get("filter") or "all"),
             category=str(kwargs.get("category") or ""),
             search=str(kwargs.get("search") or ""),
@@ -2088,9 +2078,8 @@ class SavePracticeTaskTool(_PromptHintsMixin, BaseTool):
         )
 
     async def execute(self, **kwargs: Any) -> ToolResult:
-        # The owning user is trusted server-side state injected by the
-        # pipeline (mirrors the _host_exec pattern) — the model cannot
-        # set or alter it through tool arguments.
+
+
         user_id = str(kwargs.get("_chiron_user_id") or "")
         if not user_id:
             try:
@@ -2407,8 +2396,8 @@ class SaveStudyPlanTool(_PromptHintsMixin, BaseTool):
                 "reminders": {
                     "in_app": kwargs.get("in_app_reminder", True),
                     "calendar": kwargs.get("calendar_reminder", True),
-                    # No default here on purpose: strict validation
-                    # refuses a plan whose email choice was never made.
+
+
                     "email": kwargs.get("email_reminder"),
                 },
                 "time_limit_minutes": kwargs.get("time_limit_minutes"),
@@ -2744,11 +2733,8 @@ class AskUserTool(_PromptHintsMixin, BaseTool):
                     ),
                     required=False,
                 ),
-                # NOTE: the legacy top-level ``{question, options}`` shape
-                # is still ACCEPTED by ``execute()`` (normalised into a
-                # one-element ``questions`` list) but is no longer
-                # advertised in the schema — two redundant entry points
-                # measurably degraded call accuracy on weaker models.
+
+
             ],
         )
 
@@ -2767,11 +2753,8 @@ class AskUserTool(_PromptHintsMixin, BaseTool):
         payload_dict = payload.to_dict()
         prompts = ", ".join(q.prompt for q in payload.questions)
         return ToolResult(
-            # The placeholder content is overwritten by the pipeline
-            # once the user's reply arrives; the model never sees this
-            # literal string on a normal flow. It only surfaces if the
-            # runtime crashes mid-pause (in which case the LLM at least
-            # gets a coherent log entry).
+
+
             content=f"[awaiting user reply to: {prompts}]",
             metadata={"ask_user": payload_dict},
             pause_for_user=payload_dict,
@@ -2836,11 +2819,8 @@ class ReadSkillTool(_PromptHintsMixin, BaseTool):
             try:
                 content = service.read_skill_file(name, rel_path)
             except SkillFileNotFoundError:
-                # The skill resolved, so the name was right and only the path
-                # was wrong — naming its actual files is what ends the retry
-                # loop. A skill with a large references/ tree would otherwise
-                # spend the turn's context listing itself, so the list is
-                # bounded and says when it was cut.
+
+
                 available = service.list_skill_files(name)
                 shown = ", ".join(available[:_SKILL_FILE_LIST_LIMIT]) or "none"
                 if len(available) > _SKILL_FILE_LIST_LIMIT:
@@ -3027,27 +3007,16 @@ class CronTool(_PromptHintsMixin, BaseTool):
         return ToolResult(content=outcome.text, success=outcome.ok, metadata=outcome.meta)
 
 
-# Compatibility surface for callers that enumerate implementation classes
-# (notably the Settings API).  The sequence itself is import-cheap; classes are
-# resolved one at a time while it is iterated.  Runtime registration uses the
-# descriptors directly and therefore does not iterate this sequence at boot.
 BUILTIN_TOOL_TYPES = LazyBuiltinToolTypes(BUILTIN_TOOL_SPECS)
 
-# No tools are parked right now. When a tool's implementation is being
-# redesigned, list its type here: it stays OUT of the runtime registry (the
-# chat agent cannot invoke it) while the settings page still surfaces it with
-# a "Coming soon" badge. Re-add to ``BUILTIN_TOOL_TYPES`` when ready to ship.
+
 COMING_SOON_TOOL_TYPES: tuple[type[BaseTool], ...] = ()
 
 COMING_SOON_TOOL_NAMES: tuple[str, ...] = tuple(
     tool_type().name for tool_type in COMING_SOON_TOOL_TYPES
 )
 
-# Tools the user can switch on/off from /settings/tools ("体验增强" /
-# Experience Enhancement). Everything else in BUILTIN_TOOL_NAMES is mounted
-# automatically by the chat pipeline under per-tool context gates and is
-# locked-on from the user's perspective. Ordering here is the canonical
-# display order for the settings page.
+
 USER_TOGGLEABLE_TOOL_NAMES: tuple[str, ...] = (
     "brainstorm",
     "web_search",
@@ -3059,20 +3028,7 @@ USER_TOGGLEABLE_TOOL_NAMES: tuple[str, ...] = (
     "videogen",
 )
 
-# Built-in tools the chat agent loop auto-mounts under context gates (a KB
-# attached, the sandbox enabled, the user having memory/notebooks, …) rather
-# than user toggles — "locked-on" in the product chat composer. Partners,
-# however, can selectively allow/deny these per companion (default: all
-# allowed) so an IM-facing partner can be denied e.g. memory access.
-# ``tool_composition.AUTO_MOUNTED_TOOLS`` is derived from this tuple, so the
-# two stay in lockstep; this ordering is the canonical display order for the
-# partner config UI. Capability-owned tools (the mastery *tutoring* tools,
-# solve/obsidian/subagent) are intentionally absent — they are gated by
-# capability activation, never by this surface. The four ``mastery_*``
-# navigation tools listed here are the exception that proves the rule: they
-# only read the atlas and propose a hand-off card, so they are ordinary
-# context-gated built-ins (gate: the learner has a topic) rather than part of
-# any capability.
+
 CONFIGURABLE_BUILTIN_TOOL_NAMES: tuple[str, ...] = (
     "preprint",
     "research_audit",

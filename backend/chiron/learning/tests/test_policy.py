@@ -42,9 +42,6 @@ def _kp(kp_id: str, kp_type: KnowledgeType, name: str = "") -> KnowledgePoint:
     return KnowledgePoint(id=kp_id, name=name or kp_id, type=kp_type, module_id="m1")
 
 
-# ── per-type gate ──────────────────────────────────────────────────────────
-
-
 def test_memory_gate_requires_high_quantitative_mastery():
     kp = _kp("kp1", KnowledgeType.MEMORY)
     progress = _progress(kp)
@@ -66,8 +63,8 @@ def test_concept_gate_is_qualitative_not_quantitative():
     flag does (a concept is gated by an explanation, not string matching)."""
     kp = _kp("kp1", KnowledgeType.CONCEPT)
     progress = _progress(kp)
-    progress.mastery_levels["kp1"] = 1.0  # accuracy is high…
-    assert policy.is_mastered(progress, kp) is False  # …but the gate is qualitative
+    progress.mastery_levels["kp1"] = 1.0
+    assert policy.is_mastered(progress, kp) is False
     progress.qualitative_mastery["kp1"] = True
     assert policy.is_mastered(progress, kp) is True
 
@@ -108,13 +105,10 @@ def test_learner_override_advances_without_faking_assessed_mastery():
     assert first["override_note"] == "Covered this in class"
 
 
-# ── next_objective: gate is the cursor, mastered objectives are skipped ─────
-
-
 def test_next_objective_skips_mastered_and_returns_first_open():
     kp1, kp2 = _kp("kp1", KnowledgeType.MEMORY), _kp("kp2", KnowledgeType.MEMORY)
     progress = _progress(kp1, kp2)
-    progress.mastery_levels["kp1"] = 0.95  # already proven -> compression
+    progress.mastery_levels["kp1"] = 0.95
     step = policy.next_objective(progress)
     assert step.knowledge_point_id == "kp2"
     assert step.action == "probe"
@@ -147,7 +141,7 @@ def test_next_objective_teaches_before_assessing_when_learner_requests_it():
 def test_next_objective_qualitative_type_recommends_assess():
     kp = _kp("kp1", KnowledgeType.DESIGN)
     progress = _progress(kp)
-    progress.qualitative_mastery["kp1"] = False  # seen but not passed
+    progress.qualitative_mastery["kp1"] = False
     assert policy.next_objective(progress).action == "assess"
 
 
@@ -176,7 +170,7 @@ def test_pending_choice_context_is_stable_and_does_not_expose_answer():
 
     payload = policy.next_objective(progress).to_dict()
 
-    assert payload["pending_prompt"] == "Pick the blue option"  # legacy field
+    assert payload["pending_prompt"] == "Pick the blue option"
     assert payload["pending_question"] == {
         "question_id": "question-stable-1",
         "prompt": "Pick the blue option",
@@ -213,7 +207,7 @@ def test_pending_non_choice_context_keeps_type_without_options_or_answer():
 def test_next_objective_due_review_beats_new_ground():
     kp1, kp2 = _kp("kp1", KnowledgeType.MEMORY), _kp("kp2", KnowledgeType.MEMORY)
     progress = _progress(kp1, kp2)
-    progress.mastery_levels["kp1"] = 0.95  # mastered, but due for review
+    progress.mastery_levels["kp1"] = 0.95
     progress.review_queue = [
         ReviewTask(
             id="r1",
@@ -320,9 +314,6 @@ def test_next_objective_returns_deferred_when_nothing_else_is_open():
     assert step.action == "probe"
 
 
-# ── map_summary ─────────────────────────────────────────────────────────────
-
-
 def test_map_summary_counts_and_completion():
     kp1, kp2 = _kp("kp1", KnowledgeType.MEMORY), _kp("kp2", KnowledgeType.CONCEPT)
     progress = _progress(kp1, kp2)
@@ -332,9 +323,6 @@ def test_map_summary_counts_and_completion():
     assert summary["complete"] is False
     progress.qualitative_mastery["kp2"] = True
     assert policy.map_summary(progress)["complete"] is True
-
-
-# ── per-objective report (the review view) ─────────────────────────────────
 
 
 def test_objective_report_gathers_the_whole_evidence_trail():
@@ -389,7 +377,7 @@ def test_objective_report_gathers_the_whole_evidence_trail():
     assert report["gate"] == "quantitative"
     assert report["threshold"] == 0.9
     assert report["mastered"] is False
-    # Only this objective's attempts, in order, with their grading outcome.
+
     assert [a["question_id"] for a in report["attempts"]] == ["q1", "q2"]
     assert report["correct_count"] == 1
     assert report["attempts"][0]["error_type"] == "application"
@@ -420,9 +408,6 @@ def test_objective_report_carries_qualitative_evidence():
 
 def test_objective_report_is_none_for_an_unknown_objective():
     assert policy.objective_report(_progress(_kp("kp1", KnowledgeType.MEMORY)), "nope") is None
-
-
-# ── path_display_name ──────────────────────────────────────────────────────
 
 
 def test_path_display_name_prefers_the_paths_own_name():

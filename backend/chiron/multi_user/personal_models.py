@@ -73,9 +73,8 @@ def _personal_catalog_profiles() -> list[dict[str, Any]]:
     if user is None or user.is_admin:
         return []
     service = owner_catalog_service()
-    # Checked rather than loaded blind: ``load()`` writes a default catalog
-    # when the file is absent, and a user who never touched Codex should not
-    # get a settings file created on every options request.
+
+
     if not service.path.exists():
         return []
     profiles = service.load().get("services", {}).get("llm", {}).get("profiles", []) or []

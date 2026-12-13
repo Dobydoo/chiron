@@ -33,8 +33,7 @@ def write_secret_text(path: Path, text: str) -> None:
     """
     ensure_private_directory(path.parent)
 
-    # O_CREAT does not apply the mode to an existing file, so a leftover from an
-    # interrupted run must be replaced rather than truncated.
+
     with contextlib.suppress(FileNotFoundError):
         path.unlink()
 

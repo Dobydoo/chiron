@@ -49,24 +49,22 @@ from chiron.runtime.stream_bus import StreamBus
 
 logger = logging.getLogger(__name__)
 
-# Metadata keys the frontend sets on a reading turn.
+
 MATERIAL_ID_KEY = "reading_material_id"
 WORKSPACE_ID_KEY = "reading_workspace_id"
 VIEWPORT_KEY = "reading_viewport"
-# The whole passage the turn carries (the session layer caps it at 2000). The
-# old 600 cut a "translate this paragraph" off mid-sentence.
+
+
 SELECTION_PROMPT_CHARS = 2000
-# Set by the mode shell. Distinguishes "the user is in reading mode with nothing
-# open yet" from "this is an ordinary chat turn" — the two need different prompts
-# and only one of them may answer a document question.
+
+
 MODE_KEY = "immersive_reading_mode"
 
-# Hits the locate pre-pass folds into the seed. Enough to point at the right
-# part of a document, few enough that it cannot crowd out the conversation.
+
 LOCATE_HITS = 4
 LOCATE_SNIPPET_CHARS = 260
-# The viewport caption line: at most a few figures, each caption clipped, and a
-# hard ceiling on the whole line so one chatty figure cannot dominate the seed.
+
+
 VIEWPORT_CAPTION_ITEMS = 3
 VIEWPORT_CAPTION_CHARS = 600
 
@@ -130,7 +128,6 @@ class ReadingCapability:
             return True
         return bool((context.metadata or {}).get(MODE_KEY))
 
-    # -- prompt -----------------------------------------------------------
 
     def system_block(
         self,
@@ -139,13 +136,12 @@ class ReadingCapability:
         language: str,
         prompts: dict[str, Any],
     ) -> PromptBlock | None:
-        del prompts  # the capability owns its own prompt file
+        del prompts
         own = _load_prompts(language)
         material_id = resolve_material_id(context)
         if not material_id:
-            # Mode selected, nothing open. The one thing the model must not do is
-            # answer a document question from memory. With neither a material nor
-            # the mode there is nothing to say — this is a plain chat turn.
+
+
             if not (context.metadata or {}).get(MODE_KEY):
                 return None
             empty = str(own.get("no_material") or "").strip()
@@ -157,8 +153,8 @@ class ReadingCapability:
 
         facts = self._material_facts(material_id, language=language)
         if not facts:
-            # The material vanished (deleted in another tab). Say so rather than
-            # promising the model a document it cannot read.
+
+
             return PromptBlock(
                 name="immersive_reading",
                 content=str(own.get("material_missing") or "").strip()
@@ -318,7 +314,6 @@ class ReadingCapability:
         except Exception:
             return False
 
-    # -- tool kwargs ------------------------------------------------------
 
     def augment_kwargs(
         self,
@@ -349,7 +344,6 @@ class ReadingCapability:
             BINDING_KWARG: binding,
         }
 
-    # -- seeds ------------------------------------------------------------
 
     def pre_loop_seed(self, context: UnifiedContext) -> str:
         """Report the viewport — synchronous, and cheap enough to run inline.

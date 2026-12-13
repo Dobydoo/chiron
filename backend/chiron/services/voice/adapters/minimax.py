@@ -67,7 +67,7 @@ class MiniMaxTTSAdapter(BaseTTSAdapter):
             raise VoiceProviderError("Malformed MiniMax TTS response.")
         status = result.get("base_resp")
         if not isinstance(status, dict) or status.get("status_code") != 0:
-            # Provider bodies can echo private text or credentials; do not expose them.
+
             raise VoiceProviderError(
                 "MiniMax TTS synthesis failed; check the credentials, model and voice."
             )

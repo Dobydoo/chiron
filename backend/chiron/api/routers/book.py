@@ -63,11 +63,6 @@ def _book_paused_http(exc: BookPausedError) -> HTTPException:
     )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Request / response models
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class CreateBookRequest(BaseModel):
     source_refs: list[dict[str, Any]] = Field(default_factory=list, max_length=32)
     user_intent: str = Field(default="")
@@ -84,7 +79,7 @@ class CreateBookRequest(BaseModel):
 
 class ConfirmProposalRequest(BaseModel):
     book_id: str
-    proposal: dict[str, Any] | None = None  # full edited BookProposal payload
+    proposal: dict[str, Any] | None = None
     expected_revision: int | None = Field(default=None, ge=1)
 
 
@@ -181,8 +176,8 @@ class QuizAttemptRequest(BaseModel):
     block_id: str
     question_id: str = ""
     user_answer: str = ""
-    # ``None`` = revealed but not graded (a written answer the reader skipped
-    # self-assessing). Distinct from ``False``, which means they got it wrong.
+
+
     is_correct: bool | None = None
     submission_id: str = Field(default="", max_length=200)
 
@@ -286,7 +281,7 @@ def _resolve_book_or_404(
 ) -> ResolvedBook:
     resolved = resolve_book(book_id)
     # Several embedders and focused tests run the router without auth and
-    # inject an engine directly. Preserve that single-user extension point.
+
     if resolved is None and not _auth_enabled():
         engine = get_book_engine()
         if engine.load_book(book_id) is not None:
@@ -301,8 +296,8 @@ def _resolve_book_or_404(
             )
     if resolved is None:
         raise HTTPException(status_code=404, detail="Book not found")
-    # Denials deliberately use the same 404 as an unknown id so an untrusted
-    # caller cannot probe which shared books exist.
+
+
     if edit and not resolved.can_edit:
         raise HTTPException(status_code=404, detail="Book not found")
     if delete and not resolved.can_delete:
@@ -364,9 +359,8 @@ def _claim_content_mutation(
             status_code=409,
             detail={
                 "code": "book_revision_conflict",
-                # A personal book has no collaborators, so blaming one was a
-                # lie the reader could not act on. Same guard, honest cause:
-                # their view is simply behind the book.
+
+
                 "message": (
                     "The book was updated by another collaborator."
                     if resolved.is_shared
@@ -381,8 +375,8 @@ def _claim_content_mutation(
     book.updated_at = time.time()
     storage = getattr(resolved.engine, "storage", None)
     if storage is None:
-        # Lightweight embedded engines used by SDK hosts may not expose their
-        # persistence object; they are single-user and have no shared writes.
+
+
         return current
     storage.save_book(book)
     summary = {
@@ -571,11 +565,6 @@ def _capture_payload(capture: LearningCapture) -> dict[str, object]:
     return capture.model_dump(mode="json")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# REST endpoints
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 @router.get("/books/health")
 async def health_check() -> dict[str, str]:
     return {"status": "healthy", "service": "book"}
@@ -619,14 +608,14 @@ async def list_books() -> dict[str, Any]:
         books: list[dict[str, Any]] = []
         for book, resolved in accessible_books():
             data = _book_payload(book, resolved)
-            # Lets the library card say "continue reading" and show how far in
-            # the reader is, instead of treating every book as untouched.
+
+
             data["reading"] = resolved.reading_summary(book)
             data["generation"] = resolved.engine.generation_overview(book)
             books.append(data)
         return books
 
-    # One manifest read per book plus one progress read per book — off-loop.
+
     return {
         "books": await asyncio.to_thread(_collect),
         "can_create": can_create_book(),
@@ -769,8 +758,7 @@ async def get_book(book_id: str, include_blocks: bool = True) -> dict[str, Any]:
     if book is None:
         raise HTTPException(status_code=404, detail="Book not found")
 
-    # Opening a book is the correctly-scoped moment to notice that its
-    # compilation died with a previous process and pick it back up.
+
     if not resolved.is_shared:
         await engine.maybe_resume_on_open(book_id)
     book = engine.load_book(book_id) or book
@@ -782,7 +770,7 @@ async def get_book(book_id: str, include_blocks: bool = True) -> dict[str, Any]:
             resolved.load_progress(book_id),
         )
 
-    # A compiled book is hundreds of KB across one file per page.
+
     spine, pages, progress = await asyncio.to_thread(_read)
     return {
         "book": _book_payload(book, resolved),
@@ -934,7 +922,7 @@ async def compile_page(req: CompilePageRequest) -> dict[str, Any]:
         req.expected_revision,
         "compile_page",
         extra={"page_id": req.page_id, "force": req.force},
-        # Generation command, not an edit — see `_claim_content_mutation`.
+
         strict=False,
     )
     try:
@@ -1449,9 +1437,8 @@ async def book_health(book_id: str) -> dict[str, Any]:
     resolved = _resolve_book_or_404(book_id)
     engine = resolved.engine
     if resolved.is_shared and not resolved.can_edit:
-        # Drift detection persists stale-page state on the canonical Book. A
-        # read-only collaborator may inspect it, but must not mutate it merely
-        # by opening the health banner.
+
+
         book = engine.load_book(book_id)
         stale_page_ids = list(book.stale_page_ids) if book is not None else []
         drift = {
@@ -1484,10 +1471,8 @@ async def refresh_fingerprints(
     """
     resolved = _resolve_book_or_404(book_id, edit=True)
     engine = resolved.engine
-    # Run the engine's refusal gate before claiming the canonical revision:
-    # the claim bumps book.revision, so a refusal discovered only afterwards
-    # would strand the client's expected_revision on a version its own failed
-    # attempt advanced — and the force retry would 409 forever.
+
+
     try:
         book_exists = engine.check_refresh_kb_fingerprints(book_id, force=force)
     except ValueError as exc:
@@ -1504,8 +1489,8 @@ async def refresh_fingerprints(
     try:
         result = engine.refresh_kb_fingerprints(book_id, force=force)
     except ValueError as exc:
-        # Only reachable when a concurrent drift mark lands between the
-        # preflight and this call; degrade to the same 409.
+
+
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Book not found")
@@ -1563,7 +1548,7 @@ async def set_page_chat_session(req: PageChatSessionRequest) -> dict[str, Any]:
     from chiron.book.chat_sessions import tag_book_chat_session
     from chiron.services.session import get_session_store
 
-    # The conversation names its book too, so the sidebar can file it there.
+
     await tag_book_chat_session(
         get_session_store(),
         book_id=req.book_id,
@@ -1636,11 +1621,6 @@ async def rebuild_book(req: RebuildBookRequest) -> dict[str, Any]:
         logger.error(f"rebuild_book failed: {exc}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
     return {"pages": [p.model_dump(mode="json") for p in pages], "book_revision": revision}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# WebSocket – streamed Book events
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _serialize_event(event) -> dict[str, Any]:
@@ -1741,8 +1721,8 @@ async def book_websocket(ws: WebSocket) -> None:
             closed = True
 
     fanout = _SocketFanout(send)
-    # Book creation has no book id to stream into yet, so ideation events go
-    # through a connection-scoped bus. It is the only bus this socket owns.
+
+
     creation_bus = StreamBus()
     fanout.attach(creation_bus)
 
@@ -1796,8 +1776,8 @@ async def book_websocket(ws: WebSocket) -> None:
                             requested_cursor = 0
                         reset_cursor = requested_cursor > bus.latest_seq
                         effective_cursor = 0 if reset_cursor else requested_cursor
-                        # Acknowledge the effective cursor before replay starts,
-                        # so the client can reset stale local state first.
+
+
                         await send(
                             {
                                 "type": "subscribed",
@@ -1829,7 +1809,7 @@ async def book_websocket(ws: WebSocket) -> None:
                         depth=str(data.get("depth") or "standard"),
                         stream=creation_bus,
                     )
-                    # From here on this book has a stream of its own.
+
                     created_bus = get_book_bus(book.id)
                     fanout.attach(created_bus, after_seq=created_bus.latest_seq)
                     await send(

@@ -337,10 +337,10 @@ class SessionHandoffStore:
         now: int | None = None,
     ) -> str:
         current = int(time.time() if now is None else now)
-        # An anonymous caller can submit arbitrary codes. A shared host/global
-        # quota would let a few bad requests lock out every legitimate handoff
+
+
         # on that site. Codes are 256-bit secrets, looked up by hash; a bogus
-        # code costs one indexed lookup and cannot guess a valid record.
+
         code_hash = hash_secret(code)
         with closing(self._connect()) as connection, connection:
             self._initialize(connection)
@@ -409,8 +409,8 @@ class SessionHandoffStore:
         now: int | None = None,
     ) -> str:
         current = int(time.time() if now is None else now)
-        # As with exchange, a shared quota here would let anonymous invalid
-        # tickets prevent every user on this public host from signing in.
+
+
         ticket_hash = hash_secret(ticket)
         with closing(self._connect()) as connection, connection:
             self._initialize(connection)

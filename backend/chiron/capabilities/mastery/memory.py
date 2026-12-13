@@ -47,16 +47,11 @@ MEMORY_NOTICE = (
 )
 
 
-# A truncated reply is deterministic for a given model and output limit: the
-# next turn would pay the same wait (tens of seconds on a reasoning model) and
-# fail the same way. Remember it for a while instead of retrying every turn.
 _TRUNCATION_BACKOFF_SECONDS = 15 * 60
 _TRUNCATION_BACKOFF_MAX = 256
 _truncation_backoff: OrderedDict[tuple[str, str, int], float] = OrderedDict()
 
-# ContextBuilder._summarize() puts a one-line length instruction (about 20
-# tokens) before the memory material, and joined text can count a few tokens
-# more than its parts.
+
 _REQUEST_RESERVE = 64
 
 
@@ -82,7 +77,7 @@ def _start_backoff(key: tuple[str, str, int]) -> None:
 
 
 def archive_id(group: list[dict[str, Any]]) -> str:
-    # Store IDs are opaque; never use a caller-supplied ID to access a session.
+
     return f"hs-tutor-{group[-1]['id']}"
 
 
@@ -133,8 +128,8 @@ def _memory_material(previous: str, messages: list[dict[str, Any]]) -> str:
 
 
 def _memory_tokens(messages, summary):
-    # Historical runtime snapshots are removed by the tutor projection. The
-    # answer loop will append the current summary, so reserve it separately.
+
+
     tokens = _count_model_context_tokens(deduplicate_user_images(messages))
     snapshot = summary_snapshot(summary)
     return tokens + (_count_model_context_tokens(snapshot) if snapshot else 0)
@@ -150,7 +145,7 @@ class MasteryContextBuilder(ContextBuilder):
         return min(super()._summary_budget(budget, llm_config), 4096)
 
     def _finalize_summary(self, summary: str, summary_budget: int, outcome: StreamOutcome) -> str:
-        # JSON is atomic: prose-tail trimming destroys a complete object.
+
         if outcome.truncated:
             raise MemoryTruncated(
                 "Tutoring memory: provider truncated the response at its "
@@ -166,11 +161,8 @@ class MasteryContextBuilder(ContextBuilder):
 
     def _select_recent_messages(self, messages, recent_budget, route=None):
         older, recent = super()._select_recent_messages(messages, recent_budget, route=route)
-        # A failed memory call keeps the watermark, so the backlog grows by one
-        # exchange every turn and each retry used to resend all of it (#2496).
-        # Fold in only the oldest whole exchanges whose complete memory request
-        # (prior memory, instructions and exchanges) fits one history plan; the
-        # rest stay unsummarized for the next turn.
+
+
         limit = getattr(self, "_fold_budget", None)
         if limit is None:
             return older, recent
@@ -182,8 +174,7 @@ class MasteryContextBuilder(ContextBuilder):
             material = _memory_material(self._fold_prior, sent)
             return count_tokens(material) + self._fold_overhead <= limit
 
-        # Binary search for the longest fitting prefix; each exchange is
-        # archived once, not once per probe.
+
         start, end = 0, len(groups)
         while start < end:
             middle = (start + end + 1) // 2
@@ -191,32 +182,31 @@ class MasteryContextBuilder(ContextBuilder):
                 start = middle
             else:
                 end = middle - 1
-        # Not even the oldest exchange fits: _summarize() sends nothing, and the
-        # exchange stays in exact recall without moving the watermark.
+
+
         self._fold_skipped = bool(groups) and start == 0
         folded = sum(len(group) for group in groups[:start])
         return older[:folded], older[folded:] + recent
 
     async def build(self, *, session_id, leaf_message_id=None, **kwargs):
-        # Retained memory and generation are different budgets: reasoning
-        # providers count hidden tokens in max_tokens too (#1926).
+
+
         configured_limit = getattr(kwargs.get("llm_config"), "max_tokens", None)
         self._generation_limit = (
             configured_limit if type(configured_limit) is int and configured_limit > 0 else 8192
         )
-        # Changing the model or its max_tokens changes the key, so a fix on the
-        # user's side takes effect on the next turn without waiting out the backoff.
+
+
         self._backoff_model = str(getattr(kwargs.get("llm_config"), "model", "") or "")
         self._fold_budget = self._history_budget(kwargs.get("llm_config"))
         self._fold_skipped = False
-        # The store enforces the active user/session and the selected ancestor
-        # chain. No filesystem path, arbitrary session selector, or global search.
+
+
         rows = await self.store.get_messages_for_context(
             session_id, leaf_message_id=leaf_message_id
         )
-        # The memory request also carries the prior memory and the instructions.
-        # Same branch guard as ContextBuilder.build(): a watermark that is not on
-        # this branch means there is no prior memory to send.
+
+
         session = await self.store.get_session(session_id) or {}
         mark = session.get("summary_up_to_msg_id", 0) or 0
         on_branch = not mark or any(str(row.get("id")) == str(mark) for row in rows)
@@ -236,9 +226,8 @@ class MasteryContextBuilder(ContextBuilder):
         result.token_count = _memory_tokens(result.model_history, result.conversation_summary)
         result.history_sources = sources
         if result.token_count > result.budget:
-            # One complete historical exchange can itself exceed the plan.
-            # Keep it in exact recall instead of splitting tool-call/result pairs
-            # or sending an unbounded request after a failed summary.
+
+
             latest = next(reversed(sources), "")
             summary = result.conversation_summary
             if self._model_tokens([], summary) > result.budget // 2:
@@ -289,9 +278,8 @@ class MasteryContextBuilder(ContextBuilder):
 
     async def _summarize(self, *, replay_request=None, source_text, summary_budget, **kwargs):
         if getattr(self, "_fold_skipped", False):
-            # Sending the exchange whole would exceed the plan, and splitting it
-            # would cut tool-call/result pairs. The answer reads it through
-            # exact recall; ContextBuilder keeps the watermark where it is.
+
+
             raise ValueError("Tutoring memory: oldest archived exchange exceeds the history plan")
         rows = (replay_request or {}).get("rows", getattr(self, "_summary_rows", []))
         groups = [g for g in history_groups(rows) if g and "id" in g[-1]]
@@ -308,11 +296,11 @@ class MasteryContextBuilder(ContextBuilder):
             getattr(self, "_generation_limit", 8192),
         )
         if _backoff_active(backoff_key):
-            # The same call just came back truncated; skip it and let the
-            # turn run on the bounded history it already degrades to.
+
+
             raise MemoryTruncated("Tutoring memory: skipped after a recent truncated response")
-        # A summary task needs learning evidence, not the full tutor persona,
-        # 47 tool schemas, encrypted provider reasoning or current page pixels.
+
+
         try:
             summary, events = await super()._summarize(
                 source_text=material,
@@ -357,14 +345,14 @@ class MasteryContextBuilder(ContextBuilder):
             if not expected <= referenced:
                 raise ValueError("Archived exchanges lack retained learning notes")
             result = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-            # 4k is the generation target, not proof of truncation. Allow up
-            # to 6k of complete validated notes; the 12k recent-history
+
+
             # allocation still fits the 20k history plan. OAuth providers may
-            # ignore max_tokens, so the compact payload has a hard ceiling.
+
             if count_tokens(result) > min(int(summary_budget * 1.5), 6144):
                 raise ValueError("Complete tutoring memory exceeded its retained budget")
             return result, events
         except (ValueError, TypeError) as exc:
-            # ContextBuilder retries on a later turn; its watermark stays put.
+
             reason = "invalid JSON" if isinstance(exc, json.JSONDecodeError) else str(exc)
             raise ValueError(f"Tutoring memory: {reason}") from exc

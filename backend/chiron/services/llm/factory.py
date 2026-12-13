@@ -387,7 +387,7 @@ async def _complete_with_resolved_config(
     )
 
     try:
-        # Explicit-config callers own their isolated provider's lifecycle.
+
         lease = (
             contextlib.nullcontext(provider)
             if provider is not None
@@ -409,9 +409,8 @@ async def _complete_with_resolved_config(
         raise map_error(
             RuntimeError(response.content or "LLM request failed"), provider=config.provider_name
         )
-    # Provider adapters keep hidden reasoning in ``reasoning_content``.  A
-    # few gateways duplicate that field into ``content`` when no visible
-    # answer is present; never let that duplicate become user-facing text.
+
+
     if response.content and response.reasoning_content:
         if response.content == response.reasoning_content:
             return ""
@@ -618,7 +617,7 @@ async def stream(
     async def _runner() -> None:
         nonlocal saw_output, in_think_block
         try:
-            # The worker owns the lease, including cancellation by the reader.
+
             with acquire_runtime_provider(config) as provider:
                 response = await provider.chat_stream_with_retry(
                     messages=request_messages,
@@ -636,10 +635,8 @@ async def stream(
             if in_think_block:
                 in_think_block = False
                 await queue.put("</think>")
-            # Some providers synthesize a final response only after the stream.
-            # Do not replay reasoning_content as user-visible answer text, and
-            # never surface an error-shaped response's operator message as if
-            # the model had written it: that case is raised below instead.
+
+
             if (
                 response.finish_reason != "error"
                 and not saw_content

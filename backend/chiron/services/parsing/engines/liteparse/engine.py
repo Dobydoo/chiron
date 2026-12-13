@@ -33,8 +33,7 @@ from .formats import (
     liteparse_version_is_current,
 )
 
-# LiteParse references extracted images by bare file name — ``![](img_p1_1.png)``
-# — so links are rewritten to ``images/<name>`` to match the asset convention.
+
 _IMAGE_LINK_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
 
@@ -63,10 +62,8 @@ class LiteParseParser:
                 "extract_links": config.extract_links,
                 "extract_images": config.extract_images,
                 "max_pages": config.max_pages,
-                # v1 preserves LiteParse's physical-page boundaries in the
-                # canonical content-list IR. Keep this in the signature so
-                # caches produced before page metadata was retained are not
-                # reused by page-grounded retrieval.
+
+
                 "page_structure": 1,
             },
         )
@@ -112,9 +109,8 @@ class LiteParseParser:
             "image_mode": config.image_mode,
             "extract_links": config.extract_links,
             "quiet": True,
-            # A systemic OCR failure aborts the whole parse by default. Prefer
-            # the natively recovered text over losing the document outright —
-            # the ingestion pipeline treats a ParserError as "no content".
+
+
             "ocr_failure_fatal": False,
         }
         if config.extract_images:
@@ -132,18 +128,14 @@ class LiteParseParser:
         markdown = str(getattr(result, "text", "") or "")
         if config.extract_images:
             markdown = self._portable_image_links(markdown, getattr(result, "images", None))
-            # Drop the images dir if nothing was actually extracted, so the
-            # cache loader doesn't report an empty asset_dir.
+
+
             if images_dir.is_dir() and not any(images_dir.iterdir()):
                 images_dir.rmdir()
 
         (workdir / f"{source_path.stem}.md").write_text(markdown, encoding="utf-8")
 
-        # LiteParse already exposes per-page text, but saving only result.text
-        # discards those locators. Scanned PDFs then remain searchable through
-        # one unlocated Markdown document while source-grounded lessons reject
-        # every hit because it has no page_index. Emit the optional canonical
-        # content list so all downstream consumers retain the physical page.
+
         page_blocks = []
         for page in getattr(result, "pages", None) or []:
             page_num = getattr(page, "page_num", None)

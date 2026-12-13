@@ -73,8 +73,8 @@ class LabelProtocol:
 class LoopOutcome:
     """Result of one agentic loop run."""
 
-    final_label: str  # the label that exited the loop (empty when terminated by tool)
-    final_text: str  # post-label text (already streamed if in protocol.final)
+    final_label: str
+    final_text: str
     iterations: int
     sources: list[dict[str, Any]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
@@ -214,8 +214,8 @@ async def run_agentic_loop(
     iterations don't spawn empty "Reasoning…" cards.
     """
     messages = initial_messages
-    # Retrieved image bytes are request-local. They must never enter the
-    # durable conversation (where a synthetic user message would be persisted
+
+
     # and displayed as if the person authored it).
     transient_model_messages: list[dict[str, Any]] = []
     aggregated_sources: list[dict[str, Any]] = []
@@ -297,9 +297,8 @@ async def run_agentic_loop(
                     )
                     continue
             if step.label in protocol.final and not stream_body_live:
-                # When body chunks have already been streamed live by
-                # ``run_labeled_step``, calling ``host.emit_final`` here
-                # would double-emit the text into the chat bubble.
+
+
                 await host.emit_final(step.text, final_meta)
             final_text = step.text
             final_label_seen = step.label
@@ -307,10 +306,8 @@ async def run_agentic_loop(
             break
 
         if protocol.tool_label is not None and step.label == protocol.tool_label:
-            # The reasoning rides along. A thinking model's provider requires
-            # the round's own reasoning on the assistant turn that issued the
-            # tool calls, and this loop used to drop it — so the second round
-            # of any DeepSeek thinking turn was rejected outright.
+
+
             messages.append(
                 assistant_message_with_tool_calls(
                     step.text,
@@ -340,11 +337,8 @@ async def run_agentic_loop(
             continue
 
         if step.label in protocol.intermediate:
-            # An intermediate label may also be marked ``final``: that
-            # means "stream this prose into the user-facing chat bubble,
-            # but don't end the turn" (chat's ``PAUSE``). The text is
-            # also kept as assistant context below so the next iteration
-            # sees what was already told to the user.
+
+
             if step.label in protocol.final and step.text and not stream_body_live:
                 await host.emit_final(step.text, final_meta)
             if step.text:
@@ -355,11 +349,8 @@ async def run_agentic_loop(
                         thinking_blocks=list(step.thinking_blocks) or None,
                     )
                 )
-            # Optional hook for capabilities that attach side-effects to
-            # intermediate labels (e.g. research's ``APPEND`` mutates the
-            # topic queue). When the hook returns a non-empty string we
-            # inject it as the next iteration's user message so the
-            # model sees structured feedback (e.g. "Appended block #4").
+
+
             on_intermediate = getattr(host, "on_intermediate", None)
             if on_intermediate is not None:
                 feedback = await on_intermediate(step.label, step.text)
@@ -367,8 +358,7 @@ async def run_agentic_loop(
                     messages.append({"role": "user", "content": feedback})
             continue
 
-        # Defensive fallback for any future label value not covered above.
-        # Do not terminate; repair and retry.
+
         await _emit_retry_notice(
             stream=stream,
             source=source,
@@ -417,12 +407,8 @@ def _protocol_violation(
         if step.label == protocol.tool_label and not step.tool_calls:
             return "tool_without_calls"
         if step.label != protocol.tool_label and step.tool_calls:
-            # The violation key carries the actual offending label so the
-            # host can render an accurate repair message. The legacy keys
-            # ``think_with_tools`` / ``finish_with_tools`` are still
-            # produced for the canonical THINK/FINISH labels, but new
-            # label vocabularies (e.g. chat's ``PAUSE`` — intermediate +
-            # final) get their own ``{label}_with_tools`` key.
+
+
             return f"{step.label.lower()}_with_tools"
     return None
 
@@ -464,8 +450,8 @@ def _append_repair_messages(
     if clipped or step.reasoning_content or step.thinking_blocks:
         if len(clipped) > _REPAIR_PREVIEW_CHARS:
             clipped = clipped[:_REPAIR_PREVIEW_CHARS].rstrip() + "\n...[truncated]"
-        # A reasoning-only response has no visible draft, but it still
-        # produced an assistant turn whose provider state belongs in history.
+
+
         messages.append(
             assistant_message(
                 clipped,
@@ -476,8 +462,6 @@ def _append_repair_messages(
     messages.append({"role": "user", "content": host.protocol_repair_message(violation)})
 
 
-# Re-export ``Awaitable`` here so consumers needn't import it just to type
-# their host implementations (mirrors what ``asyncio`` does with ``Future``).
 __all__ = [
     "Awaitable",
     "LabelProtocol",

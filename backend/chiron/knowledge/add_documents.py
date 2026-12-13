@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """Incrementally add documents to an existing knowledge base."""
 
 from __future__ import annotations
@@ -184,13 +184,10 @@ class DocumentAdder:
         self.legacy_rag_storage_dir = self.kb_dir / "rag_storage"
         self.metadata_file = self.kb_dir / "metadata.json"
 
-        # Fail on UID-mismatched / unwritable volumes before the "not initialized"
-        # check, which otherwise hides Unraid bind-mount permission errors.
+
         ensure_data_volume_writable(self.kb_dir)
 
-        # Incremental adds must use the engine Chiron has bound to this KB. An
-        # explicit rag_provider (from the API, already matched against the KB)
-        # wins; otherwise use the shared binding resolver.
+
         if rag_provider:
             self.rag_provider = normalize_provider_name(rag_provider)
         else:
@@ -207,8 +204,7 @@ class DocumentAdder:
                 f"Knowledge base '{kb_name}' uses legacy index format and requires reindex before incremental add"
             )
 
-        # Both pipelines create their first index on add; existing broken versions
-        # still require reindex instead of being silently replaced (#1458).
+
         versions = list_kb_versions(self.kb_dir)
         allows_bootstrap = (
             self.rag_provider
@@ -297,9 +293,7 @@ class DocumentAdder:
 
             resolved_source = source_path.resolve()
 
-            # Files already saved under raw/ (e.g. by the upload route, possibly
-            # inside a folder) are indexed in place — never flattened to the
-            # basename — so the uploaded folder structure is preserved verbatim.
+
             if resolved_source.is_relative_to(self.raw_dir.resolve()):
                 files_to_process.append(source_path)
                 continue
@@ -325,11 +319,8 @@ class DocumentAdder:
 
         if self.rag_provider == LIGHTRAG_PROVIDER:
             return await self._process_lightrag_batch(new_files)
-        # LlamaIndex publishes a full snapshot on every add_documents call.
-        # One call for the whole staged list keeps folder sync at one version
-        # instead of one version per file (#2173). A single file stays on the
-        # per-file path, and a batch that throws falls back there so one bad
-        # file does not discard the others.
+
+
         if self.rag_provider == DEFAULT_PROVIDER and len(new_files) > 1:
             return await self._process_llamaindex_batch(new_files)
         return await self._process_provider_files_one_by_one(new_files)
@@ -394,8 +385,8 @@ class DocumentAdder:
                     for path in new_files
                 ],
             )
-        # Pipelines that do not report per-file receipts still indexed the
-        # batch. A receipt that omits a file means that file was skipped.
+
+
         processed = list(new_files) if not callback_fired else confirmed
         failures = [
             DocumentIndexFailure(path, "Provider skipped this file.")
@@ -453,10 +444,8 @@ class DocumentAdder:
                 success = await rag_service.add_documents(self.kb_name, [str(doc_file)])
                 if success:
                     processed_files.append(doc_file)
-                    # Re-hashes the whole file, so it stays off the event loop:
-                    # this runs inside a FastAPI BackgroundTasks entry, which is
-                    # awaited on the loop and would otherwise stall unrelated
-                    # requests once per indexed file (#777).
+
+
                     try:
                         await asyncio.to_thread(self._record_successful_hash, doc_file)
                     except Exception:
@@ -628,7 +617,7 @@ async def _bootstrap_index_from_files(
     indexed = len(indexed_files)
     provider = rag_service._resolve_provider(kb_name)
     try:
-        # Record hashes so future syncs detect unchanged files.
+
         metadata = _read_metadata(metadata_file)
         metadata.setdefault("file_hashes", {}).update(
             hashes_for_indexed_files(indexed_files, raw_dir)
@@ -712,8 +701,8 @@ async def add_documents(
         except ValueError as exc:
             if "not initialized" not in str(exc).lower() or not source_files:
                 raise
-            # Empty KB (created without initial documents): bootstrap the
-            # index from these files instead of erroring.
+
+
             return await _bootstrap_index_from_files(
                 kb_name=kb_name,
                 source_files=source_files,

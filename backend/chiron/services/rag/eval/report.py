@@ -16,7 +16,7 @@ from .matching import MatchPolicy
 from .metrics import aggregate_query_metrics, metric_keys
 from .runner import SOURCE_MODE_CONTEXT, QueryEvaluation
 
-#: Decimals used when a metric is printed.
+
 METRIC_DECIMALS = 3
 
 

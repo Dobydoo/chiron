@@ -35,19 +35,17 @@ from typing import Any, Iterable
 
 logger = logging.getLogger(__name__)
 
-# One chapter's serialized text. Matches the chat book-context page budget, so
-# a chapter read here costs the tutor what a page selection costs chat.
+
 MAX_CHAPTER_CHARS = 24_000
-# Whole-book and whole-notebook ceilings. These bound the in-memory index only
-# (the manifest itself lists identities, never full text), so they can be
-# generous without touching the prompt budget.
+
+
 MAX_BOOK_CHARS = 240_000
 MAX_NOTEBOOK_CHARS = 120_000
 MAX_TOTAL_CHARS = 600_000
-# A book with hundreds of chapters would otherwise bury the manifest.
+
 MAX_CHAPTERS_PER_BOOK = 40
-# Per-row hint length. Long enough to choose a chapter, short enough that a
-# 40-chapter book stays readable.
+
+
 MAX_OUTLINE_CHARS = 220
 
 
@@ -444,8 +442,8 @@ def build_topic_materials(sources: Iterable[Any]) -> TopicMaterials:
         label = _clean_name(str(getattr(source, "label", "") or "")) or "Untitled"
         source_id = str(getattr(source, "source_id", "") or "").strip()
         available = bool(getattr(source, "available", True))
-        # The goal is already the topic's stated objective; repeating it as a
-        # readable material would only invite the tutor to "read" it.
+
+
         if kind == "goal":
             continue
         if not available or not source_id:
@@ -467,12 +465,8 @@ def build_topic_materials(sources: Iterable[Any]) -> TopicMaterials:
             )
             continue
         if kind == "file":
-            # One document the learner picked out of a knowledge base. Its text
-            # lives only inside that base's index — parsing the original here
-            # would mean re-running the ingest pipeline mid-turn — so it is
-            # searched, not read. Saying which base and which document is the
-            # point: before this row existed, hand-picking a file produced a
-            # material the tutor was told it could never read.
+
+
             kb_name = str((getattr(source, "metadata", None) or {}).get("kb_name") or "").strip()
             where = f"kb_name={kb_name!r}" if kb_name else "the attached knowledge base"
             result.materials.append(
@@ -491,8 +485,8 @@ def build_topic_materials(sources: Iterable[Any]) -> TopicMaterials:
 
             metadata = getattr(source, "metadata", None) or {}
             origin = metadata.get("content_workspace_id")
-            # Explicit origin is account-validated by workspace_context. Legacy
-            # sources without one continue to resolve in the topic's store.
+
+
             with workspace_context(origin) if origin is not None else nullcontext():
                 if kind == "book":
                     loaded = _load_book_materials(source_id, label, budget)

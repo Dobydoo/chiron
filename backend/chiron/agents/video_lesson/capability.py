@@ -18,7 +18,7 @@ from chiron.runtime.bootstrap.builtin_capabilities import builtin_capability_man
 from chiron.runtime.stream_bus import StreamBus
 
 MAX_ATTEMPTS = 4
-# Rounds of "your layout collides here" feedback after a lesson already builds.
+
 MAX_LAYOUT_ROUNDS = 2
 
 
@@ -54,8 +54,8 @@ class VideoLessonCapability(TurnCapability):
         )
         writer.set_trace_callback(self._build_trace_bridge(stream, i18n))
         writer.start(user_input=context.user_message, history=history)
-        # Fixes edit a lesson that already exists; the fast task model does them in a
-        # fraction of the main model's time. Without one, the main writer fixes too.
+
+
         fixer = (
             task_model_agent(lambda **kw: LessonWriterAgent(language=context.language, **kw))
             or writer
@@ -64,7 +64,7 @@ class VideoLessonCapability(TurnCapability):
             fixer.set_trace_callback(self._build_trace_bridge(stream, i18n))
             fixer.share_conversation(writer)
 
-        # npm install (first use only) overlaps the first, much longer, LLM call.
+
         runtime_ready = asyncio.create_task(ensure_runtime())
         timings: dict[str, float] = {"code_generation": 0.0, "render_check": 0.0}
         voice_cache: dict = {}
@@ -129,8 +129,8 @@ class VideoLessonCapability(TurnCapability):
                 timings["render_check"] += round(time.perf_counter() - started, 3)
                 attempts.append({"attempt": attempt, "stage": build.stage, "errors": build.errors})
                 if build.ok:
-                    # Keep the working bundle: a layout fix that then fails to compile
-                    # must not cost the learner a lesson that already played.
+
+
                     shutil.copyfile(base_dir / "source" / "player.js", good_bundle)
                     good = (draft, build)
                     if attempt >= MAX_ATTEMPTS or layout_rounds >= MAX_LAYOUT_ROUNDS:
@@ -254,7 +254,7 @@ class VideoLessonCapability(TurnCapability):
                 base_dir / "source" / "player.js", page, title="layout check", language=language
             )
             return check_layout(page, sample_frames(total))
-        except Exception:  # the check is advisory; a broken probe must not fail the lesson
+        except Exception:
             return None
         finally:
             page.unlink(missing_ok=True)

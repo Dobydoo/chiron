@@ -31,7 +31,7 @@ try:
     DINGTALK_AVAILABLE = True
 except ImportError:
     DINGTALK_AVAILABLE = False
-    # Fallback so class definitions don't crash at module level
+
     CallbackHandler = object  # type: ignore[assignment,misc]
     CallbackMessage = None  # type: ignore[assignment,misc]
     AckMessage = None  # type: ignore[assignment,misc]
@@ -51,10 +51,10 @@ class NanobotDingTalkHandler(CallbackHandler):
     async def process(self, message: CallbackMessage):
         """Process incoming stream message."""
         try:
-            # Parse using SDK's ChatbotMessage for robust handling
+
             chatbot_msg = ChatbotMessage.from_dict(message.data)
 
-            # Extract text content; fall back to raw dict if SDK object is empty
+
             content = ""
             if chatbot_msg.text:
                 content = chatbot_msg.text.content.strip()
@@ -82,8 +82,7 @@ class NanobotDingTalkHandler(CallbackHandler):
                 "Received DingTalk message from {} ({}): {}", sender_name, sender_id, content
             )
 
-            # Forward to Nanobot via _on_message (non-blocking).
-            # Store reference to prevent GC before task completes.
+
             task = asyncio.create_task(
                 self.channel._on_message(
                     content,
@@ -100,7 +99,7 @@ class NanobotDingTalkHandler(CallbackHandler):
 
         except Exception as e:
             logger.error("Error processing DingTalk message: {}", e)
-            # Return OK to avoid retry loop from DingTalk server
+
             return AckMessage.STATUS_OK, "Error"
 
 
@@ -142,11 +141,11 @@ class DingTalkChannel(BaseChannel):
         self._client: Any = None
         self._http: httpx.AsyncClient | None = None
 
-        # Access Token management for sending messages
+
         self._access_token: str | None = None
         self._token_expiry: float = 0
 
-        # Hold references to background tasks to prevent GC
+
         self._background_tasks: set[asyncio.Task] = set()
 
     async def start(self) -> None:
@@ -181,13 +180,13 @@ class DingTalkChannel(BaseChannel):
             credential = Credential(self.config.client_id, self.config.client_secret)
             self._client = DingTalkStreamClient(credential)
 
-            # Register standard handler
+
             handler = NanobotDingTalkHandler(self)
             self._client.register_callback_handler(ChatbotMessage.TOPIC, handler)
 
             logger.info("DingTalk bot started with Stream Mode")
 
-            # Reconnect loop: restart stream if SDK exits or crashes
+
             while self._running:
                 try:
                     self.set_setup_state("running")
@@ -213,11 +212,11 @@ class DingTalkChannel(BaseChannel):
     async def stop(self) -> None:
         """Stop the DingTalk bot."""
         self._running = False
-        # Close the shared HTTP client
+
         if self._http:
             await self._http.aclose()
             self._http = None
-        # Cancel outstanding background tasks
+
         for task in self._background_tasks:
             task.cancel()
         self._background_tasks.clear()
@@ -242,7 +241,7 @@ class DingTalkChannel(BaseChannel):
             resp.raise_for_status()
             res_data = resp.json()
             self._access_token = res_data.get("accessToken")
-            # Expire 60s early to be safe
+
             self._token_expiry = time.time() + int(res_data.get("expireIn", 7200)) - 60
             return self._access_token
         except Exception as e:
@@ -378,16 +377,16 @@ class DingTalkChannel(BaseChannel):
 
         headers = {"x-acs-dingtalk-access-token": token}
         if chat_id.startswith("group:"):
-            # Group chat
+
             url = "https://api.dingtalk.com/v1.0/robot/groupMessages/send"
             payload: dict[str, Any] = {
                 "robotCode": self.config.client_id,
-                "openConversationId": chat_id[6:],  # Remove "group:" prefix,
+                "openConversationId": chat_id[6:],
                 "msgKey": msg_key,
                 "msgParam": json.dumps(msg_param, ensure_ascii=False),
             }
         else:
-            # Private chat
+
             url = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend"
             payload = {
                 "robotCode": self.config.client_id,
@@ -475,7 +474,7 @@ class DingTalkChannel(BaseChannel):
             return False
 
         if upload_type == "image":
-            # Verified in production: sampleImageMsg accepts media_id in photoURL.
+
             ok = await self._send_batch_message(
                 token,
                 chat_id,
@@ -510,7 +509,7 @@ class DingTalkChannel(BaseChannel):
             if ok:
                 continue
             logger.error("DingTalk media send failed for {}", media_ref)
-            # Send visible fallback so failures are observable by the user.
+
             filename = self._guess_filename(media_ref, self._guess_upload_type(media_ref))
             if not await self._send_markdown_text(
                 token,

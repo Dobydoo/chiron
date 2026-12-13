@@ -18,7 +18,7 @@ from ..base import BaseSearchProvider
 from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
-# Accepted by the API; anything else is rejected rather than ignored.
+
 _FRESHNESS = {"noLimit", "oneDay", "oneWeek", "oneMonth", "oneYear"}
 
 
@@ -55,7 +55,7 @@ class BochaProvider(BaseSearchProvider):
         Returns:
             WebSearchResponse: Standardized search response.
         """
-        # A dated range is legal too, so only bare words are validated.
+
         if freshness not in _FRESHNESS and not freshness[:1].isdigit():
             raise ValueError(
                 f"Bocha freshness must be a date range or one of {sorted(_FRESHNESS)}, got {freshness!r}."
@@ -79,7 +79,7 @@ class BochaProvider(BaseSearchProvider):
             raise Exception(f"Bocha API error: {resp.status_code} - {resp.text}")
 
         payload_json = resp.json()
-        # Bocha wraps failures in a 200 with a non-zero code.
+
         if payload_json.get("code") not in (200, 0, None):
             raise Exception(f"Bocha API error: {payload_json.get('msg') or payload_json}")
         data = payload_json.get("data") or {}
@@ -90,7 +90,7 @@ class BochaProvider(BaseSearchProvider):
         for idx, row in enumerate(rows, 1):
             title = str(row.get("name", ""))
             url = str(row.get("url", ""))
-            # `snippet` is the SERP blurb; `summary` is the longer extract.
+
             snippet = str(row.get("snippet", ""))
             content = str(row.get("summary", "") or "")
             site_name = str(row.get("siteName", "") or "")

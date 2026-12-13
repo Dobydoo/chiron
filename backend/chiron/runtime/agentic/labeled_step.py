@@ -61,17 +61,7 @@ from chiron.services.llm.request_compat import (
     is_tool_schema_unsupported,
 )
 
-# Reasoning models (Qwen, Deepseek-R1 via certain proxies, etc.) sometimes
-# inline a literal ``<think>...</think>`` block in the content stream before
-# emitting the protocol label. Match the opening tag *only* at the start of
-# the (whitespace-stripped) probe buffer — anything later belongs to the
-# post-label body and is handled by ``clean_thinking_tags`` at the end.
-#
-# Backticks must appear in matched pairs (e.g. `` `<think>` `` or
-# ``<think>``) — a lone optional ``backtick on either side would greedily
-# eat a leading ```` of the protocol label that follows (e.g. ``</think>``
-# immediately preceding ``\`\`FINISH\`\```), corrupting the post-prelude
-# label probe.
+
 _THINK_OPEN_RE = re.compile(
     r"\A(?:`<\s*think(?:ing)?\b[^>]*>`|<\s*think(?:ing)?\b[^>]*>)",
     re.IGNORECASE,
@@ -80,19 +70,16 @@ _THINK_CLOSE_RE = re.compile(
     r"(?:`<\s*/\s*think(?:ing)?\s*>`|<\s*/\s*think(?:ing)?\s*>)",
     re.IGNORECASE,
 )
-# Headroom for ``</think>`` plus optional surrounding backticks/whitespace.
-# We keep at most this many trailing chars of the prelude unsent so a close
-# tag that arrives split across chunks is still detectable.
+
+
 _THINK_CLOSE_TAIL_GUARD = 24
-# Match the chat loop's idle watchdog before a complete answer is available.
+
 _STREAM_IDLE_TIMEOUT_S = 90.0
-# Once a provider has explicitly sent ``finish_reason`` the text generation is
-# done. Some OpenAI-compatible gateways keep the SSE connection open while
-# waiting for an optional usage trailer; wait briefly for that frame, then
-# close locally so the UI can receive RESULT/DONE promptly.
+
+
 _USAGE_TRAILER_GRACE_TIMEOUT_S = 1.0
-# Defensive fallback for gateways that never emit ``finish_reason`` but have
-# already sent a final-label answer and then leave the stream idle.
+
+
 _FINAL_LABEL_IDLE_TIMEOUT_S = 8.0
 
 
@@ -100,41 +87,24 @@ _FINAL_LABEL_IDLE_TIMEOUT_S = 8.0
 class LabeledStepResult:
     """Outcome of a single labeled LLM call."""
 
-    label: str  # one of allowed_labels, or LABEL_UNKNOWN on protocol failure
-    text: str  # post-label content with provider <think> tags cleaned
+    label: str
+    text: str
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     # ``finish_reason`` is authoritative when the provider sends it. Report
-    # writers use it to reject token-limit truncation instead of persisting a
-    # visibly cut-off section as a successful result.
+
+
     finish_reason: str | None = None
-    # Some OpenAI-compatible gateways stop yielding chunks without closing
-    # the SSE response. The generic labeled-step reader keeps its bounded idle
-    # escape hatch, but exposes that fact so strict callers can retry rather
-    # than treating the partial text as complete.
+
+
     stream_idle_timeout: bool = False
-    # The round's own reasoning, kept so the caller can echo it back on the
-    # assistant turn it rebuilds. It used to be streamed to the trace UI and
-    # then dropped, which is fine for a single call and fatal for a loop:
-    # DeepSeek's thinking models reject a continuation whose history is missing
-    # the previous assistant turn's reasoning ("the reasoning_content in the
-    # thinking mode must be passed back to the API"), and quiz, research and
-    # explore_context are all multi-round.
+
+
     reasoning_content: str = ""
-    # Anthropic's signed thinking blocks, which must be replayed verbatim and
-    # cannot be reconstructed from text.
+
+
     thinking_blocks: tuple[dict[str, Any], ...] = ()
-    # The round was all thinking and no answer: no label was ever emitted,
-    # ``text`` came back empty, and the model *did* reason (inline ``<think>``
-    # or the provider's own reasoning channel). A reasoning model pays for its
-    # hidden tokens out of the same ``max_tokens`` as its answer, so a long
-    # enough deliberation ends the stream before the label.
-    #
-    # Callers need this because ``text == ""`` cannot say which happened: the
-    # scratchpad is stripped on the way out precisely so a truncated one never
-    # reaches a reader, which leaves "starved mid-thought" and "the model
-    # genuinely said nothing" byte-identical. Only the first is worth asking
-    # again with thinking turned down. Quiz's plan step read the empty string
-    # as a plan of zero questions and emitted no quiz at all (#1318).
+
+
     reasoning_only: bool = False
 
 
@@ -198,26 +168,23 @@ async def run_labeled_step(
     label: str | None = None
     label_buf = ""
     in_prelude_think = False
-    # Trailing slice of the in-progress prelude held back so a ``</think>``
-    # split across chunks is still detectable.
+
+
     prelude_tail = ""
-    # True once we have observed a pre-label ``<think>`` opener. The final
-    # ``clean_thinking_tags`` pass is gated on ``binding`` to preserve
-    # existing behavior; we always force the cleanup when a prelude was
-    # detected so the synthetic markers we recorded don't leak out.
+
+
     saw_pre_label_think = False
-    # No label ever arrived, so ``LABEL_UNKNOWN`` below is our word rather
-    # than the model's. Half of ``reasoning_only``; see the field's docstring.
+
+
     never_labelled = False
     sub_trace_opened = False
     content_acc: list[str] = []
-    # A reasoning model may open a ``<think>`` block *after* the protocol
-    # label just as readily as before it. The pre-label case is handled by the
-    # prelude state machine below; this splitter covers the post-label body.
+
+
     post_label_think = InlineThinkFilter()
     final_content_seen = False
     tc_acc = ToolCallAccumulator()
-    # Kept for replay on the next round's assistant message, not for display.
+
     reasoning_acc: list[str] = []
     thinking_blocks: list[dict[str, Any]] = []
     usage_seen: Any = None
@@ -285,8 +252,8 @@ async def run_labeled_step(
         output_chars_seen += len(text)
         content_acc.append(text)
         if label in final_labels:
-            # Recompute with the return-value cleanup: a split thinking opener
-            # can turn apparently visible text back into reasoning-only output.
+
+
             final_content_seen = bool(clean_thinking_tags("".join(content_acc), binding, model))
             if final_meta is not None:
                 await _emit_final_segments(post_label_think.feed(text))
@@ -397,38 +364,30 @@ async def run_labeled_step(
         elif text:
             label_buf += text
 
-        # Drive the state machine forward as long as the current buffers
-        # allow progress. A single chunk can carry the entire prelude AND
-        # the label AND the post-label text, so we keep looping until either
-        # the label resolves or we run out of decidable input.
+
         while True:
             if in_prelude_think:
                 await _drain_prelude_or_close()
                 if in_prelude_think:
-                    return  # waiting for ``</think>``
-                # ``</think>`` consumed; ``label_buf`` now holds the
-                # post-prelude remainder. Continue to label probing.
+                    return
+
 
             stripped = strip_label_probe_prefix(label_buf)
             open_m = _THINK_OPEN_RE.match(stripped)
             if open_m:
                 leading_len = len(label_buf) - len(stripped)
                 if leading_len:
-                    # Preserve incidental leading whitespace verbatim — the
-                    # final ``cleaned.strip()`` inside
-                    # ``clean_thinking_tags`` will smooth over it.
+
+
                     content_acc.append(label_buf[:leading_len])
                 in_prelude_think = True
                 saw_pre_label_think = True
                 prelude_tail = stripped[open_m.end() :]
                 label_buf = ""
-                # Emit the ``<think>`` marker live so the reasoning sub-
-                # trace shows the model's native structure. This also
-                # opens the sub-trace card immediately, so short preludes
-                # (≤24 chars) still surface UI activity even before the
-                # close-tag guard window flushes any content.
+
+
                 await _emit_prelude_marker(open_m.group(0))
-                continue  # re-enter loop to drain the new prelude
+                continue
 
             parsed = classify_label(label_buf, allowed_labels=allowed_labels)
             if parsed is not None:
@@ -438,21 +397,19 @@ async def run_labeled_step(
                 return
 
             if len(label_buf) > LABEL_PROBE_MAX_CHARS:
-                # Probe window exhausted with no protocol label match.
-                # Reasoning traces are not action labels, so fall to
-                # ``LABEL_UNKNOWN`` and let the caller repair.
+
+
                 label = LABEL_UNKNOWN
                 flushed = label_buf
                 label_buf = ""
                 await _emit_text(flushed)
                 return
 
-            return  # no further decision possible without more input
+            return
 
     if eager_sub_trace:
-        # Open the sub-trace card *before* the LLM stream begins so the
-        # trace panel renders activity during the time-to-first-token of
-        # the upcoming call (which would otherwise be silent UI).
+
+
         await _open_sub_trace()
 
     async def _create_response_stream() -> Any:
@@ -477,10 +434,8 @@ async def run_labeled_step(
                 retry_kwargs.pop("tools", None)
                 retry_kwargs.pop("tool_choice", None)
                 return await client.chat.completions.create(**retry_kwargs)
-            # Stage-2 vision fallback: the model rejected our image content and
-            # it is not in the known-vision allowlist. Strip images in place
-            # (so they aren't re-sent on later loop iterations) and retry the
-            # turn text-only rather than hard-failing.
+
+
             if is_image_input_unsupported(exc) and should_degrade_to_text(
                 binding, model, kwargs.get("messages") or []
             ):
@@ -520,9 +475,8 @@ async def run_labeled_step(
             except StopAsyncIteration:
                 break
             except asyncio.TimeoutError:
-                # Terminal enough for the chat UI: the model already sent a
-                # final-label answer (or an explicit finish_reason), but the
-                # gateway is holding the connection open.
+
+
                 if finish_reason_seen or (label in final_labels and final_content_seen):
                     if not finish_reason_seen:
                         stream_idle_timeout = True
@@ -536,9 +490,8 @@ async def run_labeled_step(
             choice = choices[0]
             if getattr(choice, "finish_reason", None):
                 finish_reason_seen = str(choice.finish_reason)
-            # Anthropic's signed thinking blocks arrive here rather than on the
-            # delta, and they cannot be rebuilt from text — the signature is
-            # what makes them replayable.
+
+
             provider_fields = getattr(choice, "provider_specific_fields", None)
             if isinstance(provider_fields, dict):
                 signed_blocks = provider_fields.get("thinking_blocks")
@@ -550,23 +503,12 @@ async def run_labeled_step(
             if delta is None:
                 continue
 
-            # Reasoning models that surface chain-of-thought via the dedicated
-            # ``reasoning_content`` (or ``reasoning``) field — e.g. DeepSeek-R1
-            # via certain providers, OpenAI o1/o3 in some compatibility modes
-            # — emit *no* ``delta.content`` during the reasoning phase. Without
-            # this branch the UI would sit frozen for the entire reasoning
-            # duration, then the answer chunk would arrive and the user would
-            # see only the answer with no reasoning trace. Route the reasoning
-            # stream live into the same sub-trace the inline-``<think>``
-            # prelude uses, so both flavors of reasoning model surface
-            # identically. ``saw_pre_label_think`` forces the final cleanup
-            # path to run even when ``binding`` is unset.
+
             reasoning_text = getattr(delta, "reasoning_content", None) or getattr(
                 delta, "reasoning", None
             )
-            # Accumulated for every label, not only the pre-label prelude: the
-            # provider wants the whole round's reasoning back, and whether the
-            # trace UI showed it is a display question.
+
+
             if reasoning_text:
                 reasoning_acc.append(str(reasoning_text))
             if reasoning_text and label is None:
@@ -595,16 +537,11 @@ async def run_labeled_step(
             with suppress(Exception):
                 await close()
 
-    # Stream ended while still buffering a label. Decide how to resolve:
-    #
-    # - Reasoning traces (``reasoning_content`` or inline ``<think>``) are
-    #   not action labels. If no formal content label appeared, fall to
-    #   ``LABEL_UNKNOWN`` and let the caller repair.
+
     if label is None:
         if in_prelude_think:
-            # Stream ended mid-prelude — flush remaining reasoning live so
-            # the user sees what the model managed to produce, then close
-            # the block synthetically.
+
+
             await _close_prelude_artificially()
         final_parsed = classify_label(
             label_buf,
@@ -623,7 +560,7 @@ async def run_labeled_step(
             label_buf = ""
 
     if final_meta is not None:
-        # Release a partial trailing tag the splitter was still waiting on.
+
         await _emit_final_segments(post_label_think.flush())
 
     record_streamed_usage(
@@ -645,14 +582,12 @@ async def run_labeled_step(
         )
 
     text = "".join(content_acc)
-    # Reasoning traces have already been streamed into the trace channel; the
-    # returned formal text should not leak inline provider markers or private
-    # pre-label thinking.
+
+
     if binding or saw_pre_label_think:
         text = clean_thinking_tags(text, binding, model)
-    # ``collected`` filters unnamed parts and applies the id / arguments
-    # fallbacks, so a provider that streams a tool call without an ``id`` still
-    # yields a correlatable call (matching the other accumulator consumers).
+
+
     ordered_tool_calls = tc_acc.collected()
     reasoning_acc_text = "".join(reasoning_acc)
     return LabeledStepResult(
@@ -663,9 +598,8 @@ async def run_labeled_step(
         stream_idle_timeout=stream_idle_timeout,
         reasoning_content=reasoning_acc_text,
         thinking_blocks=tuple(thinking_blocks),
-        # Tool calls count as reaching the answer: the round acted, it just
-        # did not narrate. Only a round that produced nothing but thinking
-        # is worth asking again.
+
+
         reasoning_only=(
             never_labelled
             and not text

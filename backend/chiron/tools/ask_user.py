@@ -29,16 +29,14 @@ from chiron.utils.text_display import decode_escaped_unicode_for_display
 
 MAX_QUESTIONS = 4
 MAX_OPTIONS = 8
-MAX_OPTION_CHARS = 120  # option label
+MAX_OPTION_CHARS = 120
 MAX_OPTION_DESC_CHARS = 200
 MAX_HEADER_CHARS = 16
 MAX_QUESTION_CHARS = 800
 MAX_INTRO_CHARS = 400
 MAX_PLACEHOLDER_CHARS = 120
 
-# Labels the model sometimes adds as its own catch-all option. The card
-# already renders a free-form "Other" row whenever ``allow_free_text``
-# is on, so a model-supplied duplicate is dropped.
+
 _REDUNDANT_OTHER_LABELS = frozenset({"other", "其他", "其它"})
 
 
@@ -103,7 +101,7 @@ def build_ask_user_payload(
     *,
     questions: Any = None,
     intro: Any = None,
-    # Legacy single-question shape — auto-normalised into ``questions``.
+
     question: Any = None,
     options: Any = None,
 ) -> tuple[AskUserPayload | None, str | None]:
@@ -126,11 +124,8 @@ def build_ask_user_payload(
     normalised: list[AskUserQuestion] = []
     used_ids: set[str] = set()
     for idx, raw in enumerate(raw_questions):
-        # Same guard the preview uses. A provider that truncates its tool
-        # arguments mid-key leaves ``json_repair`` closing the fragment as a
-        # *list* (``["labe"]``), and the dispatched call rendered that as a
-        # real, pickable ``['labe']`` choice — an answer the model never
-        # wrote. Dropping it costs an option the payload never finished.
+
+
         q_or_err = _build_question(_drop_half_written_options(raw), idx, used_ids)
         if isinstance(q_or_err, str):
             return None, q_or_err
@@ -152,7 +147,7 @@ def _coerce_questions(questions: Any, question: Any, options: Any) -> list[Any] 
             return "`questions` must be an array."
         return list(questions)
     if question is not None:
-        # Legacy single-question shape.
+
         return [{"prompt": question, "options": options}]
     return []
 
@@ -194,7 +189,7 @@ def build_ask_user_preview(raw_arguments: str) -> dict[str, Any] | None:
         for idx, raw in enumerate(list(raw_questions)[:MAX_QUESTIONS]):
             built = _build_question(_drop_half_written_options(raw), idx, used_ids)
             if isinstance(built, str):
-                # Not enough of this question has arrived to draw it yet.
+
                 continue
             used_ids.add(built.id)
             questions.append(built.to_dict())
@@ -206,9 +201,7 @@ def build_ask_user_preview(raw_arguments: str) -> dict[str, Any] | None:
         if intro_text and len(intro_text) > MAX_INTRO_CHARS:
             intro_text = intro_text[:MAX_INTRO_CHARS].rstrip() + "…"
 
-    # An intro on its own is worth showing: it is the first thing the model
-    # writes, so it puts the card on screen while the options are still
-    # being typed into it.
+
     if not intro_text and not questions:
         return None
     return {"intro": intro_text, "questions": questions}
@@ -244,8 +237,7 @@ def _build_question(raw: Any, idx: int, used_ids: set[str]) -> AskUserQuestion |
     if not isinstance(raw, dict):
         return f"Question #{idx + 1} must be an object."
 
-    # ``prompt`` is the canonical field; accept ``question`` as alias
-    # for forgiveness toward older LLM prompts.
+
     prompt_raw = raw.get("prompt")
     if prompt_raw is None:
         prompt_raw = raw.get("question")
@@ -270,21 +262,17 @@ def _build_question(raw: Any, idx: int, used_ids: set[str]) -> AskUserQuestion |
             normalised = _build_option(opt)
             if normalised is None:
                 continue
-            # The card auto-renders an "Other" free-text row; drop a
-            # model-supplied duplicate so the user never sees two.
+
+
             match_key = _option_match_key(normalised.label)
             if allow_free_text and match_key in _REDUNDANT_OTHER_LABELS:
                 continue
-            # Two labels that differ only by whitespace or case render as the
-            # same choice, so keep the first rather than shipping an
-            # unanswerable card (#1409).
+
+
             if match_key in seen_labels:
                 continue
-            # Two options whose visible text matches once whitespace and case
-            # are folded leave the learner nothing to pick between — the same
-            # duplicate-body rule the mastery quiz contract enforces at
-            # registration (#1409). An option with no body *is* its label, so
-            # label-only cards are governed by label uniqueness alone.
+
+
             body = (normalised.description or "").strip()
             if body:
                 body_key = " ".join(body.split()).casefold()
@@ -297,8 +285,7 @@ def _build_question(raw: Any, idx: int, used_ids: set[str]) -> AskUserQuestion |
                 break
         options = tuple(cleaned)
 
-    # ``multi_select`` is canonical; accept camelCase ``multiSelect``
-    # since models trained on Claude Code's tool emit that spelling.
+
     multi_select_raw = raw.get("multi_select")
     if multi_select_raw is None:
         multi_select_raw = raw.get("multiSelect")
@@ -321,7 +308,7 @@ def _build_question(raw: Any, idx: int, used_ids: set[str]) -> AskUserQuestion |
     qid = _coerce_string(raw.get("id")).strip()
     if not qid:
         qid = f"q{idx + 1}"
-    # Disambiguate duplicate ids deterministically rather than rejecting.
+
     if qid in used_ids:
         suffix = 2
         while f"{qid}_{suffix}" in used_ids:

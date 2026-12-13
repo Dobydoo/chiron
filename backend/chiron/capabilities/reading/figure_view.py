@@ -13,8 +13,7 @@ from typing import Any
 from chiron.capabilities.reading._tool_base import _guard, _ReadingToolBase
 from chiron.core.tool_protocol import ToolDefinition, ToolParameter, ToolResult
 
-# A missing-name failure lists the figures the model could have asked for, capped
-# so a media-heavy material does not answer one typo with a wall of file names.
+
 _FIGURE_NAME_LIST_LIMIT = 20
 
 _FIGURE_SYSTEM_PROMPT = (
@@ -136,8 +135,8 @@ class ViewFigureTool(_ReadingToolBase):
         except Exception:  # noqa: BLE001 - no client means no vision, not a crash
             client = None
         if client is None or not client.supports_multimodal_images():
-            # Never answer with silence: hand back the caption if there is one,
-            # and say plainly that the pixels were not read.
+
+
             content = (
                 f"{manifest.unit} {locator}: Vision parsing is unavailable for this model, "
                 f"so “{name}” could "

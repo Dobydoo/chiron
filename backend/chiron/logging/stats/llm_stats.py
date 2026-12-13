@@ -26,7 +26,7 @@ from datetime import datetime
 import logging
 from typing import Any, Optional
 
-# Model pricing per 1K tokens (USD)
+
 MODEL_PRICING = {
     "gpt-4o": {"input": 0.0025, "output": 0.010},
     "gpt-4o-mini": {"input": 0.00015, "output": 0.0006},
@@ -97,7 +97,7 @@ class LLMStats:
         model: str,
         prompt_tokens: Optional[int] = None,
         completion_tokens: Optional[int] = None,
-        # Alternative: estimate from text
+
         system_prompt: Optional[str] = None,
         user_prompt: Optional[str] = None,
         response: Optional[str] = None,
@@ -113,7 +113,7 @@ class LLMStats:
             user_prompt: User prompt text (for estimation)
             response: Response text (for estimation)
         """
-        # Estimate tokens if not provided
+
         if prompt_tokens is None and (system_prompt or user_prompt):
             prompt_text = (system_prompt or "") + "\n" + (user_prompt or "")
             prompt_tokens = estimate_tokens(prompt_text)
@@ -124,24 +124,24 @@ class LLMStats:
         prompt_tokens = prompt_tokens or 0
         completion_tokens = completion_tokens or 0
 
-        # Calculate cost
+
         pricing = get_pricing(model)
         cost = (prompt_tokens / 1000.0) * pricing["input"] + (completion_tokens / 1000.0) * pricing[
             "output"
         ]
 
-        # Record call
+
         call = LLMCall(
             model=model, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens, cost=cost
         )
         self.calls.append(call)
 
-        # Update totals
+
         self.total_prompt_tokens += prompt_tokens
         self.total_completion_tokens += completion_tokens
         self.total_cost += cost
 
-        # Track primary model
+
         if self.model_used is None:
             self.model_used = model
 

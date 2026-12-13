@@ -260,10 +260,6 @@ def _inspect_lightrag(storage_dir: Path) -> ProviderIndexProbe:
     )
 
 
-# docstore.json holds one entry per chunk/node and can be multi-MB, so parsing
-# it is the dominant cost of a LlamaIndex readiness probe. The count only
-# changes when the file itself changes, so it is cached keyed on size +
-# mtime_ns (same freshness convention as storage._freshness_token).
 _DOCSTORE_COUNT_CACHE_SIZE = 128
 
 

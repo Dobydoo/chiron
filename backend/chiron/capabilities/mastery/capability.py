@@ -70,9 +70,7 @@ class MasteryPathCapability(TurnCapability):
             await pipeline.run(context, concrete_stream)
             return
 
-        # CLI and SDK calls bypass TurnRuntimeManager, so the capability owns
-        # the same path lease for those entry points. Runtime-managed web turns
-        # keep their lease until message/event persistence has also completed.
+
         from chiron.learning.storage import LearningStore
 
         store = LearningStore()
@@ -93,8 +91,8 @@ class MasteryPathCapability(TurnCapability):
         try:
             await pipeline.run(context, concrete_stream)
         finally:
-            # Released by turn: ``mastery_switch`` may have moved this turn onto
-            # a different path since the lease was taken.
+
+
             with contextlib.suppress(Exception):
                 await asyncio.shield(asyncio.to_thread(store.release_leases_for_turn, turn_id))
 

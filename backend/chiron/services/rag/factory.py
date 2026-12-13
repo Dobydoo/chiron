@@ -44,8 +44,7 @@ IMA_PROVIDER = "ima"
 WEKNORA_PROVIDER = "weknora"
 KIWIX_PROVIDER = "kiwix"
 
-# Providers the factory can instantiate. Unknown / legacy strings fall back to
-# the default with a re-index hint upstream.
+
 KNOWN_PROVIDERS = frozenset(
     {
         DEFAULT_PROVIDER,
@@ -60,7 +59,7 @@ KNOWN_PROVIDERS = frozenset(
     }
 )
 
-# Cached pipeline instances keyed by (kb_base_dir, provider).
+
 _PIPELINE_CACHE: Dict[Tuple[Optional[str], str], Any] = {}
 
 
@@ -199,8 +198,8 @@ def get_pipeline(
     provider = normalize_provider_name(name)
 
     if kwargs:
-        # Custom kwargs (e.g. an injected client/loader): build a fresh instance
-        # and skip the cache so overrides are honoured.
+
+
         return _build_pipeline(provider, kb_base_dir, **kwargs)
 
     cache_key = (kb_base_dir, provider)
@@ -309,8 +308,8 @@ def list_pipelines() -> List[Dict[str, Any]]:
             "id": LIGHTRAG_SERVER_PROVIDER,
             "name": "LightRAG Server",
             "description": "Retrieval offloaded to an external, standalone LightRAG server you run. No local index — connect a KB to its URL and query it over HTTP (naive/local/global/hybrid/mix).",
-            # Always available: it's a thin HTTP client with no install or global
-            # credential. The endpoint is configured per-KB at connect time.
+
+
             "configured": True,
             "requires_api_key": False,
             "setup_required": not lightrag_server_defaults_ready,
@@ -328,9 +327,8 @@ def list_pipelines() -> List[Dict[str, Any]]:
                 "you ask) collect a web page or save a note. Uploading files still "
                 "happens in IMA itself. Requires an IMA Client ID and API key."
             ),
-            # A thin HTTPS client with no install; readiness is only about the
-            # account credentials. The library id stays per-KB, set at connect
-            # time, and a KB may pin its own credentials to reach another account.
+
+
             "configured": ima_ready,
             "requires_api_key": True,
         },

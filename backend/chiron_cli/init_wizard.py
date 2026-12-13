@@ -33,9 +33,6 @@ from chiron.services.config.embedding_endpoint import (
 from chiron.services.llm.config import get_token_limit_kwargs
 from chiron.services.provider_registry import PROVIDERS, ProviderSpec, find_by_name
 
-# --- Featured selection ------------------------------------------------------
-# Hand-picked, in display order, for the LLM step. Everything else is reachable
-# via the "Show all" option. Names match ProviderSpec.name in provider_registry.
 
 FEATURED_LLM_PROVIDERS: tuple[str, ...] = (
     "openai",
@@ -51,9 +48,7 @@ FEATURED_LLM_PROVIDERS: tuple[str, ...] = (
     "ollama",
 )
 
-# Fallback model lists used only when ``GET {base_url}/models`` fails or the
-# provider is "custom". Live fetch is preferred — keep these short, just enough
-# to unblock common cases.
+
 LLM_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
     "github_copilot": (
         "github-copilot/gpt-4.1",
@@ -83,26 +78,21 @@ LLM_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
     "ollama": ("llama3.2", "qwen2.5", "mistral"),
 }
 
-# Featured embedding providers — display order. Source of truth for label /
-# default URL / default model is ``EMBEDDING_PROVIDERS`` in
-# ``chiron.services.config.provider_runtime``. Adding a new featured entry
-# just means appending its key here.
+
 FEATURED_EMBEDDING_PROVIDERS: tuple[str, ...] = (
     "openai",
     "gemini",
-    "aliyun",  # DashScope / Qwen multimodal embeddings
+    "aliyun",
     "siliconflow",
     "jina",
     "cohere",
     "openrouter",
     "azure_openai",
-    "vllm",  # also covers LM Studio, llama.cpp via the same OpenAI-compatible adapter
+    "vllm",
     "ollama",
 )
 
-# Fallback model lists used only when live ``/models`` fetch fails. For
-# providers where ``EmbeddingProviderSpec.default_model`` is set, that's
-# preferred and these are extras.
+
 EMBEDDING_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
     "openai": ("text-embedding-3-large", "text-embedding-3-small"),
     "gemini": ("gemini-embedding-2", "gemini-embedding-001"),
@@ -120,20 +110,14 @@ EMBEDDING_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
 }
 
 
-# --- Search providers ----------------------------------------------------------
-# Source of truth: ``SUPPORTED_SEARCH_PROVIDERS`` in
-# ``chiron.services.config.provider_runtime``. Each entry below describes
-# how the wizard captures the credentials/config for that provider.
-
-
 @dataclass(frozen=True)
 class SearchProviderSpec:
     """How the init wizard handles one search provider."""
 
-    name: str  # canonical key written into catalog.services.search.profiles[].provider
+    name: str
     label: str
     requires_api_key: bool
-    env_keys: tuple[str, ...] = ()  # checked in order — first non-empty wins
+    env_keys: tuple[str, ...] = ()
     requires_base_url: bool = False
     default_base_url: str = ""
     hint: str = ""
@@ -203,9 +187,8 @@ SEARCH_PROVIDERS: tuple[SearchProviderSpec, ...] = (
         env_keys=("FIRECRAWL_API_KEY", "SEARCH_API_KEY"),
         hint="search + full-page markdown",
     ),
-    # China-hosted engines. Worth calling out separately in the wizard: they are
-    # the ones that stay reachable on mainland networks, where the DuckDuckGo
-    # default does not.
+
+
     SearchProviderSpec(
         name="doubao",
         label="Doubao (豆包)",
@@ -286,9 +269,6 @@ SEARCH_PROVIDERS: tuple[SearchProviderSpec, ...] = (
 )
 
 
-# --- Data ----------------------------------------------------------------------
-
-
 @dataclass
 class LLMChoice:
     """User-confirmed LLM step result, ready to write into the catalog."""
@@ -297,7 +277,7 @@ class LLMChoice:
     base_url: str
     api_key: str
     model: str
-    display_provider: str  # human-friendly label for the review panel
+    display_provider: str
     probed: bool = False
     probe_ok: bool = False
     probe_ms: int = 0
@@ -306,7 +286,7 @@ class LLMChoice:
 @dataclass
 class EmbeddingChoice:
     binding: str
-    base_url: str  # full /embeddings URL (already normalised)
+    base_url: str
     api_key: str
     model: str
     dimension: str
@@ -325,9 +305,6 @@ class SearchChoice:
     label: str
     api_key: str = ""
     base_url: str = ""
-
-
-# --- Rendering helpers ---------------------------------------------------------
 
 
 def step_header(console: Console, label: str) -> None:
@@ -364,14 +341,11 @@ def _mask_secret(value: str) -> str:
     return f"{value[:4]}...{value[-4:]}"
 
 
-# --- Numbered-list picker ------------------------------------------------------
-
-
 def select_from_options(
     console: Console,
     *,
     title: str,
-    options: list[tuple[str, str, str]],  # [(key, label, hint), ...]
+    options: list[tuple[str, str, str]],
     default_key: str | None = None,
     extra_keys: dict[str, str] | None = None,
     prompt_label: str = "Choice",
@@ -384,8 +358,7 @@ def select_from_options(
     show up after the numbered rows and are accepted as input.
     """
 
-    # Titles come from i18n and may contain `[c]`-style brackets that Rich
-    # would otherwise interpret as markup tags.
+
     console.print(f"[bold]{rich_escape(title)}[/bold]")
     console.print()
     table = Table.grid(padding=(0, 1))
@@ -393,8 +366,7 @@ def select_from_options(
     table.add_column(style="bold")
     table.add_column(style="dim")
 
-    # Rich Table cells parse markup, so e.g. `[s]` would be eaten as a
-    # nonexistent tag. Wrap markers in Text so they render verbatim.
+
     def _marker(text: str) -> Text:
         return Text(text, style="bright_cyan", justify="right")
 
@@ -425,9 +397,6 @@ def select_from_options(
         if choice in valid_letters:
             return valid_letters[choice]
         fail(console, invalid_label)
-
-
-# --- Provider selection --------------------------------------------------------
 
 
 def _ordered_providers(featured: tuple[str, ...]) -> list[ProviderSpec]:
@@ -467,8 +436,7 @@ def select_llm_provider(
         hint = spec.default_api_base or ("local" if spec.is_local else "")
         options.append((spec.name, spec.label, hint))
 
-    # ``[s]`` is reserved for the "Skip" shortcut in optional steps
-    # (embedding / search). LLM is mandatory, so we use ``[a]`` for "show all".
+
     extra = {
         "a": strings["init.show_all"],
         "c": strings["init.custom_provider"],
@@ -605,9 +573,6 @@ def search_api_key_from_env(env_keys: tuple[str, ...]) -> tuple[str, str]:
     return "", ""
 
 
-# --- API key capture -----------------------------------------------------------
-
-
 def capture_api_key(
     console: Console,
     strings: dict[str, str],
@@ -641,9 +606,6 @@ def capture_api_key(
     return typer.prompt(
         strings["init.api_key_prompt"], default="", hide_input=True, show_default=False
     )
-
-
-# --- Live /models fetch --------------------------------------------------------
 
 
 def fetch_models(
@@ -688,7 +650,7 @@ def fetch_models(
     if isinstance(payload, dict) and isinstance(payload.get("data"), list):
         raw_items = payload["data"]
     elif isinstance(payload, dict) and isinstance(payload.get("models"), list):
-        # Ollama: GET /api/tags returns {"models": [{"name": "...", ...}]}
+
         raw_items = payload["models"]
     elif isinstance(payload, list):
         raw_items = payload
@@ -701,11 +663,11 @@ def fetch_models(
         if isinstance(item, str):
             names.append(item)
         elif isinstance(item, dict):
-            # OpenAI: {"id": "..."}. Ollama: {"name": "..."}. Anthropic: {"id": "..."}.
+
             name = item.get("id") or item.get("name") or item.get("model")
             if isinstance(name, str) and name:
                 names.append(name)
-    # Dedupe preserving order
+
     seen: set[str] = set()
     deduped: list[str] = []
     for n in names:
@@ -761,10 +723,6 @@ def _derive_embedding_models_url(endpoint: str, provider: str) -> str:
     return f"{url}/models"
 
 
-# Strict "embed" substring match. Broader heuristics (``e5-``, ``nomic``,
-# ``voyage``...) drag too many LLMs in. Embedding models that don't follow
-# the naming convention (``bge-m3``, ``qwen3-embedding-8b``) are picked up
-# from the curated EMBEDDING_FALLBACK_MODELS list instead.
 def _looks_like_embedding_model(name: str) -> bool:
     return "embed" in name.lower()
 
@@ -832,9 +790,7 @@ def fetch_embedding_models(
         warn(console, strings["init.fetch_models_fail"].format(error="empty model list"))
         return []
 
-    # Mixed lists (OpenAI returns gpt-4o, dall-e, etc. alongside embeddings).
-    # Strict ``embed`` filter; if it matches nothing, return empty so the
-    # caller falls through to the curated EMBEDDING_FALLBACK_MODELS list.
+
     filtered = [n for n in names if _looks_like_embedding_model(n)]
     if not filtered:
         return []
@@ -883,9 +839,6 @@ def select_model(
             default=current or "",
         )
     return pick
-
-
-# --- Connectivity probe --------------------------------------------------------
 
 
 _REASONING_SAFE_PROBE_MAX_TOKENS = 4096
@@ -999,9 +952,6 @@ def probe_embedding(
     except Exception as exc:
         elapsed = int((time.monotonic() - started) * 1000)
         return False, elapsed, _safe_error(str(exc))
-
-
-# --- Review panel --------------------------------------------------------------
 
 
 def render_review_panel(

@@ -42,7 +42,7 @@ from chiron.core.tool_protocol import (
     ToolResult,
 )
 
-#: Per-call caps: a tool result is context, not a data dump.
+
 EMAIL_LIST_MAX = 25
 EMAIL_SEARCH_MAX = 25
 EMAIL_BODY_MAX_CHARS = 12_000
@@ -74,9 +74,6 @@ def _fail(message: str) -> ToolResult:
 
 def _no_user() -> ToolResult:
     return _fail("Tidak bisa melanjutkan: pengguna tidak dikenali.")
-
-
-# ── calendar ──────────────────────────────────────────────────────────
 
 
 def _parse_range(start_raw: str, end_raw: str, tzid: str) -> tuple[datetime, datetime]:
@@ -310,9 +307,6 @@ class CalendarEventsTool(BaseTool):
         return ToolResult(content=f"Acara {event_id} dihapus dari kalender.")
 
 
-# ── email ─────────────────────────────────────────────────────────────
-
-
 def _email_cfg(user_id: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
     from chiron.api.routers.chiron_email import _load, _read_store
 
@@ -321,8 +315,8 @@ def _email_cfg(user_id: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
         cfg = _load(user_id, account)
         if cfg is not None:
             return cfg
-        # Models often name the account by its email address instead of
-        # the opaque id from the accounts action; resolve that too.
+
+
         store = _read_store(user_id)
         for raw in store.get("accounts") or []:
             if str(raw.get("email") or "").lower() == account.lower():
@@ -747,9 +741,6 @@ class EmailSendTool(BaseTool):
         )
 
 
-# ── notes (Chiron Notes app) ──────────────────────────────────────────
-
-
 class ChironNotesTool(BaseTool):
     """Read and write the Notes app's notes (its own per-user store)."""
 
@@ -886,9 +877,6 @@ class ChironNotesTool(BaseTool):
                 )
             )
         return _fail(f"Aksi catatan tidak dikenal: {action!r}")
-
-
-# ── task board ────────────────────────────────────────────────────────
 
 
 class TaskBoardTool(BaseTool):
@@ -1045,9 +1033,6 @@ class TaskBoardTool(BaseTool):
         except Exception as exc:  # noqa: BLE001
             return _fail(f"Papan tugas gagal diakses: {exc}")
         return _fail(f"Aksi tugas tidak dikenal: {action!r}")
-
-
-# ── find books ────────────────────────────────────────────────────────
 
 
 def _book_row(item: dict[str, Any]) -> dict[str, Any]:

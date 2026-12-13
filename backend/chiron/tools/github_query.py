@@ -36,10 +36,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_TIMEOUT_S = 20.0
 MAX_OUTPUT_CHARS = 16_000
 
-QueryType = str  # "pr" | "issue" | "run" | "repo" | "api"
+QueryType = str
 
-# Mapping from (query_type, target) → argv. Each is a strict *read-only*
-# template — no mutation verbs.
+
 _PR_FIELDS = "title,state,statusCheckRollup,reviews,url,author,createdAt,body"
 _ISSUE_FIELDS = "title,state,body,comments,url,author,createdAt,labels"
 _REPO_FIELDS = "description,defaultBranchRef,stargazerCount,forkCount,visibility,url"
@@ -57,9 +56,6 @@ class GithubOutcome:
     target: str = ""
 
 
-# A "command runner" — given an argv list and a timeout, returns
-# (returncode, stdout, stderr). Injectable so the tool stays unit-
-# testable without spawning real subprocesses.
 CommandRunner = Callable[[list[str], float], Awaitable[tuple[int, str, str]]]
 
 
@@ -144,11 +140,6 @@ async def run_github_query(
     return GithubOutcome(ok=True, output=out, query_type=q, target=t)
 
 
-# ---------------------------------------------------------------------------
-# Internals
-# ---------------------------------------------------------------------------
-
-
 def _build_argv(query_type: str, target: str) -> list[str] | None:
     if query_type == "pr":
         return [
@@ -190,9 +181,8 @@ def _build_argv(query_type: str, target: str) -> list[str] | None:
             _REPO_FIELDS,
         ]
     if query_type == "api":
-        # ``gh api`` defaults to GET; we never pass ``--method`` so even
-        # a creative ``target`` like ``-X POST repos/...`` can't sneak
-        # through because the shell isn't invoked.
+
+
         return ["gh", "api", "-H", "Accept: application/vnd.github+json", target]
     return None
 

@@ -57,8 +57,8 @@ def _secrets_dir(owner_id: str) -> Path:
 
 
 def _secrets_file(owner_id: str, server: str) -> Path:
-    # One file per server so removing a server removes its credentials with it,
-    # rather than leaving orphans in a shared blob.
+
+
     if not _SAFE_NAME_RE.match(server):
         raise ValueError(f"Unsafe MCP server name for a secrets file: {server!r}")
     return _secrets_dir(owner_id) / f"{server}.json"

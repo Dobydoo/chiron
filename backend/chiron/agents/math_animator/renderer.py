@@ -164,10 +164,7 @@ class ManimRenderService:
             raw=True,
         )
 
-        # Use subprocess.Popen instead of asyncio.create_subprocess_exec
-        # for Windows compatibility (SelectorEventLoop doesn't support
-        # asyncio subprocesses). Reader threads + asyncio.Queue preserve
-        # real-time streaming output.
+
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -223,8 +220,8 @@ class ManimRenderService:
             try:
                 generated_code = code_path.read_text(encoding="utf-8")
             except OSError:
-                # The renderer's stderr is still the cause if the source file
-                # disappeared while Manim was running.
+
+
                 generated_code = ""
             raise ManimRenderError(build_repair_error_message(detail, code=generated_code))
 
@@ -234,8 +231,8 @@ class ManimRenderService:
         await self.progress_callback(message, raw)
 
     def _find_rendered_file(self, suffix: str) -> Path:
-        # Manim stores many transient chunks under ``partial_movie_files``.
-        # We only want the final exported artifact for the scene.
+
+
         matches = [
             path
             for path in self.media_dir.rglob(f"*{suffix}")

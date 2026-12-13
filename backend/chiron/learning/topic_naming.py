@@ -27,19 +27,17 @@ from chiron.services.prompt.language import is_chinese as _is_zh
 
 logger = logging.getLogger(__name__)
 
-#: One LLM call at creation time. Long enough for a task model to answer,
-#: short enough that a slow provider does not hold up the button.
+
 _TIMEOUT_SECONDS = 8.0
-#: A title has to survive a sidebar row and a card heading. A character is not
-#: a unit of meaning across scripts, so the budget is per script: 24 CJK
-#: characters and 48 Latin ones occupy roughly the same row.
+
+
 MAX_TITLE_CHARS = 24
 MAX_TITLE_CHARS_LATIN = 48
-#: Longer than a title and shorter than the goal: this is what the learner is
-#: shown when the goal itself is too long to print.
+
+
 _MAX_GOAL_CHARS = 1_200
-#: How many source labels are worth showing. The subject is in the goal; the
-#: sources only disambiguate it.
+
+
 _MAX_SOURCE_LABELS = 6
 
 _SYSTEM_ZH = (
@@ -59,7 +57,7 @@ _SYSTEM_EN = (
     "learner's own language."
 )
 
-# A model that ignores "no quotes" tends to wrap the whole answer in one pair.
+
 _WRAPPING_QUOTES = ('"', "'", "「", "」", "『", "』", "“", "”", "‘", "’", "《", "》")
 
 
@@ -74,7 +72,7 @@ def _clean(raw: str) -> str:
     if not text or "\n" in text:
         return ""
     text = text.strip().strip("".join(_WRAPPING_QUOTES)).strip()
-    # A trailing full stop is punctuation on a sentence, and this is not one.
+
     text = re.sub(r"[。．.!！?？:：;；,，、]+$", "", text).strip()
     if not text:
         return ""
@@ -87,8 +85,8 @@ def _fit(text: str) -> str:
     if len(text) <= limit:
         return text
     clipped = text[:limit]
-    # Latin scripts read as words; cutting "networks" into "netwo" is worse
-    # than losing the word. CJK has no such boundary, so it clips as-is.
+
+
     if " " in clipped:
         head, _, _tail = clipped.rpartition(" ")
         if head.strip():
@@ -141,8 +139,7 @@ async def suggest_topic_name(
         from chiron.services.llm import complete
         from chiron.services.model_selection.tasks import TaskKind, task_llm_scope
 
-        # Same call class as conversation titles: short, frequent, and nobody
-        # asked for it — so it runs on the task model when one is configured.
+
         with task_llm_scope(TaskKind.MASTERY_GOAL_NAME):
             raw = await asyncio.wait_for(
                 complete(

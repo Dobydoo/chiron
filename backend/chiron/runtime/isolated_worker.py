@@ -14,7 +14,7 @@ import contextlib
 import os
 from pathlib import Path
 import pickle
-import subprocess  # nosec B404 - fixed interpreter/module argv, no shell
+import subprocess
 import sys
 import tempfile
 import threading

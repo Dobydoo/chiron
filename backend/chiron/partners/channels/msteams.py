@@ -329,7 +329,7 @@ class MSTeamsChannel(BaseChannel):
         if recipient.get("id") and from_user.get("id") == recipient.get("id"):
             return
 
-        # DM-only MVP: ignore group/channel traffic for now
+
         if conversation_type and conversation_type not in ("personal", ""):
             logger.debug("Ignoring non-DM MSTeams conversation {}", conversation_type)
             return
@@ -341,8 +341,7 @@ class MSTeamsChannel(BaseChannel):
                 logger.debug("Ignoring empty message after Teams text sanitization")
                 return
 
-        # Pre-check before persisting the conversation ref; _handle_message
-        # enforces allow_from again as the single source of truth.
+
         if not self.is_allowed(sender_id):
             logger.warning(
                 "Access denied for sender {} on channel {}. "
@@ -426,17 +425,13 @@ class MSTeamsChannel(BaseChannel):
         while lines and not lines[0]:
             lines.pop(0)
 
-        # Observed native Teams reply wrapper:
-        #   Replying to Bob Smith
-        #   actual reply text
+
         if len(lines) >= 2 and lines[0].lower().startswith("replying to "):
             quoted = lines[0][len("replying to ") :].strip(" :")
             reply = "\n".join(lines[1:]).strip()
             return self._format_reply_with_quote(quoted, reply)
 
-        # Observed reply wrapper where the quoted content is surfaced after a
-        # synthetic "Reply wrapper" header, sometimes with a blank line separating quote
-        # and reply, and sometimes as a compact line-based fallback shape.
+
         if lines and lines[0].strip().startswith("Reply wrapper"):
             body = normalized_newlines.split("\n", 1)[1] if "\n" in normalized_newlines else ""
             body = body.lstrip()
@@ -454,8 +449,7 @@ class MSTeamsChannel(BaseChannel):
                 if quoted and reply:
                     return self._format_reply_with_quote(quoted, reply)
 
-        # Observed compact fallback where the relay flattens quote and reply into
-        # a single line after the synthetic Reply wrapper prefix.
+
         compact = re.sub(r"\s+", " ", normalized_newlines).strip()
         if compact.startswith("Reply wrapper "):
             compact = compact[len("Reply wrapper ") :].strip()
@@ -634,8 +628,8 @@ class MSTeamsChannel(BaseChannel):
             if meta_ts is not None:
                 ref.updated_at = meta_ts
             elif not meta_exists:
-                # First run after introducing meta sidecar: keep legacy refs alive
-                # by initializing timestamps to "now" instead of purging immediately.
+
+
                 ref.updated_at = now
             elif ref.updated_at is None:
                 ref.updated_at = now

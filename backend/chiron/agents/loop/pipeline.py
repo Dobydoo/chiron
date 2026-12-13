@@ -93,7 +93,7 @@ from chiron.tools.builtin import PARTNER_BUILTIN_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
 
-# Chat memory tools a partner turn replaces with the partner_* variants.
+
 _PARTNER_SUPPRESSED_TOOLS: tuple[str, ...] = ("read_memory", "write_memory")
 
 
@@ -102,12 +102,12 @@ LOOP_OPTIONAL_TOOLS = default_optional_tools(excluded=LOOP_EXCLUDED_TOOLS)
 
 KB_SEED_MAX_KBS = 3
 KB_SEED_CHARS_PER_KB = 4000
-# Exploring-loop budget: max LLM rounds in one turn's loop. A round without
-# tool calls ends the loop early — that is the normal exit.
+
+
 DEFAULT_MAX_ROUNDS = 8
 CONTEXT_WINDOW_GUARD_RATIO = 0.9
-# Provider image token accounting varies by model and resolution. Reserve a
-# conservative amount for each image instead of treating source pixels as free.
+
+
 IMAGE_TOKEN_GUARD_RESERVE = 4096
 _DispatchOutcome = DispatchOutcome
 
@@ -222,26 +222,18 @@ class AgenticLoopPipeline:
     the tool surface, dispatch, budgets, capability hooks — is inherited as-is.
     """
 
-    #: Prompt pack this loop reads its copy from, resolved by the prompt
-    #: manager as ``<module>/<agent>`` per language.
+
     prompt_module: str = "chat"
     prompt_agent: str = "agentic_chat"
-    #: Optional pack loaded *underneath* the one above, key by key. Most of a
-    #: pack is engine copy — tool-call labels, retry notices, the snip marker —
-    #: which belongs to the loop machinery rather than to any one loop. A
-    #: specialised pack states only what makes it that loop and inherits the
-    #: rest from here, so a new notice added to the engine reaches every loop
-    #: instead of silently falling back to an English default in all but one.
+
+
     prompt_base_module: str | None = None
     prompt_base_agent: str | None = None
-    #: Assembler that turns the turn's fragments into the system prompt. The
-    #: base one describes chat; a loop with its own protocol supplies its own
-    #: (see :meth:`LoopPromptAssembler.foundation_blocks`).
+
+
     prompt_assembler_class: type[LoopPromptAssembler] = LoopPromptAssembler
-    #: Namespace for the turn's on-disk scratch directory. Deliberately shared
-    #: with chat across every loop: ``PathService.is_public_output_path`` keys
-    #: the ``/files/outputs`` download route off it, so a per-loop namespace
-    #: would make generated files unreachable rather than merely tidier.
+
+
     workspace_namespace: str = "chat"
 
     def __init__(
@@ -256,8 +248,8 @@ class AgenticLoopPipeline:
         event_stage: str = "responding",
         emit_result: bool = True,
     ) -> None:
-        # Prompt resources fall back to English; the requested output language
-        # must still reach the assembler's final language directive.
+
+
         self.language = normalize_language(language)
         self.llm_config = get_llm_config()
         self.binding = getattr(self.llm_config, "binding", None) or "openai"
@@ -267,8 +259,8 @@ class AgenticLoopPipeline:
         self.api_version = getattr(self.llm_config, "api_version", None)
         self.extra_headers = getattr(self.llm_config, "extra_headers", None) or {}
         self.reasoning_effort = getattr(self.llm_config, "reasoning_effort", None)
-        # Process-wide registry. Stays the base for the whole turn; the
-        # per-turn scoped view lives on ``_tool_view`` (see ``tool_lookup``).
+
+
         self.registry: ToolLookup = get_tool_registry()
         self._usage = UsageTracker(model=self.model)
         self._tool_view: ProviderToolView | None = None
@@ -276,15 +268,14 @@ class AgenticLoopPipeline:
         self._deferred_pool: list[Any] = []
         self._exec_enabled = False
         self._kb_manifests: list[KbManifest] = []
-        # A selected capability may require one specific tool on the first
-        # internal loop round. Later rounds return to model-directed selection.
+
+
         self.initial_tool_choice = (initial_tool_choice or "").strip() or None
-        # The blocks the turn's system prompt was rendered from, kept for the
-        # context-budget breakdown (see ``measure_context_budget``).
+
+
         self._last_prompt_blocks: list[PromptBlock] = []
-        # The loop engine is capability-neutral. Chat keeps these defaults;
-        # capabilities such as visualize can reuse the exact loop while owning
-        # their stream namespace and final result envelope.
+
+
         self.event_source = str(event_source or "chat")
         self.event_stage = str(event_stage or "responding")
         self.emit_result = bool(emit_result)
@@ -306,9 +297,8 @@ class AgenticLoopPipeline:
         self._respond_max_tokens = _read_int(
             chat_cfg.get("responding"), key="max_tokens", default=8000
         )
-        # Per-capability overrides (e.g. deep solve forwards its own round
-        # budget / temperature / answer-token cap, read from the solve
-        # settings). Chat itself passes none and keeps the chat_cfg values.
+
+
         if max_rounds is not None:
             self._max_rounds = max(1, int(max_rounds))
         if temperature is not None:
@@ -438,7 +428,7 @@ class AgenticLoopPipeline:
         if tool_schemas is not None and self._tool_view is not None:
             self._tool_view.attach(tool_schemas)
         if tool_schemas:
-            # Reuse the last admitted order, including deferred tools loaded
+
             # during that turn. Removed/unauthorized tools stay removed.
             prior = (context.runtime.previous_model_turn or {}).get("tools") or []
             order = {item["function"]["name"]: i for i, item in enumerate(prior)}
@@ -476,7 +466,6 @@ class AgenticLoopPipeline:
 
         return compatibility_reason(self.llm_config)
 
-    # ---- prompt assembly -------------------------------------------------
 
     def _build_system_prompt(
         self,
@@ -485,9 +474,8 @@ class AgenticLoopPipeline:
         *,
         include_tool_manifest: bool = True,
     ) -> str:
-        # Assemble once, then render: the context-budget breakdown is measured
-        # from these very blocks, so a second ``blocks()`` call could drift from
-        # the prompt actually sent.
+
+
         self._last_prompt_blocks = self._prompt_assembler.blocks(
             context=context,
             tool_manifest=self._tool_manifest(enabled_tools),
@@ -548,9 +536,8 @@ class AgenticLoopPipeline:
                     message["_provider_response_state"] = item["_provider_response_state"]
                 messages.append(message)
             elif role == "system" and isinstance(content, str) and content.strip():
-                # ContextBuilder emits the compressed-history summary as a
-                # leading system message; deliver it right after the system
-                # prompt so compacted turns stay visible to the model.
+
+
                 header = _prompt_text(
                     self._prompts,
                     ("notices", "conversation_summary_header"),
@@ -563,13 +550,8 @@ class AgenticLoopPipeline:
             if isinstance(item.get("_context_snapshot"), str)
         }
         snapshots = dict(self._runtime_snapshots)
-        # The rolling summary is a runtime fact like any other: it is rewritten
-        # when compaction runs, so it must reach the model as a *trailing*
-        # snapshot rather than a leading system message. Appended last, a
-        # rewrite (and the compaction that causes it) only ever adds bytes after
-        # everything the previous request already sent, keeping that request a
-        # prompt-cache hit; the snapshot tag makes the unchanged case a no-op on
-        # later turns instead of re-appending a fresh copy every turn.
+
+
         from chiron.services.session.model_history import (
             SUMMARY_SNAPSHOT_NAME,
             summary_snapshot,
@@ -583,7 +565,7 @@ class AgenticLoopPipeline:
             snapshots[name] = (
                 f"[Runtime context: {name}]\nThis section is now empty; earlier values no longer apply."
             )
-        # Already-sent snapshots belong to the cache prefix; append their updates.
+
         self._model_turn_start = len(messages)
         for name, snapshot in snapshots.items():
             if previous_snapshots.get(name) != snapshot:
@@ -604,11 +586,8 @@ class AgenticLoopPipeline:
                 if name not in names:
                     names.append(name)
         try:
-            # Chiron trim: "list" (name + one-line description per tool)
-            # instead of "list_with_usage" (full description + when-to-
-            # use + input prose). The prose duplicated what the tool
-            # JSON schemas already state in full and cost ~1.7k extra
-            # prompt tokens on every turn; the schemas stay complete.
+
+
             return self.tool_lookup.build_prompt_text(
                 names,
                 format="list",
@@ -641,7 +620,6 @@ class AgenticLoopPipeline:
             model=self.model,
         ).messages
 
-    # ---- deferred tools / tool composition ------------------------------
 
     @staticmethod
     def _is_partner_turn(context: UnifiedContext) -> bool:
@@ -693,15 +671,14 @@ class AgenticLoopPipeline:
                 preloaded_names=[tool.name for tool in pageindex_tools],
             )
         except Exception:
-            # ``build_tool_view`` is contractually non-raising; this is defence
-            # in depth because it is the turn's first await — a failure here
-            # would kill the turn before a single stream event is emitted.
+
+
             logger.warning("deferred-tool preparation failed", exc_info=True)
             view = ProviderToolView.empty(self.registry)
         self._tool_view = view
         self._deferred_loader = view.loader
-        # Kept as a plain list: the context-budget chip counts the provider
-        # tools whose schemas never entered the window.
+
+
         self._deferred_pool = list(view.pool)
 
     def _tool_scope(self, context: UnifiedContext) -> ToolScope:
@@ -739,8 +716,8 @@ class AgenticLoopPipeline:
             provider = resolve_bound_provider(base_dir, resource.name)
             if provider not in {PAGEINDEX_PROVIDER, PAGEINDEX_OSS_PROVIDER}:
                 continue
-            # Cloud tools are account-wide and OSS selection already permits at
-            # most one local library, so one SDK bundle per provider is enough.
+
+
             if provider in seen_providers:
                 continue
             bundles.append(
@@ -764,16 +741,15 @@ class AgenticLoopPipeline:
         try:
             from chiron.services.sandbox import IsolationLevel, get_sandbox_service
 
-            # A partner turn runs as a synthetic non-admin user but IS the admin
-            # owner's extension (partners are anchored to the admin workspace), so
+
             # exec follows the owner's authority — not the partner's "user" role.
-            # The owner still gates exec per-partner via the builtin-tool whitelist.
+
             is_partner = self._is_partner_turn(context)
 
             level = await get_sandbox_service().isolation_level()
             if level is IsolationLevel.SYSTEM:
-                # Admin can switch exec off per user (grant v2). ``None``
-                # follows the policy: SYSTEM isolation serves everyone.
+
+
                 from chiron.multi_user.tool_access import exec_override
 
                 return exec_override() is not False
@@ -785,8 +761,8 @@ class AgenticLoopPipeline:
 
                     return bool(get_current_user().is_admin)
                 except Exception:
-                    # Single-user local runtime: APPLICATION isolation is the
-                    # same explicit opt-in posture TutorBot uses for local dev.
+
+
                     return True
             return False
         except Exception:
@@ -820,32 +796,23 @@ class AgenticLoopPipeline:
             optional_whitelist=LOOP_OPTIONAL_TOOLS,
             mount_flags=ToolMountFlags(
                 has_scientific_research=scientific,
-                # PageIndex KBs are read via the preloaded MCP tools, not rag —
-                # a conversation with only PageIndex KBs doesn't mount rag at all.
-                # Excludes KBs owned by an exclusive capability (an Obsidian vault
-                # is read via its own tools, never rag) so a pure-vault turn still
-                # doesn't mount rag, while co-selected LlamaIndex KBs do (#650).
+
+
                 has_kb=bool(self._coexisting_rag_kbs(context)),
-                # read_source is owned by the explore_context pre-pass (it runs
-                # the investigation over attached sources), not the answer loop.
-                # Keep it off the answer surface even when sources are present.
+
+
                 has_sources=False,
                 has_book_authoring=has_book_authoring(),
                 has_memory=user_has_memory(),
                 has_notebooks=user_has_notebooks(),
-                # A partner turn mounts the bank even when it is still empty:
-                # the tool's record action must be available to file the FIRST
-                # wrong question the learner owns up to (#1244). Product chat
-                # keeps the entries-exist gate.
+
+
                 has_question_bank=user_has_question_bank() or partner_can_record_questions(),
                 has_skills=bool(context.skills_manifest),
                 has_deferred_tools=getattr(self, "_deferred_loader", None) is not None,
                 has_exec=getattr(self, "_exec_enabled", False),
-                # Reaching a mastery topic is a chat-wide affordance, not part
-                # of any capability: the learner names what they are studying
-                # and gets a card that opens the real study screen. Only the
-                # atlas listing is withheld from a mastery turn, which reads
-                # its own through ``mastery_paths``.
+
+
                 has_mastery_nav=self._mastery_nav_available(context),
                 has_mastery_topics=(
                     self._mastery_nav_available(context)
@@ -860,10 +827,8 @@ class AgenticLoopPipeline:
                 if context.allowed_builtin_tools is not None
                 else None
             ),
-            # Partners get the partner_* memory/history tools force-mounted and
-            # chat's read_memory/write_memory suppressed — the split-memory model
-            # (own workspace writable, owner's memory read-only) lives in those
-            # tools, not in chat's.
+
+
             forced=PARTNER_BUILTIN_TOOL_NAMES if is_partner else (),
             suppressed=_PARTNER_SUPPRESSED_TOOLS if is_partner else (),
         )
@@ -947,12 +912,8 @@ class AgenticLoopPipeline:
             )
             if block is not None:
                 blocks.append(block)
-            # An exclusive capability that keeps coexisting built-ins mounted
-            # (e.g. the web pair, #2612) must also say so in its own prompt —
-            # otherwise the model reads the exclusive playbook as "no web this
-            # turn" and disclaims tools that are actually mounted. The mention
-            # is filtered through the composed list, so a tool whose gate
-            # closed (web_search toggled off) is never advertised.
+
+
             coexisting_block = getattr(cap, "coexisting_tools_block", None)
             if not callable(coexisting_block):
                 continue
@@ -1173,7 +1134,6 @@ class AgenticLoopPipeline:
             parameters["additionalProperties"] = False
         return schemas
 
-    # ---- notebook / context helpers -------------------------------------
 
     def _build_notebook_manifest(self) -> str:
         choices = self._notebook_choices_full()
@@ -1222,7 +1182,6 @@ class AgenticLoopPipeline:
             for row in AgenticLoopPipeline._notebook_choices_full()
         ]
 
-    # ---- tool execution --------------------------------------------------
 
     async def _execute_tool_call(
         self,
@@ -1260,9 +1219,8 @@ class AgenticLoopPipeline:
         iteration_index: int,
         stage: str = "exploring",
     ) -> DispatchOutcome:
-        # Capabilities may bind records to text the turn has actually published.
-        # Model messages also contain discarded/private prose and are not proof
-        # of delivery. The callback reads the existing bus; it adds no ledger.
+
+
         context.extension("published_assistant_content")["snapshot"] = lambda: (
             stream.public_content_snapshot(source=self.event_source, stage=stage)
         )
@@ -1347,10 +1305,7 @@ class AgenticLoopPipeline:
             )
             return False
 
-        # The turn is about to park in ``waiting_input`` until the reply queue
-        # yields. Executor-side state is not visible to clients that only read
-        # the event stream, so announce the pause here: without it such clients
-        # see no events at all and cannot tell a pending question from a hang.
+
         await stream.emit(
             StreamEvent(
                 type=StreamEventType.WAIT_FOR_INPUT,
@@ -1375,8 +1330,8 @@ class AgenticLoopPipeline:
             reply_text=reply_text,
             answers=answers,
         )
-        # The reply happened, so it belongs in the transcript whether or not the
-        # loop goes on — emit the trace before deciding to stop.
+
+
         meta: dict[str, Any] = {
             "trace_kind": "user_reply",
             "ask_user_resolved": True,
@@ -1392,9 +1347,7 @@ class AgenticLoopPipeline:
             metadata=meta,
         )
 
-        # Neutral stop signal for loop plugins (e.g. a crisis redirect): the
-        # outer capability owns the final message, so skip further LLM rounds.
-        # Everything below only exists to feed the answer back to the model.
+
         if context.interaction.end_loop or context.metadata.get(END_LOOP):
             return False
 
@@ -1494,7 +1447,7 @@ class AgenticLoopPipeline:
             )
         try:
             result = await hx.run_host_request(request, ctx)
-        except Exception as exc:  # runner failure must not kill the turn
+        except Exception as exc:
             hx.append_audit(
                 ctx, {**audit_base, "decision": "approved", "exit_code": None}
             )
@@ -1587,8 +1540,8 @@ class AgenticLoopPipeline:
             scope_root = Path(user.scope.root).resolve()
             return HostExecContext(
                 workspace_root=scope_root,
-                # Root level (VM/VPS): start in the account scope root.
-                # User level (desktop): start in the OS user's home dir.
+
+
                 cwd=scope_root if lvl.is_root else lvl.home,
                 home=lvl.home,
                 user_id=str(user.id),
@@ -1645,9 +1598,8 @@ class AgenticLoopPipeline:
         if runtime_workspace is not None:
             task_dir = None
         else:
-            # Compatibility for tests and third-party direct callers that
-            # invoke the kwargs seam without first calling run(). Real turns
-            # are initialized at run() and never enter this branch.
+
+
             from chiron.services.path_service import get_path_service
 
             workspace_key = self._workspace_key(context)
@@ -1664,11 +1616,8 @@ class AgenticLoopPipeline:
             sandbox_user_id=self._current_user_id(),
         )
         if tool_name == "exec":
-            # Admin chat turns get host-level exec (see services/host_exec):
-            # the tool classifies every command, hard-blocks catastrophic
-            # families, and pauses for user approval on risky ones. The
-            # injected context is trusted server-side state — the model
-            # cannot set or alter it through tool arguments.
+
+
             host_ctx = self._host_exec_context(context)
             if host_ctx is not None:
                 kwargs["_host_exec"] = True
@@ -1690,10 +1639,8 @@ class AgenticLoopPipeline:
             "task_board",
             "find_books",
         }:
-            # The owning user is trusted server-side state — the model
-            # cannot set or alter it through tool arguments. The tool
-            # falls back to get_current_user() when called outside a
-            # turn (tests, direct callers).
+
+
             kwargs["_chiron_user_id"] = self._current_user_id()
         task_dir = Path(runtime_workspace.output_dir) if runtime_workspace is not None else task_dir
         if tool_name in {"rag", "preprint"}:
@@ -1707,15 +1654,14 @@ class AgenticLoopPipeline:
                 getattr(self, "binding", ""), getattr(self, "model", None)
             )
         elif tool_name == "kb_files":
-            # The report is read by the user as much as by the model, so it is
-            # written in the turn's language. Injected server-side; the tool
-            # exposes no ``language`` parameter for the model to get wrong.
+
+
             kwargs["language"] = context.language or "en"
         elif tool_name == "load_tools":
             kwargs["_tool_loader"] = self._deferred_loader
         elif tool_name == "cron":
-            # Owner routing is supplied server-side — the model never picks
-            # where a scheduled task's output lands.
+
+
             meta = context.metadata or {}
             cron_job_id = str(meta.get("cron_job_id") or meta.get("_cron_job_id") or "")
             kwargs["_cron_in_context"] = bool(
@@ -1776,10 +1722,8 @@ class AgenticLoopPipeline:
                     kwargs["image_base64"] = f"data:{mime};base64,{raw_b64}"
             kwargs["language"] = context.language or "zh"
         if tool_name == "imagegen":
-            # Chiron fork: the image tool runs on the user's per-task
-            # Image slot (services/chiron_imagegen). Inject the trusted
-            # user id and this turn's first image attachment (the edit
-            # source) server-side — the model cannot set either.
+
+
             try:
                 from chiron.multi_user.context import get_current_user
 
@@ -1823,11 +1767,8 @@ class AgenticLoopPipeline:
                 trace_group="retrieve",
                 query=str(tool_args.get("query", "") or ""),
             )
-        # The remaining entries are pure label/call_kind customisation: every
-        # tool now gets an event_sink and a call_state unconditionally
-        # (``execute_tool_call``), so a long-running tool no longer has to pose
-        # as a retrieval to stream its progress. What it still needs from here
-        # is the call_kind the frontend renders it by.
+
+
         if tool_name in ("imagegen", "videogen"):
             return derive_trace_metadata(
                 tool_meta,
@@ -1835,8 +1776,8 @@ class AgenticLoopPipeline:
                 call_kind="media_generation",
                 query=str(tool_args.get("prompt", "") or ""),
             )
-        # consult_subagent drives a live local agent; the frontend keys its
-        # in-place transcript row off this call_kind.
+
+
         if tool_name == "consult_subagent":
             return derive_trace_metadata(
                 tool_meta,
@@ -1846,15 +1787,14 @@ class AgenticLoopPipeline:
             )
         return None
 
-    # ---- KB seed ---------------------------------------------------------
 
     async def _retrieve_kb_seed_block(
         self,
         context: UnifiedContext,
         stream: StreamBus,
     ) -> str:
-        # Only traditional RAG KBs are pre-seeded. PageIndex and capability-owned
-        # KBs are read with their tools inside the reasoning loop.
+
+
         kbs = self._coexisting_rag_kbs(context)
         query = (context.user_message or "").strip()
         if not kbs or not query:
@@ -1915,8 +1855,8 @@ class AgenticLoopPipeline:
         )
         metadata = result.get("metadata") or {}
         if not result.get("success") or metadata.get("error_type") or metadata.get("needs_reindex"):
-            # Keep retrieval failures visible in both the replayable trace and
-            # the model context. Never let an error become a citable passage.
+
+
             error_type = str(
                 metadata.get("error_type")
                 or ("needs_reindex" if metadata.get("needs_reindex") else "retrieval_failed")
@@ -1943,7 +1883,6 @@ class AgenticLoopPipeline:
             text = text[:KB_SEED_CHARS_PER_KB].rstrip() + "\n...[truncated]"
         return text, list(result.get("sources") or [])
 
-    # ---- emissions / context guard --------------------------------------
 
     async def _emit_final_text(
         self,
@@ -2025,7 +1964,7 @@ class AgenticLoopPipeline:
         if not window or window <= 0:
             return
         budget = int(window * CONTEXT_WINDOW_GUARD_RATIO)
-        # Each message is counted once; the running total moves as tool results are snipped.
+
         counts = [self._request_message_tokens(msg) for msg in messages]
         total = sum(counts) + self._tool_schema_tokens(tool_schemas)
         if total <= budget:
@@ -2074,9 +2013,8 @@ class AgenticLoopPipeline:
             loaded_deferred_names=loaded,
             deferred_tool_count=self._unloaded_deferred_tool_count(loaded),
         )
-        # The composer's runtime readout shows the model; the effective
-        # reasoning effort rides along when one was resolved for the turn
-        # (#641) — a provider default (``None`` here) stays implicit.
+
+
         if budget is not None and self.reasoning_effort:
             budget["reasoning_effort"] = str(self.reasoning_effort)
         return budget
@@ -2099,7 +2037,7 @@ class AgenticLoopPipeline:
         """Tokens one message costs in the request, counted as history planning counts it."""
         from chiron.services.session.context_builder import _count_model_context_tokens
 
-        # ``_call_llm`` strips this bookkeeping key before the provider sees the message.
+
         sent = {key: value for key, value in message.items() if key != "_context_snapshot"}
         return _count_model_context_tokens(sent)
 
@@ -2116,7 +2054,6 @@ class AgenticLoopPipeline:
     def _estimate_messages_tokens(messages: list[dict[str, Any]]) -> int:
         return sum(AgenticLoopPipeline._request_message_tokens(msg) for msg in messages)
 
-    # ---- LLM client ------------------------------------------------------
 
     def _build_openai_client(self):
         return build_openai_client(self._client_config)
@@ -2133,7 +2070,6 @@ class AgenticLoopPipeline:
     def _can_use_native_tool_calling(self) -> bool:
         return can_use_native_tool_calling(binding=self.binding, model=self.model)
 
-    # ---- small helpers ---------------------------------------------------
 
     @staticmethod
     def _current_user_id() -> str:
@@ -2214,10 +2150,8 @@ class AgenticLoopPipeline:
         if not self._selected_kbs(context):
             return ""
         rag_note = ""
-        # Coexisting rag KBs only: when an Obsidian vault owns the turn, its own
-        # system block covers the vault, and this note tells the model the
-        # co-selected LlamaIndex KBs are reachable via rag (issue #650). A
-        # pure-vault turn yields no coexisting KBs, so the note stays empty.
+
+
         rag_kbs = self._coexisting_rag_kbs(context)
         if rag_kbs:
             joined = ", ".join(rag_kbs)
@@ -2328,17 +2262,12 @@ class AgenticLoopPipeline:
         runtime = getattr(context, "runtime", None)
         workspace = getattr(runtime, "workspace", None)
         if workspace is None:
-            # Prompt-only/direct callers have no turn workspace to describe.
-            # Never invent a physical fallback path or teach a second shell-
-            # based execution protocol; the exec schema is the sole contract.
+
+
             return ""
         from chiron.agents._shared.workspace_prompt import workspace_system_note
 
-        # The note is replayed as the "workspace" runtime snapshot inside the
-        # cached prompt prefix, so it must stay byte-identical for the whole
-        # session (issue #2621). The per-turn output folder therefore rides in
-        # the trailing user message instead — see LoopPromptAssembler
-        # .user_message — where fresh bytes cannot invalidate the prefix.
+
         return workspace_system_note(
             context,
             language=self.language,

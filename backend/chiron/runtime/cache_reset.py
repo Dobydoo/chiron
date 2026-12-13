@@ -42,8 +42,8 @@ def reset_runtime_singletons() -> None:
             "previous CHIRON_HOME may be reused",
             exc_info=True,
         )
-    # CLI setup can select --home after multi-user paths were imported.
-    # Keep the shared reset seam responsible for every cached home boundary.
+
+
     if sys.modules.get("chiron.multi_user.paths") is not None:
         try:
             from chiron.multi_user import paths

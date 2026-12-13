@@ -160,8 +160,8 @@ def prepare_visual(
             )
         )
     quote = str(request.get("reference_quote") or "").strip()[:3000]
-    # Answer equivalences are explicit and source-specific, never fuzzy
-    # substring/keyword overlap. Unknown prose is clarified, not penalized.
+
+
     correct_body = options.get(expected_answer, expected_answer)
     raw_aliases = request.get("accepted_answers") or []
     if not isinstance(raw_aliases, list) or len(raw_aliases) > 12:
@@ -184,8 +184,8 @@ def prepare_visual(
         raise ValueError(
             "answer_cues must be none, visible or unverified; masking requires independently verified regions."
         )
-    # Pixels the model never saw cannot be graded or corrected into mastery
-    # evidence. Refuse the visual instead of registering that card (#2494).
+
+
     inspected = (
         all(ref.get("image_sha256") in inspected_image_hashes for ref in resolved)
         if inspected_image_hashes is not None
@@ -193,8 +193,8 @@ def prepare_visual(
     )
     if not inspected:
         raise ValueError("No matching source pixels were verified in the tutor's model input")
-    # Page text can reveal a table value directly. Treat it as guided reading,
-    # even when the caller mistakenly declares no visible cue.
+
+
     if any(
         ref.get("page")
         and not ref.get("asset_id")
@@ -316,9 +316,8 @@ def evaluate_visual(pending, answer: str) -> tuple[str, str]:
     reference = normalized_answer(
         pending.choice_map.get(pending.expected_answer, pending.expected_answer)
     )
-    # Caller-supplied aliases are not independent proof of equivalence. Only
-    # harmless article normalization is exact; translations and paraphrases
-    # go through the bounded source/pixel semantic evaluator.
+
+
     if reference and re.sub(r"^(?:a|an|the)\s+", "", normalized) == re.sub(
         r"^(?:a|an|the)\s+", "", reference
     ):

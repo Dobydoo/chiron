@@ -99,15 +99,13 @@ def _parse_sync(
     output_base.mkdir(parents=True, exist_ok=True)
 
     if paper_mode == "parsed":
-        # Caller already has a parsed directory; skip the parse step. Its own
-        # dir doubles as the questions-output dir (legacy behavior).
+
+
         working_dir = paper_path
         questions_dir = working_dir
     else:
-        # Shared parse layer: cached + engine-pluggable (the active engine is
-        # selected in Settings → Document Parsing). Returns the cache dir with
-        # the parsed artifacts; the questions JSON goes to the session output
-        # dir so it never pollutes the shared parse cache.
+
+
         doc = get_parse_service().parse(paper_path, on_output=progress_callback)
         working_dir = doc.workdir or paper_path
         questions_dir = output_base

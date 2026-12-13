@@ -79,8 +79,8 @@ async def synthesize_with_timeout(
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise VoiceProviderTimeout() from exc
     except VoiceProviderError as exc:
-        # Existing adapters wrap transport errors. Preserve a timeout's identity
-        # so the API can explain how to change the limit without echoing upstream data.
+
+
         if isinstance(exc.__cause__, (TimeoutError, httpx.TimeoutException)):
             raise VoiceProviderTimeout() from exc
         raise
@@ -179,7 +179,6 @@ def join_audio_path(base_url: str, suffix: str) -> str:
     return f"{joined}?{query}" if sep else joined
 
 
-# Content blocks that should never be spoken aloud, stripped before synthesis.
 _FENCED_CODE = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`]*)`")
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
@@ -238,9 +237,8 @@ def strip_markdown_for_speech(text: str, *, max_chars: int = 0, math_speak: bool
     out = _BLOCKQUOTE.sub("", out)
     out = _LIST_MARKER.sub("", out)
     out = _HTML_TAG.sub("", out)
-    # Math before emphasis: TeX uses `_` / `*` as scripts and products, and
-    # the emphasis regex would otherwise pair a prose underscore with one
-    # inside `$x_i$`.
+
+
     out = verbalize_latex_for_speech(
         out,
         math_speak=math_speak,
@@ -251,7 +249,7 @@ def strip_markdown_for_speech(text: str, *, max_chars: int = 0, math_speak: bool
     out = _WHITESPACE.sub(" ", out)
     out = _BLANK_LINES.sub("\n\n", out).strip()
     if max_chars and len(out) > max_chars:
-        # Cut on a sentence/space boundary near the cap so speech ends cleanly.
+
         window = out[:max_chars]
         cut = max(window.rfind("."), window.rfind("\n"), window.rfind(" "))
         out = window[: cut + 1].strip() if cut > max_chars // 2 else window.strip()

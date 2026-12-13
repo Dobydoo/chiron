@@ -69,8 +69,7 @@ router = APIRouter(prefix="/api/chiron", tags=["chiron"])
 
 DEFAULT_PERSONALITY = "default"
 
-# slug -> (frontmatter description, body). Bodies are style directives
-# only: they must never change the substance of an answer.
+
 PERSONALITY_PRESETS: dict[str, tuple[str, str]] = {
     "hangat-ramah": (
         "Warm, friendly and encouraging communication style",
@@ -179,16 +178,14 @@ def ensure_personality_presets() -> None:
                 encoding="utf-8",
             )
     except Exception:
-        # Seeding must never break startup; the prefs endpoints also
-        # call this lazily.
+
+
         pass
 
 
 class PreferencesBody(BaseModel):
     personality: str
 
-
-# ---------- AI personalization ----------
 
 REPLY_LANGUAGES = {"auto", "id", "en"}
 DEFAULT_MODES = {"explain", "solve", "practice", "search", "research"}
@@ -224,8 +221,6 @@ class AiPrefsBody(BaseModel):
     memory_personalization: bool | None = None
 
 
-# ---------- Appearance (display preferences) ----------
-
 _ACCENT_THEMES = {"terracotta", "ocean", "forest", "plum", "rose", "amber"}
 _UI_SIZES = {"small", "medium", "large"}
 _UI_FONTS = {"sans", "serif", "mono"}
@@ -247,11 +242,8 @@ def _norm_ui(raw: Any) -> dict[str, Any]:
     width = 0 if not width else int(min(360, max(200, round(width))))
     limit = _num(d.get("chatListLimit"))
     limit = int(limit) if limit is not None and int(limit) in _CHAT_LIST_LIMITS else 7
-    # The 100%-cap opacity migration flag: the client marks values it
-    # already rescaled, so a stored 1.0 is migrated exactly once instead
-    # of being rescaled again on every load (1.0 -> 0.85 -> 0.72 ...).
-    # Without this the flag would be dropped here and the migration
-    # would re-run on every device, shrinking the opacity each time.
+
+
     mode = d.get("sidebarMode")
     return {
         "size": d.get("size") if d.get("size") in _UI_SIZES else "medium",
@@ -318,8 +310,6 @@ async def put_appearance_route(
     return {"appearance": merged}
 
 
-# ---------- First-run UI tour ----------
-
 TOUR_VERSION = 1
 TOUR_STATES = {"pending", "done", "skipped"}
 
@@ -332,10 +322,8 @@ def get_tour(user_id: str) -> dict[str, Any]:
     return {
         "state": state if state in TOUR_STATES else "none",
         "version": TOUR_VERSION,
-        # Unique per account creation. The client's localStorage mirror
-        # is keyed by username only, so without this a reset instance
-        # (or a recreated account with the same username) would inherit
-        # the previous account's closed-tour mirror and never show it.
+
+
         "pending_id": pending_id if isinstance(pending_id, str) and pending_id else None,
     }
 
@@ -383,8 +371,8 @@ async def get_tour_route(user: TokenPayload = Depends(require_auth)) -> dict[str
 async def put_tour_route(
     body: TourBody, user: TokenPayload = Depends(require_auth)
 ) -> dict[str, Any]:
-    # The client may only close the tour; "pending" is set exclusively
-    # by account creation, so a stray write cannot resurrect it.
+
+
     if body.state not in ("done", "skipped"):
         raise HTTPException(status_code=400, detail="unknown tour state")
     return {"tour": set_tour_state(user.user_id, body.state)}

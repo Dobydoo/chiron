@@ -56,7 +56,7 @@ async def investigate_native(
     class InvestigationPort:
         async def invoke(self, operation: str, args: dict, state: dict) -> None:
             if operation == "checkpoint":
-                # An investigation must never replace the answer's model transcript.
+
                 return
             if operation != "event":
                 raise ValueError("Unexpected source investigation effect")

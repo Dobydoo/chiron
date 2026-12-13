@@ -105,7 +105,7 @@ def run_login(
             self.wfile.write((_SUCCESS_HTML if ok else _ERROR_HTML).encode("utf-8"))
             done.set()
 
-        def log_message(self, *args: object) -> None:  # silence default logging
+        def log_message(self, *args: object) -> None:
             return
 
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
@@ -121,7 +121,7 @@ def run_login(
             try:
                 webbrowser.open(url)
             except Exception:
-                pass  # headless / no browser — user opens the printed URL
+                pass
         if not done.wait(timeout):
             return LoginResult(None, None, "登录超时（未在浏览器完成授权）")
     finally:

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Agent Configuration API - Provides agent metadata for data-driven UI.
 """
@@ -7,7 +7,7 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
-# Agent registry - single source of truth for agent UI metadata
+
 AGENT_REGISTRY = {
     "solve": {
         "icon": "HelpCircle",

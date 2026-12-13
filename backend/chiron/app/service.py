@@ -65,8 +65,8 @@ class TurnApplicationService:
         ):
             if not await self.cancel_turn_and_wait(receipt["turn"]["id"]):
                 raise RuntimeError("The original turn has not stopped yet. Please retry the edit.")
-            # Re-read only after the owner finishes: user persistence and
-            # cancellation can overlap before the original row exists.
+
+
             receipt = await replace(
                 original_id,
                 request.client_submission_id,
@@ -119,9 +119,7 @@ class TurnApplicationService:
         payload = request.to_payload()
         from chiron.services.workspace.context import get_workspace_scope, workspace_context
 
-        # SDK/CLI callers may specify the scope in the request instead of
-        # wrapping their application in workspace_context. Resolve it before
-        # the store/runtime, and let the spawned turn inherit this context.
+
         if get_workspace_scope() is None and "workspace_id" in payload:
             with workspace_context(payload.get("workspace_id")):
                 return await self.start_turn(payload)
@@ -159,14 +157,14 @@ class TurnApplicationService:
                 )
                 if replay is not None:
                     return replay
-            # Retry once, and only after something was actually reclaimed, so a
-            # session busy with a live turn still gets its conflict.
+
+
             session_id = str(payload.get("session_id") or "")
             if not session_id or not await self._reclaim_unowned_active_turn(session_id):
                 raise
             session, turn = await runtime.start_turn(payload)
-        # Admission resolved inherited defaults and durable explicit choices.
-        # Do not overwrite them with absent fields from the transport envelope.
+
+
         session = await store.get_session(session["id"]) or session
         await store.update_session_preferences(
             session["id"],
@@ -182,8 +180,8 @@ class TurnApplicationService:
                 "partner_group_references": list(payload.get("partner_group_references") or []),
             },
         )
-        # Keep historical source references even when the current turn no
-        # longer selects them. Migration must preserve earlier citations too.
+
+
         previous = (session.get("preferences") or {}).get("workspace_dependencies", {})
         dependencies = {}
         for key in (
@@ -206,9 +204,7 @@ class TurnApplicationService:
         )
         return session, turn
 
-    # Admission takes the execution lease before atomically binding the
-    # submission to its durable turn. A retry on another worker must allow
-    # that short gap to close. Bound the wait in case the owner dies there.
+
     _SUBMISSION_ADMISSION_WAIT_SECONDS = 5.0
     _SUBMISSION_ADMISSION_POLL_SECONDS = 0.05
 
@@ -222,9 +218,8 @@ class TurnApplicationService:
         deadline = time.monotonic() + self._SUBMISSION_ADMISSION_WAIT_SECONDS
         submission_turn = getattr(store, "submission_turn")
         while True:
-            # Read the active row first: begin_turn inserts it and binds the
-            # submission together. Reading the receipt first could miss it,
-            # then mistake its newly committed row for a competing message.
+
+
             active = await store.get_active_turn(session_id)
             turn = await submission_turn(submission_id)
             if turn is not None and turn["id"] != previous_turn_id:
@@ -249,29 +244,7 @@ class TurnApplicationService:
                 raise
             return await runtime.regenerate_last_turn(session_id, overrides=overrides)
 
-    # How long to keep reading after DONE before closing the stream.
-    #
-    # DONE is not a turn's last event. The runtime deliberately publishes
-    # post-turn metadata after it — notably the LLM-written session title,
-    # which ``SessionTitleService`` emits once the answer is saved so the
-    # composer and the duration clock stop immediately rather than waiting on
-    # the title model. Both loops below used to ``return`` the instant they
-    # saw DONE, so every post-DONE event was dropped: the title landed in
-    # ``turn_events`` and in the database while no subscriber ever received
-    # it, which is why a finished conversation could sit on "New conversation"
-    # indefinitely. The frontend even holds its socket open for 15s waiting
-    # for that frame; it never had a chance to arrive.
-    #
-    # End of stream is the turn's lease disappearing, not a timeout.
-    #
-    # The turn task releases its lease in its own ``finally``, which runs after
-    # every post-turn event has been published. So "lease gone" is an honest
-    # end-of-stream signal and needs no guessing about how long a title model
-    # might take — an idle timeout would have to exceed that model's own 20s
-    # ceiling to be safe, and would then hold every finished stream open for
-    # 20s whenever no title was written at all.
-    #
-    # The cap below exists only for a leaked lease; it is not the normal path.
+
     _POST_DONE_MAX_SECONDS = 30.0
     _CANCEL_WAIT_INTERVAL_SECONDS = 0.05
     _ACTIVE_TURN_STATUSES = frozenset({"queued", "running", "waiting_input"})
@@ -294,8 +267,7 @@ class TurnApplicationService:
         done = False
         tail_possible = False
 
-        # Durable replay covers a process/Redis restart. Shared-stream replay
-        # then fills the live tail owned by any worker.
+
         for event in await store.get_events(turn_id, last_seq):
             seq = int(event.get("seq") or 0)
             if seq <= last_seq:
@@ -307,16 +279,15 @@ class TurnApplicationService:
             yield event
         if done and not tail_possible:
             return
-        # A completed row can still have an owned title tail. Drain it below,
-        # including durable events committed after the initial replay (#1971).
+
 
         first_done_at: float | None = time.monotonic() if done else None
         while True:
             emitted = False
             events = await self.coordinator.read_events(turn_id, last_seq)
             if not events and await self.coordinator.get_lease(turn_id) is None:
-                # The completed in-memory stream may have been reclaimed
-                # while this subscriber was paused. Its durable tail remains.
+
+
                 events = await store.get_events(turn_id, last_seq)
             for event in events:
                 seq = int(event.get("seq") or 0)
@@ -336,8 +307,8 @@ class TurnApplicationService:
                 now = time.monotonic()
                 if first_done_at is None:
                     first_done_at = now
-                # The turn task publishes its post-turn events before releasing
-                # the lease, so once the lease is gone the tail is complete.
+
+
                 if await self.coordinator.get_lease(turn_id) is None:
                     return
                 if now - first_done_at >= self._POST_DONE_MAX_SECONDS:
@@ -350,18 +321,16 @@ class TurnApplicationService:
                 return
             status = str(turn.get("status") or "")
             if status in {"completed", "failed", "cancelled"}:
-                # Completion can commit before the owner publishes DONE. Do
-                # not synthesize an id-less envelope in that window (#1971).
+
+
                 if await self.coordinator.get_lease(turn_id) is not None:
                     await asyncio.sleep(0.1)
                     continue
-                # Ownership/cleanup can change between the reads above.
+
                 if await store.get_events(turn_id, last_seq):
                     continue
-                # Recovery can commit FAILED before its terminal journal is
-                # written. A client may also have seen volatile events beyond
-                # the durable cursor. In either case preserve the failure
-                # envelope: DONE alone hides errors on partial responses.
+
+
                 metadata = {
                     "status": status,
                     "synthesized": True,
@@ -397,9 +366,8 @@ class TurnApplicationService:
                 await self._wait_for_turn_events(turn_id, last_seq)
 
     async def _wait_for_turn_events(self, turn_id: str, after_seq: int) -> None:
-        # Notifications accelerate the live path; they never replace durable
-        # replay or the periodic terminal-state checks. Older/distributed
-        # coordinator adapters can keep their existing polling behavior.
+
+
         wait = getattr(self.coordinator, "wait_for_events", None)
         if wait is None:
             await asyncio.sleep(0.1)
@@ -442,16 +410,12 @@ class TurnApplicationService:
         }:
             return False
         if await self.coordinator.get_lease(turn_id) is None:
-            # Nobody owns it, so a queued cancel would never be read. Stopping
-            # a turn nothing is executing is what the learner asked for, and
-            # the row is what blocks the session — reap it here for the same
-            # reason ``submit_user_reply`` does, and report the stop as done
-            # rather than as a refusal the UI cannot act on.
+
+
             return await self._reap_unowned_live_turn(turn_id)
         await self.coordinator.submit_command(turn_id, "cancel", {}, command_id=command_id)
-        # A duplicate command ID means the mutation was already accepted. The
-        # WebSocket adapter must acknowledge that retry as success so a client
-        # that lost the first ACK can retire its durable outbox entry.
+
+
         return True
 
     @workspace_writer
@@ -469,8 +433,8 @@ class TurnApplicationService:
             turn = await store.get_turn(turn_id)
             if turn is None or turn.get("status") in self._ACTIVE_TURN_STATUSES:
                 return False
-            # A terminal row can precede the owner's finally/lease release.
-            # Duplicate Stop commands wait through that same boundary.
+
+
         deadline = time.monotonic() + max(0.0, float(timeout_seconds))
         released = False
         while True:
@@ -487,9 +451,8 @@ class TurnApplicationService:
                 break
             await asyncio.sleep(self._CANCEL_WAIT_INTERVAL_SECONDS)
         if released:
-            # Lease release happens just before the owner's activity guard
-            # exits. Leave one polling interval so deletion does not race that
-            # final unwind.
+
+
             await asyncio.sleep(self._CANCEL_WAIT_INTERVAL_SECONDS)
         return released
 
@@ -506,13 +469,8 @@ class TurnApplicationService:
         if await store.get_turn(turn_id) is None:
             return False
         if await self.coordinator.get_lease(turn_id) is None:
-            # Nobody owns the turn: a queued command would never be read. If
-            # the durable row still says ``waiting_input`` it is a zombie —
-            # the worker that owned the waiter is gone, and without this the
-            # session is blocked forever while the card sits on screen
-            # (#1297). Reap it synchronously (the background recovery pass
-            # would only sweep it on its next tick) so the client's ack
-            # rejection comes with a terminal state to recover from.
+
+
             await self._reap_unowned_live_turn(turn_id)
             return False
         await self.coordinator.submit_command(
@@ -558,8 +516,8 @@ class TurnApplicationService:
             if not turn_id:
                 continue
             if await self.coordinator.get_lease(turn_id) is not None:
-                # Something is genuinely executing it. The conflict is real and
-                # the caller should see it.
+
+
                 continue
             if await self._reap_unowned_live_turn(turn_id):
                 reclaimed = True
@@ -622,7 +580,7 @@ class TurnApplicationService:
                 retryable=True,
             )
             if not transitioned:
-                # A recovery pass or a late executor write beat us to it.
+
                 return False
             await store.append_events(
                 turn_id,

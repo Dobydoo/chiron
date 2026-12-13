@@ -16,8 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-# Keys every entry must define. Kept explicit so a partial translation fails
-# loudly in tests rather than rendering a stray English string mid-page.
+
 REQUIRED_KEYS = frozenset(
     {
         "chapter_title",

@@ -21,23 +21,19 @@ from typing import Any
 
 import yaml
 
-# Vault-internal folders that hold app state, not user notes.
+
 IGNORED_DIRS: frozenset[str] = frozenset({".obsidian", ".trash", ".git"})
 
-# Target of a wikilink, up to the first of ``#`` (heading), ``^`` (block), or
-# ``|`` (display alias). ``![[...]]`` embeds share the same target syntax.
+
 _WIKILINK_RE = re.compile(r"!?\[\[([^\]\n|#^]+)")
-# Inline ``#tag`` (allowing nested ``#a/b``), not a Markdown heading (``# h``):
-# requires a non-space immediately after ``#`` and not at line start after space.
+
+
 _INLINE_TAG_RE = re.compile(r"(?:^|(?<=\s))#([A-Za-z0-9_][A-Za-z0-9_/-]*)")
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
 
 
 class VaultError(Exception):
     """A vault operation could not be completed (missing note, bad path, …)."""
-
-
-# --- internals --------------------------------------------------------------
 
 
 def _is_ignored(rel: Path) -> bool:
@@ -108,11 +104,11 @@ def resolve_note(root: Path, ref: str) -> Path | None:
     ref = (ref or "").strip().split("#", 1)[0].split("|", 1)[0].strip()
     if not ref:
         return None
-    # Explicit path (has a separator or .md suffix) → resolve directly.
+
     if "/" in ref or ref.lower().endswith(".md"):
         candidate = _safe_join(root, _with_md_suffix(ref))
         return candidate if candidate.is_file() else None
-    # Bare name → first .md whose stem matches (case-insensitive fallback).
+
     wanted = ref.lower()
     fallback: Path | None = None
     for path in _iter_markdown(root):
@@ -155,9 +151,6 @@ def _snippet(body: str, query: str, width: int = 160) -> str:
         return body[:width].strip().replace("\n", " ")
     start = max(0, idx - width // 3)
     return ("…" if start else "") + body[start : start + width].strip().replace("\n", " ") + "…"
-
-
-# --- read operations --------------------------------------------------------
 
 
 def read_note(root: Path, ref: str) -> dict[str, Any]:
@@ -276,9 +269,6 @@ def collect_tags(root: Path, limit: int = 200) -> list[dict[str, Any]]:
             bump(tag)
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     return [{"tag": tag, "count": count} for tag, count in ranked[:limit]]
-
-
-# --- write operations (additive only) ---------------------------------------
 
 
 def create_note(

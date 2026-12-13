@@ -139,8 +139,8 @@ def resolve_resumable_rebuild_dir(
         or (candidate / "meta.json").exists()
     ):
         return None
-    # A crash can occur after moving the candidate aside but before publishing
-    # its replacement. Restore that checkpoint before testing its build marker.
+
+
     _recover_candidate_swap(candidate)
     if not _is_unpublished_building_dir(candidate):
         return None
@@ -236,8 +236,8 @@ def _fsync_directory(path: Path) -> None:
         finally:
             os.close(directory_fd)
     except OSError:
-        # Directory replacement still publishes a complete tree; fsync is a
-        # durability hint on filesystems that reject it for arbitrary files.
+
+
         pass
 
 
@@ -249,8 +249,8 @@ def _sync_checkpoint_tree(root: Path) -> None:
                     os.fsync(handle.fileno())
         _fsync_directory(root)
     except OSError:
-        # Directory replacement still publishes a complete tree; fsync is a
-        # durability hint on filesystems that reject it for arbitrary files.
+
+
         pass
 
 
@@ -407,7 +407,7 @@ def insert_documents(existing_storage: Path, storage_dir: Path, documents: list[
     if hasattr(index, "insert_nodes"):
         count = ingestion.insert_documents_into_index(index, documents)
     else:
-        # Some tests use a tiny fake index that only implements insert().
+
         for document in documents:
             index.insert(document)
         count = len(documents)
@@ -440,8 +440,8 @@ def _validate_embedding_dict(embedding_dict: Any, *, label: str) -> None:
             model=f"persisted-index:{label}",
         )
     except ValueError as exc:
-        # The shared validator blames the embedding provider; persisted
-        # vectors are local data, so restate the fault neutrally.
+
+
         raise ValueError(
             f"stored vector in {label} failed validation: {_persisted_vector_fault(exc)}"
         ) from exc
@@ -493,7 +493,7 @@ def _iter_file_embedding_dicts(storage_dir: Path):
         try:
             with open(path, "rb") as probe:
                 if probe.read(1)[:1] != b"{":
-                    continue  # binary FAISS index, not a JSON vector store
+                    continue
             with open(path, encoding="utf-8") as handle:
                 payload = json.load(handle)
         except Exception:
@@ -526,10 +526,6 @@ def validate_storage_embeddings(storage_dir: Path) -> None:
     _validate_persisted_embeddings(None, storage_dir)
 
 
-# Loaded indexes are cached per storage dir so repeated queries never re-read or
-# re-validate the (potentially large) persisted store. Entries are keyed by a
-# freshness token derived from the store files' mtimes, so a re-index or
-# incremental insert naturally invalidates the stale entry.
 @dataclass
 class _CachedIndex:
     index: Any
@@ -575,8 +571,8 @@ def _cached_index(storage_dir: Path) -> Any:
 
     config = scoped_embedding_config()
     if config is not None:
-        # Include credentials too: rotating a key must not reuse a client with
-        # the old key. Only a digest is retained in the in-memory cache key.
+
+
         identity = hashlib.sha256(json.dumps(asdict(config), sort_keys=True).encode()).hexdigest()
         key = (*key, identity)
     now = time.monotonic()
@@ -588,11 +584,10 @@ def _cached_index(storage_dir: Path) -> Any:
             _INDEX_CACHE.move_to_end(key)
             return entry.index
 
-    # Load outside the lock so a slow first load of one KB does not block other
-    # KBs' queries. A concurrent duplicate load is harmless (idempotent).
+
     index = _load_validated_index(storage_dir)
     with _INDEX_CACHE_LOCK:
-        # Drop any superseded entry for the same storage dir (older token).
+
         for stale in [existing for existing in _INDEX_CACHE if existing[0] == key[0]]:
             _INDEX_CACHE.pop(stale, None)
         _INDEX_CACHE[key] = _CachedIndex(index=index, last_used=time.monotonic())

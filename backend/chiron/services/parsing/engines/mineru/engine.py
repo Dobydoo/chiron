@@ -25,9 +25,8 @@ class MinerUParser:
 
     @classmethod
     def is_available(cls) -> bool:
-        # MinerU is an external CLI (local) or hosted API (cloud); the adapter
-        # has no hard Python import. It is always "available" — readiness gates
-        # whether a parse can actually run.
+
+
         return True
 
     def resolve_config(self) -> MinerUConfig:
@@ -79,8 +78,7 @@ class MinerUParser:
     ) -> None:
         from .backend import parse_document_to_workdir
 
-        # Writes ``<workdir>/<stem>/...`` (markdown + content_list + images);
-        # ParseService loads the IR from ``workdir`` afterwards.
+
         parse_document_to_workdir(source_path, workdir, config=config, on_output=on_output)
 
 

@@ -13,8 +13,8 @@ def logicalize_workspace_text(value: str, workspace_root: str | Path | None) -> 
         return text
     root = Path(workspace_root).expanduser().resolve()
     prefixes = {str(root), root.as_posix()}
-    # A Windows subprocess can report either slash spelling regardless of the
-    # spelling Python used to construct the path.
+
+
     prefixes.update({prefix.replace("\\", "/") for prefix in tuple(prefixes)})
     prefixes.update({prefix.replace("/", "\\") for prefix in tuple(prefixes)})
     for prefix in sorted(prefixes, key=len, reverse=True):
@@ -81,8 +81,8 @@ def prepare_workspace_execution_env(
         "TEMP": str(locations["tmp"]),
         "XDG_CACHE_HOME": str(locations["cache"]),
         "PIP_CACHE_DIR": str(locations["cache"] / "pip"),
-        # PIP_TARGET makes a plain `pip install package` workspace-local even
-        # when a source install is running Chiron from a writable venv.
+
+
         "PIP_TARGET": python_path,
         "PYTHONPATH": python_path,
         "PYTHONUSERBASE": str(root / "python-user"),
@@ -93,26 +93,21 @@ def prepare_workspace_execution_env(
         "HF_HOME": str(locations["cache"] / "huggingface"),
         "TORCH_HOME": str(locations["cache"] / "torch"),
         "MPLCONFIGDIR": str(locations["cache"] / "matplotlib"),
-        # The exec sandbox has no GUI session. A figure's ``show()`` (including
-        # schemdraw's default ``Drawing(show=True)`` on context exit) blocks
-        # until the tool timeout in that environment. Pin the non-interactive
-        # backend so printing, saving, and ``plt.show()`` all return at once.
+
+
         "MPLBACKEND": "Agg",
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "PYTHONUNBUFFERED": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
         # Model-authored Python must not fall back to the host's ANSI code page
-        # (cp936, cp1252, …): a bare ``open()`` / ``Path.read_text()`` would then
-        # mis-decode the UTF-8 files this workspace and every skill writes, and
-        # printing a non-ASCII path or message would reach the caller mojibaked.
-        # The exec environment inherits only a fixed subset of host variables,
-        # so UTF-8 mode has to be requested explicitly rather than assumed.
+
+
         "PYTHONUTF8": "1",
     }
     if workspace_root:
         # A stable symbolic handle for model-authored code that needs to open
-        # an existing binary workspace file. Prompts teach the model to append
-        # an exact workspace-relative path and never reveal the physical value.
+
+
         env["CHIRON_WORKSPACE_ROOT"] = str(Path(workspace_root).expanduser().resolve())
     return env
 

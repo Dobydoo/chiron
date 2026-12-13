@@ -25,8 +25,7 @@ from chiron.services.creations.kinds import CreationKind
 
 router = APIRouter()
 
-# Per-(user, draft) lock, matching the Partner draft confirm routes: two
-# concurrent Approves on the same draft must not both publish.
+
 _approve_locks: dict[tuple[str, str], asyncio.Lock] = {}
 _approve_locks_mutex = asyncio.Lock()
 
@@ -110,7 +109,7 @@ async def _approve_creation_draft(
         "description": edits.get("description", draft.description),
         "content": edits.get("content", draft.content),
         "tags": edits.get("tags", draft.tags),
-        # References are not editable through Approve; only re-validated.
+
         "references": [dict(reference) for reference in draft.references],
     }
     try:

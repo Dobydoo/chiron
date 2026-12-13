@@ -33,10 +33,8 @@ from chiron.services.voice.audio import _parse_pcm_content_type, _pcm16_to_wav
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-# Quiz / translation / vocabulary all call an LLM. Thirty seconds is enough to
-# trip a hanging *sync* plugin, but too short for a grounded three-question
-# quiz on a reasoning model — and a timeout used to circuit-break the extension
-# for the rest of the process.
+
+
 ACTION_TIMEOUT_S = 120
 
 
@@ -96,11 +94,8 @@ def _verified_selection(candidate: str, unit_text: str) -> str:
     unit = _normal(unit_text)
     if value in unit:
         return value
-    # A PDF's text layer and its extracted text disagree about where the
-    # breaks go: margin line numbers the extractor put on their own lines
-    # ("Language\n1\nModels") reach the browser glued to the word before them
-    # ("Language1 Models"). Whitespace carries no content, so match without
-    # it, and hand the extension the material's own spelling of the span.
+
+
     compact: list[str] = []
     positions: list[int] = []
     for index, character in enumerate(unit):
@@ -283,13 +278,12 @@ async def run_extension_action(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         if replay is not None:
             return replay
-    # Sync workers cannot be killed; preserve the existing circuit behavior.
+
     sync_plugin = not inspect.iscoroutinefunction(extension.run_action)
     reserved = False
     help_completed = False
-    # Only a still-running worker needs the circuit kept open (#1448).
-    # Async cancellation finishes before the reservation is released, including
-    # sync handlers that return an awaitable after their worker has finished.
+
+
     worker: asyncio.Future | None = None
     try:
         reserved = registry.begin_action(extension_id, circuit_break=sync_plugin)
@@ -325,7 +319,7 @@ async def run_extension_action(
                 _public_quiz_question(question) for question in quiz_payload["questions"]
             ]
         if help_store is not None and help_args is not None:
-            # A relationship or extension policy can be revoked while the model runs.
+
             try:
                 assert_learning_material(material_id)
                 _assert_quiz_extension_allowed()
@@ -379,8 +373,8 @@ async def run_extension_action(
             try:
                 await help_store.reading_quiz_help(*help_args, "abort")
             except Exception:
-                # The lease permits retry after a process/storage failure. Cleanup
-                # must not replace the original timeout, denial or provider error.
+
+
                 logger.exception("Could not release Reading help claim; lease expiry permits retry")
 
     try:
@@ -420,8 +414,8 @@ def _assert_quiz_extension_allowed() -> None:
 
 
 def _public_quiz_question(question: dict[str, Any]) -> dict[str, Any]:
-    # The complete answer key stays in pending storage; only display fields
-    # and server-computed answerability cross the browser boundary.
+
+
     choices = question["choices"]
     correct_index = question.get("correct_choice_index")
     return {
@@ -440,7 +434,7 @@ async def _persist_reading_quiz_pending(
         return
     from chiron.services.session import get_sqlite_session_store
 
-    # A regenerated quiz must not reuse q_1 and grade an old card against a new key.
+
     quiz_id = uuid4().hex
     for index, question in enumerate(questions):
         if isinstance(question, dict):
@@ -472,7 +466,7 @@ async def submit_quiz_answers(material_id: str, payload: QuizAnswersPayload) -> 
     if missing:
         raise HTTPException(status_code=409, detail="This reading quiz has expired.")
 
-    # Validate the entire batch before saving any answers.
+
     for item in payload.answers:
         question = pending[item.question_id.strip()]
         choices = question.get("choices")

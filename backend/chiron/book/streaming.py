@@ -17,13 +17,12 @@ from chiron.runtime.stream_bus import StreamBus
 SOURCE = "book_engine"
 
 
-# Stage names used across the pipeline
 STAGE_IDEATION = "ideation"
-STAGE_EXPLORATION = "exploration"  # SourceExplorer (Stage 2 prep)
-STAGE_SYNTHESIS = "synthesis"  # SpineSynthesizer draft / revise
-STAGE_CRITIQUE = "critique"  # SpineSynthesizer critique round
-STAGE_OVERVIEW = "overview"  # Engine-injected Overview chapter
-STAGE_SPINE = "spine"  # Outer wrapper for the spine stage
+STAGE_EXPLORATION = "exploration"
+STAGE_SYNTHESIS = "synthesis"
+STAGE_CRITIQUE = "critique"
+STAGE_OVERVIEW = "overview"
+STAGE_SPINE = "spine"
 STAGE_PAGE_PLAN = "page_plan"
 STAGE_COMPILATION = "compilation"
 STAGE_BLOCK = "block"
@@ -89,7 +88,6 @@ class BookStream:
         kwargs.setdefault("source", SOURCE)
         await self.bus.emit(StreamEvent(type=event_type, **kwargs))
 
-    # ── Book-specific events ────────────────────────────────────────────
 
     async def book_event(
         self,

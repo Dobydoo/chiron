@@ -90,8 +90,8 @@ def _tts_url(config: TTSConfig) -> str:
         raise ValueError(
             "Qwen-Audio TTS is available only in Beijing. Use a Beijing API key and provider URL."
         )
-    # Shared chat connections may carry DashScope's OpenAI-compatible base.
-    # Translate only official hosts; gateway overrides retain their own paths.
+
+
     if official_host and parsed.path.rstrip("/") == "/compatible-mode/v1":
         parsed = parsed._replace(path="/api/v1")
     suffix = _QWEN_AUDIO_TTS_PATH if native_audio else _TTS_PATH

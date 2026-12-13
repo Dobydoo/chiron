@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Token Tracker - LLM Token usage and cost tracking system (DR-in-KG version)
 References student_TA/solve_agents/utils/token_tracker.py, with minor trimming and added global singleton getter method.
@@ -9,7 +9,7 @@ from datetime import datetime
 import json
 from typing import Any
 
-# Try importing tiktoken (if available)
+
 try:
     import tiktoken  # type: ignore
 
@@ -20,7 +20,7 @@ except ImportError:
 
 LITELLM_AVAILABLE = False
 
-# Model pricing table (USD per 1K tokens)
+
 MODEL_PRICING = {
     "gpt-4o": {"input": 0.0025, "output": 0.010},
     "gpt-4o-mini": {"input": 0.00015, "output": 0.0006},
@@ -71,10 +71,10 @@ def count_tokens_with_litellm(messages: list[dict], model_name: str) -> dict[str
 def get_model_pricing(model_name: str) -> dict[str, float]:
     if model_name in MODEL_PRICING:
         return MODEL_PRICING[model_name]
-    # Fuzzy matching
+
     lower = model_name.lower()
-    # Prefer the longest key contained in the name, so "gpt-4o-mini-<date>" is
-    # priced as "gpt-4o-mini" and not as the shorter "gpt-4o".
+
+
     contained = [key for key in MODEL_PRICING if key in lower]
     if contained:
         return MODEL_PRICING[max(contained, key=len)]
@@ -101,7 +101,7 @@ class TokenUsage:
     total_tokens: int = 0
     cost_usd: float = 0.0
     timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
-    calculation_method: str = "api"  # "api"|"tiktoken"|"litellm"|"estimated"
+    calculation_method: str = "api"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -146,7 +146,7 @@ class TokenTracker:
             completion_tokens = res.get("completion_tokens", completion_tokens)
             method = "litellm"
         else:
-            # Estimate: approximate by word count * 1.3
+
             est_prompt = int(
                 (((system_prompt or "") + "\n" + (user_prompt or "")).split().__len__()) * 1.3
             )
@@ -275,7 +275,6 @@ class TokenTracker:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-# Global singleton
 _global_tracker: TokenTracker | None = None
 
 

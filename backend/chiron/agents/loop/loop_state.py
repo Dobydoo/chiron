@@ -22,9 +22,8 @@ def _reasoning_budget_exhausted(result: "LLMCallResult", max_tokens: int) -> boo
     )
     if not has_reasoning:
         return False
-    # Content filtering is a terminal provider decision, not a reasoning
-    # budget failure. In particular, do not let the token-count fallback below
-    # turn a filtered response that happens to reach the cap into a retry loop.
+
+
     if str(result.finish_reason or "").strip().lower() == "content_filter":
         return False
     if _finish_was_truncated(result.finish_reason):
@@ -32,10 +31,8 @@ def _reasoning_budget_exhausted(result: "LLMCallResult", max_tokens: int) -> boo
     completion_tokens = result.usage.get("completion_tokens")
     if completion_tokens is None or completion_tokens < max(1, int(max_tokens)):
         return False
-    # Some gateways omit the terminal reason and report an incomplete
-    # reasoning response with a zero/absent reasoning-token detail.  Once the
-    # canonical completion counter reaches this round's request cap, the
-    # zero-visible-output shape is enough to identify the exhausted round.
+
+
     return True
 
 
@@ -63,7 +60,7 @@ class LLMCallResult:
     response_output_items: list[dict[str, Any]] = field(default_factory=list)
     reasoning_content: str = ""
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
-    # Anthropic's signed thinking blocks, replayed verbatim on the next round.
+
     thinking_blocks: list[dict[str, Any]] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)
     output_chars: int = 0
@@ -71,8 +68,8 @@ class LLMCallResult:
     content_chars: int = 0
     tool_call_chars: int = 0
     finish_reason: str = ""
-    # Completion metadata describes the round; it never revokes public text.
-    # Deferred metadata is reserved for unpublished structured protocol output.
+
+
     completion_metadata: dict[str, Any] | None = None
     deferred_chunk_metadata: dict[str, Any] | None = None
     deferred_completion_metadata: dict[str, Any] | None = None
@@ -118,14 +115,12 @@ def _assistant_round_message(result: LLMCallResult) -> dict[str, Any]:
     if state is not None:
         message["_provider_response_state"] = state
     if result.thinking_blocks:
-        # Replayed on the message itself as well as in the private state: the
-        # provider reads this field directly when the round is still in this
-        # turn's working set, and rebuilds it from the state for history.
+
+
         message["thinking_blocks"] = result.thinking_blocks
     if result.reasoning_content:
-        # Some chat-completions reasoning models require this field on the
-        # immediately following round. Historical turns rebuild it from the
-        # private provider state instead.
+
+
         message["reasoning_content"] = result.reasoning_content
     return message
 

@@ -101,7 +101,7 @@ class DeepSeekHarnessBackend(SubagentBackend):
         images: list[str] | None,
     ) -> ConsultResult:
         cmd = self._build_headless_command(question, config=config, images=images)
-        # The official headless profile creates one fresh agent per invocation.
+
         result = ConsultResult(session_id=None)
         answer_lines: list[str] = []
         reasoning_lines: list[str] = []
@@ -230,7 +230,7 @@ class DeepSeekHarnessBackend(SubagentBackend):
                 result.success = False
                 result.error = "DeepSeek Harness returned no answer"
                 await publish(SubagentEvent(EVENT_ERROR, result.error, {}))
-        except Exception as exc:  # never retry: the failed turn may have side effects
+        except Exception as exc:
             logger.warning("deepseek SDK consult failed: %s", exc, exc_info=True)
             if pending:
                 await asyncio.gather(

@@ -41,33 +41,19 @@ from __future__ import annotations
 
 from typing import Any
 
-#: Designing the outline with the learner. The mode a goal's first
-#: conversation opens in, and the only one that may change the map.
+
 OUTLINE = "outline"
-#: Working the agreed outline forward — the ordinary learning mode.
+
 STUDY = "study"
-#: Re-testing what is already mastered, whether or not it is due.
+
 REVIEW = "review"
 
 MODES: tuple[str, ...] = (OUTLINE, STUDY, REVIEW)
 
-#: What a conversation is doing when it never said. Every mastery conversation
-#: that existed before modes was a learning conversation, so reading a missing
-#: value as anything else would retroactively change what those were doing.
+
 DEFAULT_MODE = STUDY
 
-#: Which mode owns each mode-exclusive tool. Everything absent from this table
-#: is shared by all three — "where am I", "who is learning this", "read that
-#: material", "change modes" are true regardless of what the sitting is for.
-#:
-#: The two halves:
-#:
-#: * **Changing the map** belongs to ``outline`` alone, so that a learner can
-#:   always tell which mode is allowed to alter their course. Reaching it from
-#:   a lesson costs one ``mastery_mode`` call, and that call is visible — which
-#:   is the point, not the cost.
-#: * **Examining the learner** belongs to ``study`` and ``review``. An outline
-#:   sitting has nothing agreed to examine on yet.
+
 TOOL_MODES: dict[str, frozenset[str]] = {
     "mastery_build": frozenset({OUTLINE}),
     "mastery_revise": frozenset({OUTLINE}),

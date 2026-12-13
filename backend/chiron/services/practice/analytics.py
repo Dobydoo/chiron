@@ -23,7 +23,7 @@ def analytics(conn: sqlite3.Connection, timezone: str, days: int, now: float) ->
     conn.create_function(
         "practice_day", 1, lambda ts: datetime.fromtimestamp(ts, zone).date().isoformat()
     )
-    # Membership is historical; resolving a mistake does not erase its first-wrong date.
+
     queries = {
         "questions": ("", "n.created_at", ""),
         "mistakes": (
@@ -43,7 +43,7 @@ def analytics(conn: sqlite3.Connection, timezone: str, days: int, now: float) ->
                 COALESCE(NULLIF(n.source, ''), 'deep_question') AS source, COUNT(*) AS count
                 FROM notebook_entries n LEFT JOIN sessions s ON s.id=n.session_id {join}
                 WHERE (n.session_id IS NULL OR s.deleted_at IS NULL) {extra} AND {timestamp}>=? AND {timestamp}<=?
-                GROUP BY day, source""",  # nosec B608 - identifiers and scope are internal literals
+                GROUP BY day, source""",
             [start, now],
         )
         for row in rows:

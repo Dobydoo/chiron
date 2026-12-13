@@ -14,8 +14,7 @@ from __future__ import annotations
 from chiron.core.context import UnifiedContext
 from chiron.knowledge.kb_types import SUBAGENT_KB_TYPE
 
-# Cached per extension: a {"name", "kind", "cwd", "partner_id"} dict, or ""
-# once we've looked and found none. Absence of the key means "not resolved yet".
+
 _CACHE_KEY = "_subagent_connection"
 _UNSET = object()
 
@@ -37,8 +36,8 @@ def _resolve(context: UnifiedContext) -> dict[str, str] | None:
         from chiron.services.partner_groups.manager import get_partner_group_manager
 
         group = get_partner_group_manager().get_group(group_id)
-        # Keep an unavailable selection active so the consult reports the error;
-        # never silently answer as though a requested discussion had happened.
+
+
         return {
             "name": group.name if group else group_id,
             "kind": "partner_group",

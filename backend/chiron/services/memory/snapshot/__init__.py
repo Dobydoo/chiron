@@ -94,7 +94,7 @@ def refresh_snapshot(surface: Surface) -> list[ChangeEntry]:
 def read_changes(surface: Surface, *, limit: int = 200, offset: int = 0) -> list[ChangeEntry]:
     bound = max(1, min(limit, 1000))
     all_changes: list[ChangeEntry] = list(store.iter_changes(surface))
-    # Most recent first — the file is append-order, reverse it.
+
     all_changes.reverse()
     return all_changes[offset : offset + bound]
 
@@ -123,5 +123,4 @@ __all__ = [
 ]
 
 
-# Iterable kept for static-analyzer happiness when consumers import *.
 _: Iterable = []

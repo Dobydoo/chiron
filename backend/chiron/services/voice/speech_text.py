@@ -21,7 +21,6 @@ from __future__ import annotations
 from collections.abc import Callable
 import re
 
-# ── lexicons ──────────────────────────────────────────────────────────────
 
 _GREEK = {
     "alpha": "alpha",
@@ -662,9 +661,8 @@ def _drop_unknown_commands(text: str) -> str:
                 continue
             nxt = text[i + 1]
             if nxt == "%":
-                # ``\%`` is the escaped literal percent (a bare ``%`` starts a
-                # TeX comment), so it carries numeric meaning and must be read,
-                # not dropped like the structural escapes below.
+
+
                 out.append(" percent ")
                 i += 2
                 continue
@@ -690,10 +688,6 @@ def _drop_braces(text: str) -> str:
     return text.replace("{", " ").replace("}", " ")
 
 
-#: ``\circ`` as a superscript is the degree sign (``90^\circ``); everywhere
-#: else it is function composition. The superscript form is rewritten here,
-#: before ``\circ`` is mapped to "compose" by ``_replace_named_commands``, so a
-#: composition operand (``f \circ g``) still speaks as "compose".
 _DEGREE_SUPERSCRIPT = re.compile(r"\^\s*(?:\{\s*\\circ\s*\}|\\circ(?![a-zA-Z]))")
 
 
@@ -744,8 +738,8 @@ def _verbalize_loose_commands(text: str) -> str:
         out = _until_stable(_replace_sqrt_once, out)
         out = _until_stable(_replace_binom_once, out)
         out = _until_stable(_replace_limits_once, out)
-        # Unknown commands in prose may be path segments or product names.
-        # Only an explicit math island is safe to clean up destructively.
+
+
         return _replace_named_commands(out, {**_GREEK, **_OPERATORS, **_FUNCTIONS, **_SPACING_DROP})
 
     parts: list[str] = []

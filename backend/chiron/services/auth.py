@@ -33,9 +33,6 @@ from chiron.services.config import load_auth_settings, load_integrations_setting
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Configuration — read once at import time from runtime JSON settings
-# ---------------------------------------------------------------------------
 
 _AUTH_SETTINGS = load_auth_settings()
 _INTEGRATIONS_SETTINGS = load_integrations_settings()
@@ -47,7 +44,7 @@ AUTH_SECRET: str = ""
 TOKEN_EXPIRE_HOURS: int = int(_AUTH_SETTINGS["token_expire_hours"])
 
 # PocketBase auth mode — active when integrations.pocketbase_url is set and auth is enabled.
-# When enabled, login/register proxy to PocketBase and token validation uses
+
 # PocketBase's auth-refresh endpoint (cached in memory — no static secret needed).
 POCKETBASE_BASE_URL: str = str(_INTEGRATIONS_SETTINGS["pocketbase_url"]).rstrip("/")
 POCKETBASE_ENABLED: bool = bool(POCKETBASE_BASE_URL) and AUTH_ENABLED
@@ -61,11 +58,6 @@ if AUTH_ENABLED and not POCKETBASE_ENABLED and not AUTH_SECRET:
     AUTH_SECRET = load_or_create_auth_secret()
 
 
-# ---------------------------------------------------------------------------
-# Token payload
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class TokenPayload:
     """Decoded JWT payload."""
@@ -77,9 +69,7 @@ class TokenPayload:
     device_session_nonce: str = ""
 
 
-# ---------------------------------------------------------------------------
 # Password hashing — uses bcrypt directly (passlib is unmaintained for bcrypt 4+)
-# ---------------------------------------------------------------------------
 
 
 def hash_password(plain: str) -> str:
@@ -99,9 +89,7 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-# ---------------------------------------------------------------------------
 # User store — multi-user JSON store plus optional auth.json bootstrap user
-# ---------------------------------------------------------------------------
 
 
 def _make_user_record(
@@ -254,11 +242,6 @@ def set_learner_profile(username: str, profile: dict[str, Any] | None) -> dict[s
     return _set_profile(username, profile)
 
 
-# ---------------------------------------------------------------------------
-# JWT
-# ---------------------------------------------------------------------------
-
-
 def create_token(
     username: str,
     role: str = "user",
@@ -310,7 +293,7 @@ def decode_token(token: str) -> TokenPayload | None:
             user_id=str(payload.get("id") or payload.get("uid") or payload.get("user_id") or ""),
         )
 
-    # Standard JWT + bcrypt mode
+
     from jose import JWTError, jwt
 
     if not AUTH_SECRET:
@@ -347,9 +330,7 @@ def decode_token(token: str) -> TokenPayload | None:
         return None
 
 
-# ---------------------------------------------------------------------------
 # PocketBase auth helpers
-# ---------------------------------------------------------------------------
 
 
 def authenticate_pb(username: str, password: str) -> tuple[TokenPayload, str] | None:
@@ -375,7 +356,7 @@ def authenticate_pb(username: str, password: str) -> tuple[TokenPayload, str] | 
             or getattr(record, "name", None)
             or getattr(record, "id", "unknown")
         )
-        # PocketBase has no built-in "role" field by default; treat all as "user".
+
         # Admins authenticated via PocketBase admin panel use a separate endpoint.
         role = getattr(record, "role", "user") or "user"
         user_id = str(getattr(record, "id", "") or "")
@@ -409,9 +390,7 @@ def register_pb(username: str, email: str, password: str) -> dict | None:
         return None
 
 
-# ---------------------------------------------------------------------------
 # Main auth entry point
-# ---------------------------------------------------------------------------
 
 
 def authenticate(username: str, password: str) -> TokenPayload | None:

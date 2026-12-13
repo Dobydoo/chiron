@@ -46,8 +46,6 @@ class DomainNode:
         return self.en if locale == "en" else self.zh
 
 
-# ── required: track (single-select) ───────────────────────────────────────
-
 TRACK_OPTIONS: tuple[Option, ...] = (
     Option("academics", "学业辅导", "Academics"),
     Option("companions", "成长陪伴", "Companions"),
@@ -55,7 +53,6 @@ TRACK_OPTIONS: tuple[Option, ...] = (
     Option("educators", "教育者工具", "For Educators"),
 )
 
-# ── required: language (single-select, defaults to zh) ─────────────────────
 
 LANGUAGE_OPTIONS: tuple[Option, ...] = (
     Option("zh", "中文", "Chinese"),
@@ -64,7 +61,6 @@ LANGUAGE_OPTIONS: tuple[Option, ...] = (
     Option("other", "其他", "Other"),
 )
 
-# ── optional: stage (multi-select) ─────────────────────────────────────────
 
 STAGE_OPTIONS: tuple[Option, ...] = (
     Option("preschool", "学前", "Preschool"),
@@ -75,7 +71,6 @@ STAGE_OPTIONS: tuple[Option, ...] = (
     Option("adult", "成人", "Adult"),
 )
 
-# ── optional: form (multi-select) ──────────────────────────────────────────
 
 FORM_OPTIONS: tuple[Option, ...] = (
     Option("tutor", "讲解答疑", "Tutoring"),
@@ -88,15 +83,12 @@ FORM_OPTIONS: tuple[Option, ...] = (
     Option("reference", "资料内容", "Reference"),
 )
 
-# ── optional: audience (multi-select, empty means learners) ────────────────
 
 AUDIENCE_OPTIONS: tuple[Option, ...] = (
     Option("learner", "学习者", "Learners"),
     Option("teacher", "教师", "Teachers"),
     Option("parent", "家长", "Parents"),
 )
-
-# ── optional: domains (multi-select, two-level tree) ───────────────────────
 
 
 def _domain(value: str, zh: str, en: str, children: list[tuple[str, str, str]]) -> DomainNode:
@@ -254,8 +246,6 @@ DOMAIN_TREE: tuple[DomainNode, ...] = (
     ),
 )
 
-
-# ── lookup / validation helpers ────────────────────────────────────────────
 
 TRACK_VALUES: frozenset[str] = frozenset(o.value for o in TRACK_OPTIONS)
 LANGUAGE_VALUES: frozenset[str] = frozenset(o.value for o in LANGUAGE_OPTIONS)

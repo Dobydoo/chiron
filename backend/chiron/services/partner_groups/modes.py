@@ -146,11 +146,8 @@ class DebateMode:
         openings = list(
             await asyncio.gather(*(opening(partner_id) for partner_id in context.targets))
         )
-        # A debate needs someone to disagree with. Addressing a single Partner
-        # (an @mention of one member) is a legitimate thing to do, so the clash
-        # round is skipped rather than refused — otherwise that speaker would be
-        # asked to find disagreements with an empty set and argue against
-        # themselves.
+
+
         if len(context.targets) < 2:
             return openings
         opening_context = _render_messages(openings)
@@ -161,9 +158,8 @@ class DebateMode:
                 partner_id,
                 extra_context=opening_context,
                 instruction=self.clash_instruction,
-                # The clash round *is* the peer response, so proposing another
-                # peer question here duplicates the mechanism and would leave
-                # one approval card per speaker per round.
+
+
                 allow_invoke_other=False,
             )
             message.kind = "debate_rebuttal"

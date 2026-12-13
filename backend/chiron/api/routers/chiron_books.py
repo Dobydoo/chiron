@@ -60,9 +60,7 @@ router = APIRouter(
     dependencies=[Depends(library_guard())],
 )
 
-# ── Download progress registry ────────────────────────────────────
-# Same shape as the OpenAlex registry (the Library window polls both
-# and merges them); keys here are "book:<book_key>".
+
 _downloads: dict[str, dict[str, dict[str, Any]]] = {}
 _DL_KEEP_SECONDS = 120.0
 
@@ -128,11 +126,7 @@ _KIND_MIME = {
     "txt": "text/plain",
 }
 
-# Gutendex's public instance is intermittently slow (single-book detail
-# calls can exceed the search timeout), so search results cache their
-# resolved download URL server-side; a download right after a search
-# then never needs the detail call. Entries: book_key ->
-# (timestamp, url, kind, normalized record).
+
 _GUTENBERG_DL_CACHE: dict[str, tuple[float, str, str, dict[str, Any]]] = {}
 _GUTENBERG_DL_TTL = 6 * 3600.0
 
@@ -166,8 +160,6 @@ async def _get_json(
         raise ValueError("Jawaban bukan objek JSON")
     return data
 
-
-# ── normalization ─────────────────────────────────────────────────────────
 
 def _gutenberg_pick_format(formats: dict[str, Any]) -> tuple[str, str] | None:
     """(url, kind) by priority: EPUB, then PDF, then plain text
@@ -260,8 +252,6 @@ def normalize_openlibrary(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# ── search ────────────────────────────────────────────────────────────────
-
 async def _search_gutendex(
     q: str, lang: str, page: int, per_page: int,
 ) -> tuple[list[dict[str, Any]], int]:
@@ -306,9 +296,6 @@ async def _search_openlibrary(
     return results, int(data.get("numFound") or 0)
 
 
-# Internet Archive fallback downloads resolve at search time (the
-# metadata record is already fetched to confirm a public file), so
-# the resolved URL is cached exactly like the Gutendex one.
 _ARCHIVE_DL_CACHE: dict[str, tuple[float, str, str, dict[str, Any]]] = {}
 _ARCHIVE_DL_TTL = 6 * 3600.0
 
@@ -393,10 +380,8 @@ async def _search_archive(
         lang_clause = " AND language:eng"
     elif lang == "id":
         lang_clause = " AND language:ind"
-    # Two stages: a fielded title/creator query first (the Archive's
-    # default full-text query ranks any book merely MENTIONING the
-    # words above the book itself), then the broad query when the
-    # fielded one finds nothing at all.
+
+
     resp: dict[str, Any] = {}
     for query in (
         f"(title:({q}) OR creator:({q})) AND mediatype:texts"
@@ -479,9 +464,8 @@ async def books_search(
         results.extend(part_results)
         total += part_total
     if not results:
-        # Fallback: the Internet Archive texts index is far larger
-        # than both catalogs; consult it only when the primaries
-        # found nothing (or are both unreachable).
+
+
         try:
             results, total = await _search_archive(q, lang, page, per_page)
         except Exception as exc:  # noqa: BLE001 — fallback is best-effort
@@ -499,8 +483,6 @@ async def books_search(
     return {"results": results, "total": total, "page": page, "per_page": per_page}
 
 
-# ── download ──────────────────────────────────────────────────────────────
-
 class BookBody(BaseModel):
     source: str
     book_id: str
@@ -511,7 +493,7 @@ def _verify_magic(data: bytes, kind: str) -> bool:
         return data[:4] == b"PK\x03\x04"
     if kind == "pdf":
         return b"%PDF" in data[:1024]
-    return len(data) > 0  # txt: non-empty is all we can promise
+    return len(data) > 0
 
 
 async def _stream_book(

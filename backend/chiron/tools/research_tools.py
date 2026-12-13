@@ -22,14 +22,8 @@ SCIENTIFIC_TOOL_NAMES = ("preprint", "research_audit", "research_lit")
 
 
 def scientific_context(message: str, capability: str = "", enabled_tools=()) -> bool:
-    # Chiron trim: the upstream gate also fired whenever the toggleable
-    # ``paper_search`` tool was enabled — which is the default — so the
-    # research trio (preprint / research_audit / research_lit, ~740
-    # schema tokens plus their manifest prose) rode on EVERY chat turn.
-    # The gate now means what it says: a research capability, or a
-    # message that actually asks for paper work (arXiv mention/ID,
-    # preprint, literature review, paper audit/code/reproduction).
-    # ``paper_search`` itself stays mounted by its own toggle.
+
+
     return capability == "deep_research" or bool(
         re.search(
             r"arxiv|alphaxiv|preprint|literature review|paper.{0,40}(?:audit|code|reproduc)|\b\d{4}\.\d{4,5}(?:v\d+)?\b|论文|文献综述|复现",
@@ -45,7 +39,7 @@ def _client() -> ResearchClient:
     from chiron.multi_user.context import get_current_user_or_none
 
     user = get_current_user_or_none()
-    # A deployment token is never borrowed by another account's research turn.
+
     token = (
         (os.environ.get("GITHUB_TOKEN") or None)
         if user is None or getattr(user, "role", "") == "admin"

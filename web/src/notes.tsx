@@ -6,12 +6,6 @@ import { Icon } from './icons'
 import { useT } from './i18n'
 import { relTime } from './wm'
 
-// Notes: a two-pane window. The list comes from GET /api/chiron/notes
-// (server order: pinned first, then most recently updated). The editor
-// autosaves title/body with a debounce and shows the save state; pin
-// and delete act immediately. Deleting is a soft delete — the note
-// lands in the Trash window under the Notes category.
-
 type SaveState = 'saved' | 'saving' | 'unsaved'
 
 function sortNotes(list: NoteItem[]): NoteItem[] {
@@ -24,9 +18,7 @@ export function NotesApp() {
   const { t, lang } = useT()
   const [notes, setNotes] = useState<NoteItem[]>([])
   const [loading, setLoading] = useState(true)
-  // Full-list "Loading..." is a first-load state only: once any load
-  // has completed, background refreshes keep showing the current list
-  // until the new data lands (no flicker back to a loading pane).
+
   const [loadedOnce, setLoadedOnce] = useState(false)
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
@@ -89,14 +81,12 @@ export function NotesApp() {
 
   useEffect(() => { void reload(true) }, [reload])
 
-  // A note restored or purged in the Trash window changes this list.
   useEffect(() => {
     const on = () => void reload()
     window.addEventListener('chiron-notes-changed', on)
     return () => window.removeEventListener('chiron-notes-changed', on)
   }, [reload])
 
-  // Flush a pending autosave when the window closes.
   useEffect(() => () => { void flushSave() }, [flushSave])
 
   const filtered = useMemo(() => {
@@ -138,7 +128,7 @@ export function NotesApp() {
     try {
       const updated = await updateNote(n.id, { pinned: !n.pinned })
       setNotes((prev) => sortNotes(prev.map((x) => (x.id === updated.id ? updated : x))))
-    } catch { /* list stays as-is */ }
+    } catch {  }
   }
 
   const removeNote = async (n: NoteItem) => {
@@ -158,7 +148,7 @@ export function NotesApp() {
         setBody(next?.body ?? '')
         setSaveState('saved')
       }
-    } catch { /* list stays as-is */ }
+    } catch {  }
   }
 
   const onTitle = (v: string) => {

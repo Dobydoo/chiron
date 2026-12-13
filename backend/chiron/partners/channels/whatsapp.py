@@ -71,7 +71,7 @@ class WhatsAppChannel(BaseChannel):
                     logger.info("Connected to WhatsApp bridge")
                     self.set_setup_state("connecting")
 
-                    # Listen for messages
+
                     async for message in ws:
                         try:
                             await self._handle_bridge_message(message)
@@ -127,10 +127,10 @@ class WhatsAppChannel(BaseChannel):
         msg_type = data.get("type")
 
         if msg_type == "message":
-            # Incoming message from WhatsApp
-            # Deprecated by whatsapp: old phone number style typically: <phone>@s.whatspp.net
+
+
             pn = data.get("pn", "")
-            # New LID sytle typically:
+
             sender = data.get("sender", "")
             content = data.get("content", "")
             message_id = data.get("id", "")
@@ -142,12 +142,12 @@ class WhatsAppChannel(BaseChannel):
                 while len(self._processed_message_ids) > 1000:
                     self._processed_message_ids.popitem(last=False)
 
-            # Extract just the phone number or lid as chat_id
+
             user_id = pn if pn else sender
             sender_id = user_id.split("@")[0] if "@" in user_id else user_id
             logger.info("Sender {}", sender)
 
-            # Handle voice transcription if it's a voice message
+
             if content == "[Voice Message]":
                 logger.info(
                     "Voice message received from {}, but direct download from bridge is not yet supported.",
@@ -155,10 +155,10 @@ class WhatsAppChannel(BaseChannel):
                 )
                 content = "[Voice Message: Transcription not available for WhatsApp yet]"
 
-            # Extract media paths (images/documents/videos downloaded by the bridge)
+
             media_paths = data.get("media") or []
 
-            # Build content tags matching Telegram's pattern: [image: /path] or [file: /path]
+
             if media_paths:
                 for p in media_paths:
                     mime, _ = mimetypes.guess_type(p)
@@ -168,7 +168,7 @@ class WhatsAppChannel(BaseChannel):
 
             await self._handle_message(
                 sender_id=sender_id,
-                chat_id=sender,  # Use full LID for replies
+                chat_id=sender,
                 content=content,
                 media=media_paths,
                 metadata={
@@ -179,7 +179,7 @@ class WhatsAppChannel(BaseChannel):
             )
 
         elif msg_type == "status":
-            # Connection status update
+
             status = data.get("status")
             logger.info("WhatsApp status: {}", status)
 
@@ -192,8 +192,8 @@ class WhatsAppChannel(BaseChannel):
 
         elif msg_type == "qr":
             # Authentication output is rendered by Chiron's Partner WebUI,
-            # not left in the bridge/server terminal. Bridges in the wild use
-            # one of these three field names; ignore non-string diagnostic data.
+
+
             payload = data.get("qr") or data.get("payload") or data.get("data") or ""
             if isinstance(payload, dict):
                 payload = payload.get("qr") or payload.get("payload") or ""

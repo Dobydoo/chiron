@@ -27,11 +27,7 @@ from .paths import PROJECT_ROOT, SYSTEM_ROOT, migrate_legacy_multi_user_tree
 
 logger = logging.getLogger(__name__)
 
-# Serialises writes to USERS_FILE so a concurrent burst of /register requests
-# cannot all see ``not users`` and each promote themselves to admin. Single-
-# process FastAPI deployments (the ``chiron start`` launcher) are fully covered;
-# multi-worker deployments still race and must rely on an external user store
-# (e.g. PocketBase), which is documented in the multi-user README.
+
 _USERS_WRITE_LOCK = threading.Lock()
 
 AUTH_DIR = SYSTEM_ROOT / "auth"
@@ -178,7 +174,7 @@ def _env_admin_record(password_hash: str) -> dict[str, Any]:
     }
 
 
-def load_users(  # nosec B107 - empty defaults mean "no env fallback supplied".
+def load_users(
     env_username: str = "",
     env_password_hash: str = "",
 ) -> dict[str, dict[str, Any]]:
@@ -209,13 +205,7 @@ def load_users(  # nosec B107 - empty defaults mean "no env fallback supplied".
     if USERS_FILE.exists() and changed:
         _write_users(canonical)
 
-    # The bootstrap admin is merged in whenever it is configured, not only when
-    # the store is empty. Falling back to it only for an empty store locked the
-    # operator who bootstrapped the deployment out of their own instance the
-    # moment the first real account was written (#849). A stored record with the
-    # same username wins, so the account can later be adopted into the store.
-    # The merge is deliberately in-memory only; no write path passes the env
-    # arguments, so the bootstrap hash is never persisted into ``users.json``
+
     # where a rotation of ``auth.json`` could no longer supersede it.
     if env_username and env_password_hash and env_username not in canonical:
         merged = {env_username: _env_admin_record(env_password_hash)}
@@ -233,18 +223,15 @@ def save_user(
     display_name: str | None = None,
 ) -> dict[str, Any]:
     USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    # Read-modify-write must be atomic so concurrent first-time registrations
-    # cannot each see an empty store and each promote themselves to admin.
+
+
     with _USERS_WRITE_LOCK:
-        # Called without the env arguments on purpose: ``users`` is written back
-        # to disk below, and the bootstrap admin must stay an in-memory overlay.
+
+
         users = load_users()
         env_username, _ = _env_bootstrap_admin()
-        # A configured bootstrap admin counts as an existing account, so the
-        # first account an operator creates from /admin/users is not silently
-        # promoted — that endpoint documents role="user" (#849). Re-saving the
-        # bootstrap admin's own username adopts it into the store instead, and
-        # must keep the admin role.
+
+
         account_exists = bool(users) or (bool(env_username) and env_username != username)
         effective_role: Role = role if account_exists else "admin"
         existing = users.get(username) or {}
@@ -270,7 +257,7 @@ def save_user(
     return record
 
 
-def list_user_info(  # nosec B107 - empty defaults mean "no env fallback supplied".
+def list_user_info(
     env_username: str = "",
     env_password_hash: str = "",
 ) -> list[dict[str, Any]]:
@@ -389,8 +376,7 @@ def delete_user(username: str) -> bool:
     try:
         from .guardians import revoke_relationships_for_user
 
-        # Route guards also revalidate both accounts, so a rare cleanup failure
-        # can never make a deleted-user relationship usable.
+
         revoke_relationships_for_user(user_id, reason="user_deleted")
     except Exception:
         logger.exception("Could not revoke guardian relationships after user deletion")
@@ -420,8 +406,8 @@ def rename_user(old_username: str, new_username: str) -> dict[str, Any] | None:
         if new_username != old_username:
             if new_username in users:
                 raise ValueError("Username already taken")
-            # Rebuild so the renamed account keeps its position in the store
-            # (record order feeds the fallback role assignment in load_users).
+
+
             rebuilt: dict[str, dict[str, Any]] = {}
             for name, value in users.items():
                 rebuilt[new_username if name == old_username else name] = value
@@ -493,12 +479,6 @@ def set_avatar(username: str, avatar: str) -> bool:
     return True
 
 
-# ---------------------------------------------------------------------------
-# Avatar image files — stored next to the user store, keyed by user id
-# ---------------------------------------------------------------------------
-
-# Extensions are derived from server-side content sniffing, never from the
-# uploaded filename, so this list is also the full set of files we may serve.
 AVATAR_EXTENSIONS = ("png", "jpg", "webp")
 
 
@@ -526,7 +506,7 @@ def save_avatar_file(user_id: str, data: bytes, ext: str) -> Path:
     tmp = directory / f"{user_id}.{ext}.tmp"
     tmp.write_bytes(data)
     tmp.replace(target)
-    # A re-upload may change the extension; drop stale siblings.
+
     for other in AVATAR_EXTENSIONS:
         if other != ext:
             (directory / f"{user_id}.{other}").unlink(missing_ok=True)

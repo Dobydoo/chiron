@@ -585,7 +585,6 @@ def register(app: typer.Typer) -> None:
         if diff.has_regression:
             raise typer.Exit(code=2)
 
-    # ── GitHub source commands ──────────────────────────────────────
 
     @app.command("add-github-source")
     def kb_add_github_source(

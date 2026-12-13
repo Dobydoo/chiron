@@ -36,34 +36,29 @@ class MCPServerConfig(BaseModel):
     """
 
     type: Literal["stdio", "sse", "streamableHttp"] | None = None
-    # stdio transport
+
     command: str = ""
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     cwd: str = ""
-    # http transports
+
     url: str = ""
     headers: dict[str, str] = Field(default_factory=dict)
-    # behaviour
+
     tool_timeout: int = Field(default=30, ge=1, le=600)
     enabled_tools: list[str] = Field(default_factory=lambda: ["*"])
-    # Blocklist applied after ``enabled_tools`` — for "everything except X".
+
     disabled_tools: list[str] = Field(default_factory=list)
     enabled: bool = True
-    # Self-service exception requires a matching administrator-approved origin.
+
     allow_private_network: bool = False
     # authentication
     #: ``"oauth"`` when this server requires an OAuth 2.1 authorization the
-    #: account has to grant interactively; ``""`` when a static credential in
-    #: ``headers`` (or none at all) is enough. Opt-in rather than detected: a
-    #: server that answers 401 might need a token the user simply has not entered
-    #: yet, and silently starting a consent flow on that guess would be wrong.
+
+
     auth: Literal["", "oauth"] = ""
-    # provenance
-    #: Catalog entry this server was installed from, or "" for a hand-written
-    #: one. Recorded because the local name is the installer's to choose: without
-    #: it, "is this service already installed?" can only be answered by comparing
-    #: names, and anyone who installed under a different name is told no.
+
+
     catalog_entry: str = ""
 
     @field_validator("command", "url", "cwd", mode="before")

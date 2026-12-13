@@ -14,10 +14,10 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess  # nosec B404 - fixed argv, local file only
+import subprocess
 import tempfile
 
-CAPTION_TOP = 880  # the kit's captions own everything below this line
+CAPTION_TOP = 880
 _MAX_ISSUES = 14
 
 _PROBE = r"""
@@ -214,9 +214,9 @@ def check_layout(page: Path, frames: list[int], timeout_s: int = 180) -> list[st
             f"file://{tmp}/host.html",
         ]
         try:
-            # --dump-dom is UTF-8 and quotes the lesson's own text; the server's
-            # ANSI code page (cp936, cp932, ...) would mangle it into bad JSON.
-            proc = subprocess.run(  # nosec B603
+
+
+            proc = subprocess.run(
                 argv,
                 capture_output=True,
                 text=True,

@@ -59,11 +59,11 @@ def _source_path(source: str, request: Request) -> tuple[Path, str, Path]:
         raise HTTPException(status_code=400, detail="Invalid preview source query")
 
     # The authentication dependency selects the outer request scope. Historic
-    # file URLs may carry only an inner scope, so restore that scope here after
+
     # auth; workspace_context validates that it belongs to the caller.
     if library == "true":
-        # The canonical knowledge-base route selects the account library,
-        # independent of the currently selected content workspace.
+
+
         context = workspace_context("")
     elif inner_scope is not None and outer_scope is None:
         context = workspace_context(inner_scope)

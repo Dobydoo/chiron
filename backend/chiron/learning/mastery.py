@@ -12,12 +12,10 @@ callers (`LearningService.calculate_mastery`) need not change.
 
 from __future__ import annotations
 
-# Recency weights for the most recent attempts (oldest -> newest). Newer
-# attempts count more, so recovery after early mistakes is rewarded.
+
 _RECENCY_WEIGHTS: tuple[float, ...] = (0.5, 0.7, 0.85, 0.95, 1.0)
 
-# Mastery cannot exceed this until enough attempts accumulate, so one or two
-# correct answers cannot declare a point "mastered".
+
 _CONFIDENCE_CAP: dict[int, float] = {1: 0.5, 2: 0.8}
 
 

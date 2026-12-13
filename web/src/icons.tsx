@@ -1,5 +1,5 @@
-// Chiron icon set: inline SVGs in the Lucide style (24 viewBox, stroke
-// currentColor, rounded caps/joins, no fill). No icon dependency needed.
+
+
 import type { ReactNode } from 'react'
 
 const P: Record<string, ReactNode> = {
@@ -68,11 +68,11 @@ const P: Record<string, ReactNode> = {
   archive: (<><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></>),
   'archive-restore': (<><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="m9 15 3-3 3 3" /><path d="M12 12v9" /></>),
   'sticky-note': (<><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" /><path d="M15 3v4a2 2 0 0 0 2 2h4" /></>),
-  // Stack of three books lying flat (spine band alternates sides).
+
   books: (<><rect x="5" y="2.5" width="15" height="4.4" rx="1.2" /><path d="M8.2 2.5v4.4" /><rect x="3.8" y="9.8" width="16.4" height="4.4" rx="1.2" /><path d="M17 9.8v4.4" /><rect x="5" y="17.1" width="15" height="4.4" rx="1.2" /><path d="M8.2 17.1v4.4" /></>),
-  // Notebook with a pencil writing at its lower-right corner.
+
   'notebook-pen': (<><rect width="14" height="18" x="3" y="3" rx="2" /><path d="M7 3v18" /><path d="M13.2 20.6l.8-3.3 5.4-5.4a2.02 2.02 0 0 1 2.86 0l.74.74a2.02 2.02 0 0 1 0 2.86l-5.4 5.4-3.4.7z" /><path d="m15.9 13.6 3.4 3.4" /></>),
-  // Two overlapping chat bubbles.
+
   messages: (<><path d="M14 10.5a2 2 0 0 1-2 2H6l-4 4V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" /><path d="M18 8h2a2 2 0 0 1 2 2v10l-4-4h-5a2 2 0 0 1-2-2v-1.5" /></>),
   eye: (<><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" /><circle cx="12" cy="12" r="3" /></>),
   'chevrons-up-down': (<><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></>),

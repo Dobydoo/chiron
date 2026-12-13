@@ -183,11 +183,8 @@ class ContentWorkspaceService(WorkspaceCatalogMixin):
             root = Path(str(row.get("path") or "")).expanduser().resolve()
             self._assert_allowed_root(root)
             binding = self._binding(root, is_default=root == self._default_root())
-            # Binding ids are derived from both the user id and the physical
-            # root.  Never trust a stored id by itself: a copied or tampered
-            # settings row must not let one user resolve another user's
-            # presentation manifest, even when both users can name the same
-            # deployment path.
+
+
             if binding.workspace_id == workspace_id:
                 return binding
         raise WorkspaceError("The workspace is no longer registered for this user.")
@@ -218,10 +215,8 @@ class ContentWorkspaceService(WorkspaceCatalogMixin):
             output.mkdir(parents=True, exist_ok=True)
             resolved_output = output.resolve()
             resolved_output.relative_to(root)
-            # Keep the probe name short: a deep custom root on Windows can be
-            # close to MAX_PATH, and the old 55-character name pushed the probe
-            # over the limit. That failure surfaced as "not writable" even
-            # though the folder was fine (#2354).
+
+
             probe = output / f".dt-wp-{uuid.uuid4().hex[:12]}"
             probe.touch(exist_ok=False)
         except ValueError as exc:
@@ -232,8 +227,8 @@ class ContentWorkspaceService(WorkspaceCatalogMixin):
                     "The workspace path is too long for this system. Choose a shorter folder."
                 ) from exc
             raise WorkspaceError("The workspace outputs folder is not writable.") from exc
-        # A delete guard can reject cleanup after the write already succeeded
-        # (#2453). Do not misreport a usable workspace as unwritable.
+
+
         try:
             probe.unlink(missing_ok=True)
         except Exception:
@@ -765,7 +760,7 @@ class ContentWorkspaceService(WorkspaceCatalogMixin):
         source = self.resolve(binding, request["source_path"])
         destination = self.resolve(binding, request["destination_path"])
         destination.parent.mkdir(parents=True, exist_ok=True)
-        # Re-resolve after mkdir so a pre-existing symlink in the requested
+
         # parent chain cannot redirect the authorized write out of workspace.
         self._assert_no_symlink_components(
             binding, request["destination_path"], operation="export destination"

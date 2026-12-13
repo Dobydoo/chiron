@@ -54,16 +54,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chiron/memory", tags=["chiron"])
 
-CHECK_INTERVAL_SECONDS = 900  # 15 minutes
+CHECK_INTERVAL_SECONDS = 900
 BACKLOG_THRESHOLD = 5
-_L3_AUTO_SLOTS = ("recent", "profile", "scope")  # preferences excluded by design
+_L3_AUTO_SLOTS = ("recent", "profile", "scope")
 _STATE_NAME = "chiron-consolidation.json"
 
-# Per-scope (memory root path) consolidation task registry.
+
 _running: dict[str, asyncio.Task] = {}
-
-
-# ── Scope helpers ────────────────────────────────────────────────────────
 
 
 def _state_path() -> Path:
@@ -133,9 +130,6 @@ def _scope_status() -> dict:
     }
 
 
-# ── Hermes block protection ──────────────────────────────────────────────
-
-
 def _lift_hermes_block(raw: str) -> tuple[str, str | None]:
     """Split the marked Hermes block out of a raw L3 profile doc."""
     if _MARK_START in raw and _MARK_END in raw:
@@ -153,8 +147,8 @@ async def _update_l3_slot(store, slot: str, *, language: str, user_label: str) -
     if slot != "profile":
         await run_update("L3", slot, language=language, user_label=user_label)
         return
-    # Profile: keep the Hermes import block out of the consolidator's
-    # parse->serialize rewrite, then merge it back verbatim.
+
+
     try:
         raw = store.read_raw("L3", "profile")
     except Exception:
@@ -176,9 +170,6 @@ async def _update_l3_slot(store, slot: str, *, language: str, user_label: str) -
                     "chiron memory: failed to restore Hermes block into L3 profile",
                     exc_info=True,
                 )
-
-
-# ── Core consolidation ───────────────────────────────────────────────────
 
 
 async def consolidate_scope(*, language: str = "en", user_label: str = "scheduler") -> dict:
@@ -239,7 +230,7 @@ async def _consolidate_scope_inner(*, language: str = "en", user_label: str = "s
                     "L2", row.key, language=language, user_label=user_label
                 )
                 summary["surfaces"].append(row.key)
-        # L3 synthesises from L2; only run when some L2 doc exists.
+
         rows = store.overview()
         if any(r.layer == "L2" and r.exists for r in rows):
             for slot in _L3_AUTO_SLOTS:
@@ -279,7 +270,7 @@ def start_scope_consolidation(user, *, language: str = "en") -> bool:
                     exc_info=True,
                 )
 
-    # Resolve the scope root synchronously for the guard key.
+
     from chiron.multi_user.paths import get_path_service_for_scope
 
     try:
@@ -293,9 +284,6 @@ def start_scope_consolidation(user, *, language: str = "en") -> bool:
     task = asyncio.create_task(_job())
     _running[root_key] = task
     return True
-
-
-# ── Endpoints ────────────────────────────────────────────────────────────
 
 
 @router.get("/status")
@@ -313,9 +301,6 @@ async def memory_consolidate(
     started = start_scope_consolidation(user)
     status = _scope_status()
     return {"started": started, **status}
-
-
-# ── Periodic sweep ───────────────────────────────────────────────────────
 
 
 def _candidate_users() -> list:
@@ -336,7 +321,7 @@ def _candidate_users() -> list:
             continue
         seen.add(uid)
 
-        class _P:  # minimal TokenPayload-shaped adapter
+        class _P:
             user_id = uid
             username = str(rec.get("username") or uid)
             role = str(rec.get("role") or "user")
@@ -363,11 +348,11 @@ async def _sweep_once() -> None:
 
 async def periodic_consolidation_task() -> None:
     """Background loop: consolidate scopes whose backlog is big enough."""
-    await asyncio.sleep(120)  # let the server settle after startup
+    await asyncio.sleep(120)
     while True:
         try:
             await _sweep_once()
         except Exception:
-            # Never let a consolidation failure kill the loop.
+
             logger.debug("chiron memory: sweep failed", exc_info=True)
         await asyncio.sleep(CHECK_INTERVAL_SECONDS)

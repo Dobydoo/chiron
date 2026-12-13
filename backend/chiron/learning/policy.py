@@ -30,24 +30,18 @@ from chiron.learning.models import (
 )
 from chiron.learning.pending import PublicPendingQuestion, public_pending_question
 
-# Quantitative gate for objective knowledge types: the learner must reach this
-# mastery (recency-weighted accuracy; see ``mastery.compute_mastery``) before
-# the objective unlocks. ~0.9 mirrors Alpha School's "90% before you advance".
+
 QUANTITATIVE_GATE: dict[KnowledgeType, float] = {
     KnowledgeType.MEMORY: 0.9,
     KnowledgeType.PROCEDURE: 0.9,
 }
 
-# CONCEPT / DESIGN are gated qualitatively — a Feynman-style explanation judged
-# by the tutor via ``mastery_assess`` — rather than by string-graded accuracy,
-# because there is rarely a single canonical right answer to match against.
+
 QUALITATIVE_TYPES: frozenset[KnowledgeType] = frozenset(
     {KnowledgeType.CONCEPT, KnowledgeType.DESIGN}
 )
 
-# Display mastery a qualitative pass maps to, so the map's colours agree with
-# the gate even though qualitative mastery is a boolean, not a score. (The
-# fail-side display is handled in ``LearningService.record_qualitative``.)
+
 _QUALITATIVE_PASS_DISPLAY = 1.0
 
 
@@ -132,8 +126,8 @@ def learning_stage(progress: LearningProgress, kp_id: str) -> str:
         and explained.get("delivery", {}).get("turn_id")
     ):
         return "partially_explained"
-    # Keep historical notes, but do not invent proof of published teaching or
-    # imply that a summary covered every part of a composite objective.
+
+
     return "teaching_record_unverified"
 
 
@@ -424,8 +418,8 @@ def map_summary(progress: LearningProgress, *, now: float | None = None) -> dict
             {
                 "id": module.id,
                 "name": module.name,
-                # What the module is for. Empty on outlines built before the
-                # field existed; every reader falls back to the name.
+
+
                 "objective": module.objective,
                 "order": module.order,
                 "mastered": mastered,
@@ -540,7 +534,7 @@ def objective_report(
         "threshold": round(gate_threshold(kp.type), 3),
         "attempts": attempts,
         "correct_count": sum(1 for attempt in attempts if attempt["is_correct"]),
-        # The learner's own words, kept as the evidence behind a qualitative pass.
+
         "explanation": progress.feynman_explanations.get(kp_id, ""),
         "explained": progress.explained_objectives.get(kp_id),
         "required_visual_tasks": kp.required_visual_tasks,

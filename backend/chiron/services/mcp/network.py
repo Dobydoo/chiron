@@ -33,23 +33,22 @@ from urllib.parse import urlparse
 
 _BLOCKED_NETWORKS = [
     ipaddress.ip_network("0.0.0.0/8"),
-    ipaddress.ip_network("169.254.0.0/16"),  # link-local / cloud metadata
+    ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("fe80::/10"),
     ipaddress.ip_network("fd00:ec2::254/128"),
     ipaddress.ip_network("100.100.100.200/32"),
-    ipaddress.ip_network("::/128"),  # link-local v6
+    ipaddress.ip_network("::/128"),
 ]
 
-# Additionally blocked for user-supplied URLs: everything that points back at
-# the deployment itself or its private network.
+
 _STRICT_EXTRA_NETWORKS = [
     ipaddress.ip_network("127.0.0.0/8"),
     ipaddress.ip_network("10.0.0.0/8"),
     ipaddress.ip_network("172.16.0.0/12"),
     ipaddress.ip_network("192.168.0.0/16"),
-    ipaddress.ip_network("100.64.0.0/10"),  # carrier-grade NAT / tailscale
+    ipaddress.ip_network("100.64.0.0/10"),
     ipaddress.ip_network("::1/128"),
-    ipaddress.ip_network("fc00::/7"),  # unique-local v6
+    ipaddress.ip_network("fc00::/7"),
 ]
 
 

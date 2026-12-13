@@ -19,8 +19,7 @@ from __future__ import annotations
 from .agents.page_planner import _TEMPLATES_V2
 from .models import BlockType, ContentType, depth_scale
 
-# Rough throughput of one block, end to end (prompt + generation + persist).
-# Prose blocks dominate; the small structured ones are far quicker.
+
 _SECONDS_PER_PROSE_BLOCK = 45.0
 _SECONDS_PER_SUPPORT_BLOCK = 15.0
 
@@ -53,8 +52,7 @@ def chapter_basis(depth: str | None = None) -> dict[str, dict[str, float]]:
             "seconds": round(seconds),
         }
 
-    # The overview chapter is rendered deterministically from the spine — no
-    # LLM, no wait. Reporting it as free is the honest answer.
+
     basis[ContentType.OVERVIEW.value] = {"blocks": 3.0, "words": 0.0, "seconds": 0.0}
     return basis
 

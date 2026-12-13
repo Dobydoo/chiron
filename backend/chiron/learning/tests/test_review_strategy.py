@@ -63,9 +63,6 @@ def path_id(app):
     return "strategy-path"
 
 
-# -- Presets -----------------------------------------------------------------
-
-
 def test_builtin_presets_cover_the_four_named_modes():
     assert set(BUILTIN_TEMPLATE_IDS) == {
         "preset-daily-long-term",
@@ -83,9 +80,6 @@ def test_daily_long_term_preset_matches_baseline_sequences():
     assert {k.value: v for k, v in preset.intervals.items()} == {
         k.value: v for k, v in INTERVAL_SEQUENCES.items()
     }
-
-
-# -- Model validation ----------------------------------------------------------
 
 
 def _template(**overrides):
@@ -138,9 +132,6 @@ def test_template_rejects_invalid_metadata():
         _template(desired_retention=0.5)
 
 
-# -- Storage CRUD --------------------------------------------------------------
-
-
 def test_store_roundtrips_custom_templates(tmp_path):
     store = LearningStore(root=tmp_path)
     template = ReviewStrategyTemplate(
@@ -170,9 +161,6 @@ def test_store_refuses_to_shadow_builtin_templates(tmp_path):
     )
     with pytest.raises(ValueError):
         store.save_review_strategy(template)
-
-
-# -- Scheduler integration ------------------------------------------------------
 
 
 def test_scheduler_uses_default_sequences_without_configuration():
@@ -256,9 +244,6 @@ def test_legacy_progress_without_binding_keeps_default_behaviour(tmp_path):
     }
 
 
-# -- Strategy CRUD API ----------------------------------------------------------
-
-
 def test_list_strategies_returns_presets_then_custom(client):
     body = client.get("/api/mastery-paths/review-strategies").json()
     strategies = body["strategies"]
@@ -325,7 +310,7 @@ def test_builtin_templates_cannot_be_modified_or_deleted(client):
         == 404
     )
     assert client.delete("/api/mastery-paths/review-strategies/missing-template").status_code == 404
-    # Ids that cannot name a stored template resolve as unknown, not as errors.
+
     assert client.get("/api/mastery-paths/review-strategies/../etc").status_code == 404
     assert client.delete("/api/mastery-paths/review-strategies/..%3Aetc").status_code == 404
 
@@ -350,9 +335,6 @@ def test_duplicate_preset_creates_an_independent_custom_copy(client):
         ).status_code
         == 404
     )
-
-
-# -- Path binding API --------------------------------------------------------------
 
 
 def test_bind_and_switch_path_strategy(client, app, path_id):
@@ -474,7 +456,7 @@ def test_unbind_restores_default_template_and_keeps_retention(client, app, path_
     assert unbound.json()["review_settings"]["strategy"] is None
     persisted = LearningStore(root=app.state.learning_root).load(path_id)
     assert persisted.review_strategy is None
-    # Retention is a separate setting: unbinding keeps the learner's target.
+
     assert (
         persisted.desired_retention == builtin_templates()["preset-exam-cramming"].desired_retention
     )

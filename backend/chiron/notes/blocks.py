@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 MAX_BLOCK_BYTES = 4 * 1024 * 1024
-# Blocks with no inline content of their own (BlockNote ``content: "none"``).
+
 LEAF_BLOCK_TYPES = frozenset(
     {
         "learning",
@@ -159,9 +159,8 @@ def validate_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     ):
                         raise ValueError(f"Learning {name} must be a list of objects")
             if block["type"] in LEAF_BLOCK_TYPES:
-                # Models often echo the kind as text content ("timeline"); a
-                # block without inline content cannot hold it, and the editor
-                # refuses the whole page if it is kept.
+
+
                 block.pop("content", None)
             content = block.get("content", [])
             if block["type"] == "table":

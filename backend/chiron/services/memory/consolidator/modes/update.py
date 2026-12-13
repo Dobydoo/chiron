@@ -60,7 +60,7 @@ from chiron.services.memory.settings import load_memory_settings
 
 logger = logging.getLogger(__name__)
 
-Layer = str  # "L2" | "L3"
+Layer = str
 
 
 @dataclass
@@ -72,9 +72,6 @@ class UpdateResult:
     refs_dropped: int
     new_entry_ids: list[str] = field(default_factory=list)
     no_new_input: bool = False
-
-
-# ── Public entry ────────────────────────────────────────────────────────
 
 
 async def run_update(
@@ -134,9 +131,6 @@ async def run_update(
         reset_llm_selection(token)
 
 
-# ── L2 ──────────────────────────────────────────────────────────────────
-
-
 async def _run_update_l2(
     surface: Surface,
     *,
@@ -153,10 +147,8 @@ async def _run_update_l2(
         key=lambda e: (e.ts or "", e.id),
     )
     l2_path = paths.l2_file(surface)
-    # The meta file can outlive the document (manual cleanup, an interrupted
-    # write, a restored workspace). If the document is gone, every entity is
-    # new again; otherwise "seen" would suppress the rebuild forever and the
-    # overview would keep showing exists=False.
+
+
     seen = meta.seen_entity_refs if l2_path.exists() else set()
     new_entities = [e for e in all_entities if f"{surface}:{e.id}" not in seen]
     seen_now = {f"{surface}:{e.id}" for e in all_entities}
@@ -172,12 +164,11 @@ async def _run_update_l2(
     )
 
     if not new_entities:
-        # Still persist a fresh meta so the "last_update_at" timestamp
-        # moves; this signals "we checked, nothing new".
+
+
         save_l2_meta(surface, seen_entity_refs=seen_now)
-        # Even when no facts were added we still run merge — the doc may
-        # be in the legacy entry-keyed footnote layout and the user
-        # expects "click update" to clean it up.
+
+
         if settings.merge.auto_after_update:
             from chiron.services.memory.consolidator.modes.merge import run_merge
 
@@ -327,7 +318,7 @@ async def _run_update_l2(
     )
 
     if settings.dedup.auto_after_update and facts_added > 0:
-        # Avoid a circular import: dedup imports settings, refs, line_doc.
+
         from chiron.services.memory.consolidator.modes.dedup import run_dedup
 
         await run_dedup(
@@ -361,9 +352,6 @@ async def _run_update_l2(
     )
 
 
-# ── L3 ──────────────────────────────────────────────────────────────────
-
-
 async def _run_update_l3(
     slot: L3Slot,
     *,
@@ -384,7 +372,7 @@ async def _run_update_l3(
     for surface, doc in l2_docs.items():
         all_entries = doc.all_entries()
         seen_now[surface] = {e.id for e in all_entries}
-        # Sort by id (ULID) ascending → roughly time-ascending.
+
         new_entries = sorted(
             (e for e in all_entries if e.id not in meta.seen_l2_entry_ids.get(surface, set())),
             key=lambda e: e.id,
@@ -467,12 +455,8 @@ async def _run_update_l3(
             focus=focus,
             today=today_iso(),
         )
-        # L3 refs are *surface names* (chat / notebook / ...). The pool
-        # is whichever surface blocks intersect this chunk; the LLM is
-        # told to cite from that list. Per-entry-id provenance was
-        # explicitly dropped — L3 points at L2 *files*, not L2 entries,
-        # which gives the user a clean 7-footnote chain
-        # (L3 → L2 md → L1 raw traces).
+
+
         allowed = refs_in_span_l3(
             entries_by_surface=entries_by_surface,
             full_text=text,
@@ -590,9 +574,6 @@ async def _run_update_l3(
     )
 
 
-# ── Helpers ─────────────────────────────────────────────────────────────
-
-
 def _parse_facts(raw: str) -> list[ExtractedFact]:
     """Tolerant JSON parse → list[ExtractedFact]. Empty on any failure."""
     if not raw:
@@ -646,8 +627,8 @@ def _append_facts_to_doc(
     for fact in facts:
         section = fact.section if fact.section else fallback_section
         if allowed_sections and section not in allowed_sections:
-            # Map an off-list section into the first allowed one — keeps
-            # the section catalog stable across runs.
+
+
             section = fallback_section
         op = AddOp(section=section, text=fact.text, refs=fact.refs)
         report = apply_ops(doc, [op])

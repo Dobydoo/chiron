@@ -1,21 +1,5 @@
-// UI internationalization (interface language) + language primitives.
-//
-// The Settings "Bahasa antarmuka" control picks the language of the
-// whole SPA chrome: 'en' (default) or 'id'. It does NOT steer AI
-// replies — those follow the language of each message the user sends
-// (see langdetect.ts; chat.tsx sends the detected code as the
-// start_turn `language`). Speech recognition follows the UI language.
-//
-// Strings live in STRINGS below as { id, en } pairs addressed by
-// semantic keys. Components read them through useT() (reactive: it is
-// built on useLang, so a Settings change re-renders everything in the
-// same session). Non-component code (api.ts fallbacks) uses tr(),
-// which reads a module-level mirror of the active language.
-//
-// Persistence follows the app's per-user preference pattern:
-// chiron-lang:<username> wins once the username is known; the plain
-// chiron-lang device mirror covers the window before that (login and
-// setup screens have no username yet). Default 'en'.
+
+
 import { useCallback, useEffect, useState } from 'react'
 
 export type Lang = 'id' | 'en'
@@ -27,7 +11,6 @@ export function storedLang(user?: string): Lang {
   } catch { return 'en' }
 }
 
-// Module-level mirror for tr() (non-reactive readers).
 let currentLang: Lang = storedLang()
 
 export function activeLang(): Lang {
@@ -39,15 +22,14 @@ export function applyLang(l: Lang, user?: string): void {
   try {
     localStorage.setItem('chiron-lang', l)
     if (user) localStorage.setItem(`chiron-lang:${user}`, l)
-  } catch { /* ignore */ }
+  } catch {  }
   window.dispatchEvent(new CustomEvent('chiron-lang', { detail: l }))
 }
 
 export function useLang(user?: string): [Lang, (l: Lang) => void] {
   const [lang, setLangState] = useState<Lang>(() => storedLang(user))
   // The username arrives async (auth status fetch in the host
-  // component); when it lands, the per-user value replaces the
-  // device-level mirror read at first render.
+
   useEffect(() => {
     if (user) {
       const l = storedLang(user)
@@ -68,13 +50,11 @@ export function useLang(user?: string): [Lang, (l: Lang) => void] {
   return [lang, setLang]
 }
 
-// ---------- String table ----------
-
 type Entry = { id: string; en: string }
 const S = (id: string, en: string): Entry => ({ id, en })
 
 const STRINGS_A = {
-  // Common
+
   'common.delete': S('Hapus', 'Delete'),
   'common.cancel': S('Batal', 'Cancel'),
   'common.continue': S('Lanjutkan', 'Continue'),
@@ -90,7 +70,6 @@ const STRINGS_A = {
   'appError.reload': S('Muat ulang', 'Reload'),
   'time.justNow': S('baru saja', 'just now'),
 
-  // Shell / sidebar / windows (wm.tsx)
   'shell.brandSub': S('Ruang belajar & kerja', 'Learning & work space'),
   'shell.newChat': S('Percakapan baru', 'New conversation'),
   'shell.group.Belajar': S('Belajar', 'Learn'),
@@ -136,8 +115,6 @@ const STRINGS_A = {
   'shell.emptyTitle': S('Ruang kerjamu masih kosong', 'Your workspace is still empty'),
   'shell.emptyBody': S('Buka Chat, Perpustakaan, Galeri, Email, atau Kalender dari bilah kiri. Jendelanya bisa digeser dan ditata bersebelahan.', 'Open Chat, Library, Gallery, Email, or Calendar from the left bar. Windows can be dragged and tiled side by side.'),
 
-  // App display names: feature names follow the UI language; proper
-  // names (Chat, Email) intentionally have no key and never change.
   'app.library': S('Perpustakaan', 'Library'),
   'app.gallery': S('Galeri', 'Gallery'),
   'app.calendar': S('Kalender', 'Calendar'),
@@ -146,7 +123,7 @@ const STRINGS_A = {
   'app.settings': S('Pengaturan', 'Settings'),
   'app.trash': S('Sampah', 'Trash'),
   'app.reader': S('Pembaca', 'Reader'),
-  // First-run UI tour (tour.tsx) + its replay entry in Settings.
+
   'tour.label': S('Tur pengenalan', 'Intro tour'),
   'tour.stepOf': S('Langkah {step} dari {total}', 'Step {step} of {total}'),
   'tour.skip': S('Lewati tur', 'Skip tour'),
@@ -201,7 +178,6 @@ const STRINGS_A = {
   'shell.trashEmptyTitle': S('Sampah kosong', 'Trash is empty'),
   'shell.trashEmptyHint': S('Percakapan yang kamu hapus akan masuk ke sini, dan bisa dipulihkan lagi kapan saja.', 'Conversations you delete will land here, and you can restore them any time.'),
 
-  // Chat (chat.tsx)
   'chat.greet.morning': S('Selamat pagi.', 'Good morning.'),
   'chat.greet.midday': S('Selamat siang.', 'Good afternoon.'),
   'chat.greet.afternoon': S('Selamat sore.', 'Good afternoon.'),
@@ -350,8 +326,6 @@ const STRINGS_A = {
   'chat.host.toggle': S('Detail persetujuan', 'Approval details'),
 }
 
-// ---------- Lookup ----------
-
 function fill(template: string, vars?: Record<string, string | number>): string {
   if (!vars) return template
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m))
@@ -362,26 +336,21 @@ export function translate(lang: Lang, key: StringKey, vars?: Record<string, stri
   return fill(lang === 'en' ? e.en : e.id, vars)
 }
 
-/** Non-reactive lookup in the currently active language (api.ts etc.). */
 export function tr(key: StringKey, vars?: Record<string, string | number>): string {
   return translate(currentLang, key, vars)
 }
 
 export type TFunc = (key: StringKey, vars?: Record<string, string | number>) => string
 
-/** Reactive translator for components; re-renders on language change. */
 export function useT(user?: string): { t: TFunc; lang: Lang; locale: string; setLang: (l: Lang) => void } {
   const [lang, setLang] = useLang(user)
-  // Memoized on lang ONLY: an inline closure here gets a new identity
-  // on every render, and any consumer that puts `t` in a useCallback /
-  // useEffect dependency list (e.g. Notes' reload) then re-fires
-  // forever — that was the Notes list "Loading..." flicker loop.
+
   const t: TFunc = useCallback((key, vars) => translate(lang, key, vars), [lang])
   return { t, lang, locale: lang === 'en' ? 'en-US' : 'id-ID', setLang }
 }
 
 const STRINGS_B = {
-  // Settings groups + profile
+
   'settings.railLabel': S('Grup pengaturan', 'Settings groups'),
   'settings.group.storage': S('Penyimpanan & Cache', 'Storage & Cache'),
   'settings.usage.title': S('Pemakaian Penyimpanan', 'Storage Usage'),
@@ -492,7 +461,6 @@ const STRINGS_B = {
   'settings.profile.dispDesc': S('Nama ini tampil di ruang kerja; nama login tidak berubah.', 'This name shows in the workspace; your sign-in name does not change.'),
   'settings.profile.dispLabel': S('Nama (maksimal 60 karakter)', 'Name (max 60 characters)'),
 
-  // Appearance
   'settings.appearance.title': S('Penampilan', 'Appearance'),
   'settings.appearance.themeLabel': S('Tema', 'Theme'),
   'settings.appearance.themeDesc': S('Pilihan tersimpan per akun dan berlaku di semua jendela.', 'Saved per account and applies to all windows.'),
@@ -518,7 +486,6 @@ const STRINGS_B = {
   'settings.appearance.large': S('Besar', 'Large'),
   'settings.appearance.displayHelp': S('Langsung berlaku di semua jendela.', 'Applies to all windows right away.'),
 
-  // AI connection
   'settings.conn.title': S('Koneksi AI: Custom URL', 'AI connection: Custom URL'),
   'settings.conn.desc': S('Koneksi utama yang dipakai semua percakapan.', 'The main connection used by all conversations.'),
   'settings.conn.loadErr': S('Koneksi tersimpan gagal dimuat, jadi kolom di bawah masih kosong.', 'The saved connection failed to load, so the fields below are still empty.'),
@@ -570,7 +537,6 @@ const STRINGS_B = {
   'settings.slots.saved': S('Model per tugas tersimpan.', 'Per-task models saved.'),
   'settings.slots.saveFail': S('Gagal menyimpan model per tugas.', 'Failed to save per-task models.'),
 
-  // Settings email panel
   'settings.email.title': S('Email', 'Email'),
   'settings.email.loading': S('Memuat status email...', 'Loading email status...'),
   'settings.email.loadErr': S('Status email gagal dimuat. ', 'Failed to load email status. '),
@@ -616,7 +582,6 @@ const STRINGS_B = {
   'settings.email.disconnectBodyA': S('Akun ', 'The account '),
   'settings.email.disconnectBodyB': S(' akan diputuskan dari Chiron. Data server dan password yang tersimpan di perangkat ini akan dihapus; email di server penyedia tidak terpengaruh. Kamu bisa menghubungkannya lagi kapan saja dari seksi ini.', ' will be disconnected from Chiron. The server details and password stored on this device will be deleted; mail on the provider server is unaffected. You can reconnect it any time from this section.'),
 
-  // Users panel
   'settings.email.manualBtn': S('Konfigurasi manual', 'Manual setup'),
   'settings.email.typeImap': S('IMAP', 'IMAP'),
   'settings.email.manualIntro': S('Server terisi otomatis setelah alamat email diketik.', 'Servers fill in automatically once you type the email address.'),
@@ -708,7 +673,6 @@ const STRINGS_B = {
   'password.req.letter': S('Mengandung huruf', 'Includes a letter'),
   'password.req.number': S('Mengandung angka', 'Includes a number'),
 
-  // Hermes panel
   'settings.hermes.title': S('Memori Hermes', 'Hermes memory'),
   'settings.hermes.loadErr': S('Status Hermes gagal dimuat.', 'Failed to load the Hermes status.'),
   'settings.hermes.descA': S('Sinkronisasi satu arah dari Hermes', 'One-way sync from Hermes'),
@@ -721,13 +685,34 @@ const STRINGS_B = {
   'settings.hermes.msgNone': S('Tidak ada file memori Hermes untuk disalin.', 'There are no Hermes memory files to copy.'),
   'settings.hermes.msgFail': S('Sinkronisasi gagal.', 'Sync failed.'),
 
-  // About + Legal
   'settings.about.title': S('Tentang', 'About'),
   'settings.about.app': S('Aplikasi', 'App'),
   'settings.about.address': S('Alamat', 'Address'),
   'settings.about.desc': S('Semua bahan di Perpustakaan menjadi konteks belajar Chat kamu.', 'Everything in your Library becomes learning context for your Chat.'),
-  // Opt-in telemetry (setup wizard + Settings > About). Off by
-  // default; the copy names exactly what is and is not sent.
+  'update.title': S('Pembaruan', 'Updates'),
+  'update.check': S('Periksa pembaruan', 'Check for updates'),
+  'update.checking': S('Memeriksa…', 'Checking…'),
+  'update.current': S('Terpasang', 'Installed'),
+  'update.latest': S('Terbaru', 'Latest'),
+  'update.availableVersion': S('Versi baru tersedia', 'A new version is available'),
+  'update.availableRebuild': S('Build perbaikan tersedia untuk versi ini', 'A fix build is available for this version'),
+  'update.upToDate': S('Sudah versi dan build terbaru.', 'You are on the latest version and build.'),
+  'update.changelogVersion': S('Changelog versi', 'Version changelog'),
+  'update.changelogRebuild': S('Changelog build perbaikan', 'Fix-build changelog'),
+  'update.apply': S('Update sekarang', 'Update now'),
+  'update.confirmTitle': S('Update Chiron?', 'Update Chiron?'),
+  'update.confirmBody': S('Data dicadangkan dulu, lalu paket terbaru diunduh, checksum diverifikasi, dipasang, dan aplikasi restart. Jangan tutup halaman ini selama proses berjalan.', 'Your data is backed up first, then the latest package is downloaded, its checksum verified, installed, and the app restarts. Keep this page open while it runs.'),
+  'update.backup': S('Backup data', 'Back up data'),
+  'update.backupRunning': S('Mencadangkan…', 'Backing up…'),
+  'update.lastBackup': S('Cadangan terakhir {when}', 'Last backup {when}'),
+  'update.neverBackup': S('Belum ada cadangan manual.', 'No manual backup yet.'),
+  'update.dockerNote': S('Docker tidak bisa mengganti dirinya sendiri. Jalankan perintah ini di server, volume data tidak disentuh.', 'Docker cannot replace itself. Run these commands on the server; your data volume is untouched.'),
+  'update.step': S('Langkah: {step} ({pct}%)', 'Step: {step} ({pct}%)'),
+  'update.done': S('Update selesai. Muat ulang halaman bila tampilan belum berubah.', 'Update finished. Reload the page if nothing changed yet.'),
+  'update.checkFail': S('Gagal memeriksa pembaruan.', 'Update check failed.'),
+  'update.fail': S('Update gagal.', 'Update failed.'),
+  'update.backupFail': S('Backup gagal.', 'Backup failed.'),
+
   'telemetry.title': S('Telemetri anonim', 'Anonymous telemetry'),
   'telemetry.intro': S('Bantu kami tahu versi Chiron mana yang dipakai dan kapan aplikasi crash, supaya perbaikan bisa diprioritaskan. Pilihan ini ada di tanganmu dan bisa diubah kapan saja di Pengaturan. Instans lama yang sudah berjalan tetap mati sampai admin menyalakannya sendiri di Pengaturan.', 'Help us see which Chiron versions are in use and when the app crashes, so fixes can be prioritised. The choice is yours and can be changed any time in Settings. Existing installs stay off until an admin switches telemetry on in Settings.'),
   'telemetry.sentTitle': S('Yang dikirim', 'What is sent'),
@@ -812,7 +797,7 @@ const STRINGS_B = {
 }
 
 const STRINGS_C = {
-  // Library
+
   'library.allFiles': S('Semua file', 'All files'),
   'library.noFolder': S('Tanpa folder', 'No folder'),
   'library.newFolderBtn': S('Folder', 'Folder'),
@@ -868,7 +853,6 @@ const STRINGS_C = {
   'library.nextPage': S('Halaman berikutnya', 'Next page'),
   'library.moveTo': S('Pindah ke folder', 'Move to folder'),
 
-  // Saved-media storage (Settings -> Connections)
   'settings.storage.title': S('Penyimpanan Media', 'Media Storage'),
   'settings.storage.desc': S('Tanpa pengaturan ini, unduhan media tersimpan di perangkat ini.', 'Without this setup, media downloads are stored on this device.'),
   'settings.storage.mode': S('Mode aktif', 'Active mode'),
@@ -894,7 +878,6 @@ const STRINGS_C = {
   'settings.storage.editBtn': S('Ubah konfigurasi', 'Edit configuration'),
   'settings.storage.loadFail': S('Status penyimpanan gagal dimuat.', 'Could not load the storage status.'),
 
-  // OpenAlex journal search (Library)
   'oa.tab': S('Cari Jurnal', 'Find Journals'),
   'oa.searchPlaceholder': S('Cari judul, kata kunci, atau topik...', 'Search titles, keywords, or topics...'),
   'oa.searchBtn': S('Cari', 'Search'),
@@ -945,7 +928,6 @@ const STRINGS_C = {
   'bk.filteredCount': S('Menampilkan {shown} dari {loaded} hasil yang dimuat', 'Showing {shown} of {loaded} loaded results'),
   'bk.noFreeResults': S('Tidak ada buku gratis yang bisa diunduh di antara yang sudah tampil. Matikan filter untuk melihat semuanya.', 'No free downloadable books among the ones already shown. Turn the filter off to see them all.'),
 
-  // Auto citation
   'cite.action': S('Kutip', 'Cite'),
   'cite.title': S('Kutip karya ini', 'Cite this work'),
   'cite.format': S('Format', 'Format'),
@@ -954,11 +936,9 @@ const STRINGS_C = {
   'cite.copyFail': S('Gagal menyalin sitasi', 'Failed to copy the citation'),
   'cite.close': S('Tutup', 'Close'),
 
-  // Gallery
   'gallery.loadFail': S('Gagal memuat galeri', 'Failed to load the gallery'),
   'gallery.empty': S('Belum ada gambar atau video. Media yang kamu upload ke Perpustakaan, dan hasil generate AI nanti, muncul di sini.', 'No images or videos yet. Media you upload to the Library, and future AI-generated results, will appear here.'),
 
-  // Reader
   'reader.openFromLibrary': S('Buka file dari Perpustakaan untuk membacanya di sini.', 'Open a file from the Library to read it here.'),
   'reader.loading': S('Memuat...', 'Loading...'),
   'reader.notFound': S('File tidak ditemukan', 'File not found'),
@@ -976,7 +956,6 @@ const STRINGS_C = {
   'reader.epubPosition': S('Posisi {pct}%', 'Position {pct}%'),
   'reader.epubHint': S('Geser atau ketuk tepi untuk membalik halaman', 'Swipe or tap an edge to turn the page'),
 
-  // Email window
   'email.loadAccountFail': S('Gagal memuat akun', 'Failed to load the account'),
   'email.folder.inbox': S('Kotak Masuk', 'Inbox'),
   'email.folder.sent': S('Terkirim', 'Sent'),
@@ -1033,7 +1012,6 @@ const STRINGS_C = {
   'email.contactsNever': S('Kontak Google · belum disinkronkan', 'Google contacts · not synced yet'),
   'email.contactsReconnect': S('Kontak Google berhenti sinkron — sambungkan ulang akun Google di Pengaturan untuk melanjutkannya.', 'Google contacts stopped syncing — reconnect the Google account in Settings to resume.'),
 
-  // Email account form (emailAccount.tsx)
   'ea.connectGoogle': S('Hubungkan dengan Google', 'Connect with Google'),
   'ea.connectMicrosoft': S('Hubungkan dengan Microsoft', 'Connect with Microsoft'),
   'ea.oauthNotConfigured': S('OAuth belum dikonfigurasi di server.', 'OAuth is not configured on the server.'),
@@ -1070,7 +1048,6 @@ const STRINGS_C = {
   'ea.testBtn': S('Tes koneksi', 'Test connection'),
   'ea.testingBtn': S('Menghubungi server...', 'Contacting server...'),
 
-  // Calendar
   'cal.defaultName': S('Kalender', 'Calendar'),
   'cal.loadFail': S('Gagal memuat kalender', 'Failed to load the calendar'),
   'cal.prevMonth': S('Bulan lalu', 'Previous month'),
@@ -1150,7 +1127,6 @@ const STRINGS_C = {
   'cal.rrule.monthly': S('Setiap bulan', 'Every month'),
   'cal.rrule.yearly': S('Setiap tahun', 'Every year'),
 
-  // Setup + login screens
   'screens.setup.title': S('Selamat datang di Chiron', 'Welcome to Chiron'),
   'screens.setup.sub': S('Buat akun admin pertama. Setelah ini pendaftaran tertutup: akun berikutnya hanya bisa dibuat oleh admin dari dalam aplikasi.', 'Create the first admin account. After this, registration closes: further accounts can only be created by an admin inside the app.'),
   'screens.username': S('Nama pengguna', 'Username'),
@@ -1210,7 +1186,6 @@ const STRINGS_C = {
   'screens.login.fail': S('Login gagal', 'Sign-in failed'),
   'screens.login.errEmpty': S('Username dan kata sandi wajib diisi.', 'Username and password are required.'),
 
-  // api.ts client-side fallback messages
   'api.statusFail': S('Gagal memeriksa status', 'Status check failed'),
   'api.registerFail': S('Pendaftaran gagal', 'Registration failed'),
   'api.loginFail': S('Login gagal', 'Sign-in failed'),
@@ -1222,7 +1197,6 @@ const STRINGS_C = {
   'api.calendarReq': S('Permintaan kalender gagal ({status})', 'Calendar request failed ({status})'),
   'api.taskReq': S('Permintaan tugas gagal ({status})', 'Task request failed ({status})'),
 
-  // Tugas & Latihan (Tasks & Practice)
   'tasks.new': S('Buat tugas', 'New task'),
   'tasks.homeSub': S('Latihan soal, ulangi yang hampir lupa, dan lihat kemajuanmu.', 'Practice questions, review what is fading, and watch your progress.'),
   'tasks.statDue': S('Jatuh tempo hari ini', 'Due today'),
@@ -1539,7 +1513,7 @@ const STRINGS_C = {
   'tasks.plan.bannerWaiting': S('{count} soal tema lain menunggu giliran jadwalnya dan tidak ditagih hari ini.', '{count} questions from other themes are waiting for their turn and are not billed today.'),
   'tasks.plan.bannerWaitingOnly': S('Tidak ada yang ditagih hari ini. {count} soal jatuh tempo menunggu giliran jadwal temanya.', 'Nothing is billed today. {count} due questions are waiting for their theme’s scheduled turn.'),
   'tasks.plan.viewPlan': S('Lihat rencana belajar', 'View study plan'),
-  // Voice practice, streak, import, export
+
   'tasks.typeListening': S('Listening', 'Listening'),
   'tasks.typeSpeaking': S('Speaking', 'Speaking'),
   'tasks.form.skills': S('Keterampilan suara (opsional)', 'Voice skills (optional)'),
@@ -1614,7 +1588,6 @@ const STRINGS_C = {
   'tasks.reportSpeaking': S('Speaking', 'Speaking'),
   'tasks.reportSpeakingMeta': S('{attempts} percobaan, rata-rata {avg}/100, terakhir {latest}/100. Isi {content}, kelancaran {fluency}, kosakata & gramatika {vocab}.', '{attempts} attempts, average {avg}/100, latest {latest}/100. Content {content}, fluency {fluency}, vocabulary & grammar {vocab}.'),
 
-  // Document tools (Library)
   'tools.title': S('Alat dokumen', 'Document tools'),
   'tools.open': S('Alat dokumen', 'Document tools'),
   'tools.pdfToWord': S('Ubah ke Word', 'Convert to Word'),
@@ -1643,7 +1616,6 @@ const STRINGS_C = {
   'tools.needOne': S('Pilih dulu berkasnya.', 'Pick a file first.'),
   'tools.none': S('Tidak ada berkas yang cocok.', 'No matching files.'),
 
-  // Visual signature (PDF reader)
   'sign.open': S('Tanda tangan', 'Sign'),
   'sign.title': S('Tanda tangani dokumen', 'Sign this document'),
   'sign.intro': S('Gambar tanda tanganmu atau unggah gambarnya, lalu letakkan di halaman yang kamu mau. Hasilnya tersimpan sebagai PDF baru; dokumen asli tidak berubah.', 'Draw your signature or upload its image, then place it on the page you want. The result is saved as a new PDF; the original document never changes.'),
@@ -1681,7 +1653,7 @@ const STRINGS_C = {
 }
 
 const STRINGS_D = {
-  // Trash window (trash.tsx): filters, bulk actions, per-source strings
+
   'trash.filter.all': S('Semua', 'All'),
   'trash.filter.sessions': S('Percakapan', 'Conversations'),
   'trash.filter.notes': S('Catatan', 'Notes'),
@@ -1708,7 +1680,6 @@ const STRINGS_D = {
   'trash.emptyHint': S('Percakapan, catatan, dan berkas Perpustakaan yang kamu hapus akan masuk ke sini, dan bisa dipulihkan lagi kapan saja.', 'Conversations, notes, and Library files you delete will land here, and you can restore them any time.'),
   'trash.loadFail': S('Gagal memuat sampah', 'Failed to load the trash'),
 
-  // Notes window (notes.tsx)
   'notes.new': S('Catatan baru', 'New note'),
   'notes.searchPlaceholder': S('Cari catatan...', 'Search notes...'),
   'notes.untitled': S('Tanpa judul', 'Untitled'),
@@ -1729,7 +1700,6 @@ const STRINGS_D = {
   'notes.saveFail': S('Gagal menyimpan catatan', 'Failed to save the note'),
   'notes.noResults': S('Tidak ada catatan yang cocok.', 'No matching notes.'),
 
-  // Settings > Connection > Memory panel (settings.tsx)
   'settings.memory.title': S('Memori', 'Memory'),
   'settings.memory.loadErr': S('Status memori gagal dimuat.', 'Failed to load the memory status.'),
   'settings.memory.desc': S('Ingatan jangka panjang yang membuat jawaban Chat lebih mengenalmu.', 'Long-term memory that helps Chat answers know you better.'),
@@ -1850,8 +1820,6 @@ const STRINGS_D = {
   'pin.tooMany': S('Terlalu banyak percobaan. Tunggu sebentar.', 'Too many attempts. Wait a moment.'),
   'pin.lockedBody': S('Aplikasi ini dikunci dengan PIN.', 'This app is locked with a PIN.'),
 
-  // Notifications: global toasts, reminder dialogs, Notification Center
-  // (notify.tsx, wm.tsx page bar) + clock format (settings.tsx).
   'notify.center.title': S('Pusat Notifikasi', 'Notification Center'),
   'notify.center.open': S('Buka pusat notifikasi', 'Open notification center'),
   'notify.center.empty': S('Belum ada notifikasi', 'No notifications yet'),

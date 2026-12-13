@@ -48,25 +48,21 @@ from chiron.utils.document_images import (
 
 logger = logging.getLogger(__name__)
 
-# Target size of a synthesised "section". Chosen to land near the character
-# count of one dense printed page (~3k), so a section feels like a page to the
-# reader and to the model's sense of "how much is this".
+
 SECTION_TARGET_CHARS = 2800
-# Never emit a section longer than this even if no paragraph break was found —
-# a minified file or a single 200k-character line must still be addressable.
+
+
 SECTION_HARD_CHARS = 4200
 
 _SLIDE_SEPARATOR = re.compile(r"^--- Slide \d+ ---$", re.MULTILINE)
-# Title candidates: a markdown heading, or the first non-trivial line.
+
 _MD_HEADING = re.compile(r"^\s{0,3}(?P<marks>#{1,6})\s+(?P<title>.+?)\s*#*\s*$")
 _MD_FENCE = re.compile(r"^\s{0,3}(?P<marker>`{3,}|~{3,})(?P<info>.*)$")
 
-# Formats whose original bytes the browser can render faithfully next to the
-# extracted text. Only PDF today; adding one means teaching the reader pane to
-# render it, not changing this engine.
+
 RAW_VIEW_EXTENSIONS = frozenset({".pdf"})
 
-# Uploads cut on Markdown headings and rendered as Markdown by the reader.
+
 MARKDOWN_SUFFIXES = frozenset({".md", ".markdown"})
 
 
@@ -89,13 +85,12 @@ class Extraction:
     extractor: str
     has_raw_view: bool = False
     title: str = ""
-    # Only populated when the format carries its own structure (PDF bookmarks).
-    # Otherwise the outline is synthesised later from unit first lines, so that
-    # a material without bookmarks is still navigable by meaning.
+
+
     outline: tuple[OutlineEntry, ...] = field(default_factory=tuple)
     render_mode: RenderMode = "text"
     unit_refs: tuple[UnitReference, ...] = field(default_factory=tuple)
-    # Embedded pictures (DOCX/PPTX) mapped to the unit that mentions them.
+
     media: tuple[MediaItem, ...] = field(default_factory=tuple)
 
     @property
@@ -170,11 +165,6 @@ def extract_material(path: str | Path, *, data: bytes | None = None) -> Extracti
     return extraction
 
 
-# ---------------------------------------------------------------------------
-# PDF
-# ---------------------------------------------------------------------------
-
-
 def _extract_pdf(source: Path) -> Extraction:
     try:
         import pymupdf
@@ -194,9 +184,8 @@ def _extract_pdf(source: Path) -> Extraction:
         raise ReadingError(f"{source.name}: failed to read PDF ({exc})") from exc
 
     media: tuple[MediaItem, ...] = ()
-    # Every page's figures ride along as locator-pinned media so the reader can
-    # attach what the question is about. Mining them is best-effort: a quirk in
-    # one image must never turn a readable PDF into a failed ingest.
+
+
     units, media = _pdf_pages_with_image_markers(units, source)
 
     return Extraction(
@@ -316,18 +305,13 @@ def _pdf_outline(doc: object, *, page_count: int) -> tuple[OutlineEntry, ...]:
     return tuple(entries)
 
 
-# ---------------------------------------------------------------------------
-# Slides
-# ---------------------------------------------------------------------------
-
-
 def _extract_slides(source: Path) -> Extraction:
     text, images = _slides_text_and_images(source)
     parts = [part.strip() for part in _SLIDE_SEPARATOR.split(text)]
     units = tuple(part for part in parts if part)
     if not units:
-        # The extractor found text but no slide separators (legacy .ppt via the
-        # raw-OOXML fallback). Treat it as flat text rather than losing it.
+
+
         return _sections_from_text(text, extractor="pptx-text")
     return Extraction(
         units=units,
@@ -360,11 +344,6 @@ def _slides_text_and_images(source: Path) -> tuple[str, tuple[EmbeddedImage, ...
             text += f"\n\n{note}"
         return text, rich.collection.images
     return _shared_extract(source), ()
-
-
-# ---------------------------------------------------------------------------
-# Flat text → sections
-# ---------------------------------------------------------------------------
 
 
 def _extract_sections(source: Path) -> Extraction:
@@ -460,10 +439,8 @@ def split_markdown_by_headings(
         return (), ()
 
     boundaries: list[tuple[int, int, str]] = []
-    # The run that opened the current fenced block ("```", "~~~~", ...). As in
-    # CommonMark, only a bare run of the same character that is at least as long
-    # closes it, so a ```` fence can show a ``` example and "```py" inside a
-    # block is content, not a closing fence.
+
+
     fence_marker = ""
     offset = 0
     for line in normalised.splitlines(keepends=True):
@@ -471,7 +448,7 @@ def split_markdown_by_headings(
         if fence:
             marker, info = fence.group("marker"), fence.group("info")
             if not fence_marker:
-                # A backtick fence's info string cannot contain a backtick.
+
                 if not (marker[0] == "`" and "`" in info):
                     fence_marker = marker
                     offset += len(line)
@@ -499,8 +476,8 @@ def split_markdown_by_headings(
     outline: list[OutlineEntry] = []
     for index, (start, level, title) in enumerate(boundaries):
         end = boundaries[index + 1][0] if index + 1 < len(boundaries) else len(normalised)
-        # Keep prose before the first heading instead of dropping it.  In web
-        # extraction this is uncommon (the title is normally first), but hand-
+
+
         # authored pages sometimes place a short deck or byline above it.
         section_start = 0 if index == 0 else start
         for piece in split_into_sections(normalised[section_start:end]):

@@ -10,11 +10,6 @@ import { Dialog } from './ui'
 import { useT, type TFunc } from './i18n'
 import { relTime } from './wm'
 
-// The Trash window: every soft-deleted thing in one place — Chat
-// conversations (sessions recycle bin), Notes, and Library files —
-// merged client-side from the three per-source trash endpoints. Each
-// action is routed back to the endpoint of the item's own source.
-
 type Source = 'session' | 'note' | 'library'
 type Filter = 'all' | Source
 
@@ -79,14 +74,13 @@ export function TrashApp() {
       setSessions(s)
       setNotes(n)
       setFiles(f)
-    } catch { /* lists stay as-is */ } finally {
+    } catch {  } finally {
       setLoading(false)
     }
   }, [])
 
   useEffect(() => { void load() }, [load])
 
-  // Keep the window fresh when items are deleted/restored elsewhere.
   useEffect(() => {
     const on = () => void load()
     window.addEventListener('chiron-sessions-refresh', on)
@@ -146,7 +140,6 @@ export function TrashApp() {
     return true
   }), [items, filter, q])
 
-  // Selection only ever covers visible items.
   const selVisible = useMemo(
     () => visible.filter((i) => selected.has(i.key)),
     [visible, selected],
@@ -193,7 +186,7 @@ export function TrashApp() {
         try {
           await (mode === 'restore' ? restoreBySource : purgeBySource)[item.source](item.id)
           touched.add(item.source)
-        } catch { /* a failed item stays in the bin; the reload shows it */ }
+        } catch {  }
       }
       setSelected(new Set())
       await load()
@@ -217,7 +210,7 @@ export function TrashApp() {
       })
       await load()
       notifySources(new Set([item.source]))
-    } catch { /* keep the confirm dialog open on failure */ } finally {
+    } catch {  } finally {
       setBusy(false)
     }
   }
@@ -234,7 +227,7 @@ export function TrashApp() {
       })
       await load()
       notifySources(new Set([item.source]))
-    } catch { /* list stays as-is */ } finally {
+    } catch {  } finally {
       setBusy(false)
     }
   }

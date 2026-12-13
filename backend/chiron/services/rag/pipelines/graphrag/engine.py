@@ -45,20 +45,16 @@ from .provider import (
 
 logger = logging.getLogger(__name__)
 
-# Fallback response style + community granularity. The live values come from the
-# persisted graphrag.json slice (query_config_from_settings); these constants are
-# kept for tests / call sites that reference the defaults directly.
+
 RESPONSE_TYPE = "Multiple Paragraphs"
 DEFAULT_COMMUNITY_LEVEL = 2
-# Deliberately not in agents.yaml with the other budgets: this is the
-# reachability probe, not a generation call a reader ever sees. It asks a
-# model to prove it answers at all, and a user tuning it would only be
-# able to make the health check lie.
+
+
 PROBE_MAX_TOKENS = 1024
 PROBE_TIMEOUT_SECONDS = 25
 EMBEDDING_PROBE_TEXT = "Chiron GraphRAG embedding compatibility test"
 
-# Per-mode output tables the query API needs (mirrors graphrag.cli.query).
+
 _OUTPUTS_BY_MODE: dict[str, tuple[list[str], list[str]]] = {
     "global": (["entities", "communities", "community_reports"], []),
     "local": (
@@ -448,7 +444,7 @@ async def _search_impl(root_dir: Path, query: str, mode: str | None) -> tuple[st
             response_type=cfg.response_type,
             query=query,
         )
-    else:  # local (default)
+    else:
         response, context = await api.local_search(
             config=config,
             entities=frames["entities"],

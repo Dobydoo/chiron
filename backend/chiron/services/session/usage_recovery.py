@@ -21,7 +21,7 @@ def model_evidence(
         meta = event.get("metadata") or {}
         if not isinstance(meta, dict):
             continue
-        # Tool/search model metadata is not the model that generated this reply.
+
         if meta.get("model") and (
             meta.get("call_kind") == "llm"
             or meta.get("trace_kind") in {"llm_call", "llm_output", "call_status"}
@@ -48,8 +48,8 @@ def recover_summary(
         return summary
     evidence = model_evidence(events, metadata)
     models = {model for _, model in evidence}
-    # A recorded output directory can retain the original per-model token report.
-    # Only read this account's files, and only accept a report matching the summary.
+
+
     for event in events:
         meta = event.get("metadata") or {}
         payload = meta.get("metadata") if isinstance(meta, dict) else None

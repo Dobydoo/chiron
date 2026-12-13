@@ -64,16 +64,13 @@ from .service import SkillImportError, SkillInstallResult, SkillService
 
 logger = logging.getLogger(__name__)
 
-# Chiron ships pointing at EduHub, its native open skill registry: a bare
-# ``install <slug>`` with no ``<hub>:`` prefix resolves here.
+
 DEFAULT_HUB = "eduhub"
 _CLAWHUB_BASE_URL = "https://clawhub.ai/api/v1"
 _EDUHUB_BASE_URL = "https://eduhub.usechiron.app/api/v1"
 _HUBS_SETTINGS_FILE = "skill_hubs"
 
-# Hubs available out of the box, no settings file required. Both speak the
-# ClawHub HTTP protocol. A user's ``skill_hubs.json`` is layered on top and may
-# override any entry (e.g. point ``eduhub`` at a local dev server).
+
 _BUILTIN_HUBS: dict[str, dict[str, str]] = {
     "clawhub": {"type": "clawhub", "base_url": _CLAWHUB_BASE_URL},
     "eduhub": {"type": "clawhub", "base_url": _EDUHUB_BASE_URL},
@@ -86,8 +83,7 @@ _REF_RE = re.compile(
     r"(?:@(?P<version>[A-Za-z0-9][A-Za-z0-9._-]{0,63}))?$"
 )
 
-# Extraction bounds for a downloaded package archive. Structural safety only —
-# the per-file suffix whitelist is applied later by ``install_tree``.
+
 _ZIP_MAX_ENTRIES = 600
 _ZIP_MAX_ENTRY_BYTES = 4_000_000
 _ZIP_MAX_TOTAL_BYTES = 40_000_000
@@ -123,7 +119,7 @@ class HubVerdict:
     so the caller should warn rather than block.
     """
 
-    status: str  # "ok" | "suspicious" | "unknown"
+    status: str
     detail: str = ""
 
 
@@ -132,8 +128,8 @@ class FetchedSkill:
     """A downloaded package on local disk, pending install."""
 
     ref: HubSkillRef
-    root: Path  # directory containing SKILL.md
-    cleanup_dir: Path  # temp tree to remove once installed
+    root: Path
+    cleanup_dir: Path
 
     def cleanup(self) -> None:
         shutil.rmtree(self.cleanup_dir, ignore_errors=True)
@@ -156,9 +152,6 @@ class SkillHubProvider(Protocol):
     def fetch(self, slug: str, *, version: str | None = None) -> FetchedSkill: ...
 
     def verify(self, slug: str, *, version: str | None = None) -> HubVerdict: ...
-
-
-# ── ref parsing ──────────────────────────────────────────────────────────
 
 
 def parse_hub_ref(ref: str) -> tuple[str, str, str | None]:
@@ -199,9 +192,6 @@ def _owner_handle_from_row(row: dict[str, Any]) -> str:
     return handle
 
 
-# ── safe archive extraction (directory-preserving) ──────────────────────
-
-
 def _extract_skill_zip(zip_path: Path, dest: Path) -> None:
     """Extract a package zip preserving subdirectories, defensively.
 
@@ -238,7 +228,7 @@ def _extract_skill_zip(zip_path: Path, dest: Path) -> None:
             if total > _ZIP_MAX_TOTAL_BYTES:
                 raise SkillImportError("Package archive exceeds the size limit.")
             target = (dest_root / rel).resolve()
-            if not target.is_relative_to(dest_root):  # defense in depth
+            if not target.is_relative_to(dest_root):
                 raise SkillImportError(f"Illegal path in package archive: {raw}")
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(info) as source, open(target, "wb") as sink:
@@ -260,9 +250,6 @@ def _locate_package_root(extracted: Path) -> Path:
     if len(subdirs) == 1 and (subdirs[0] / "SKILL.md").is_file():
         return subdirs[0]
     raise SkillImportError("Package does not contain a SKILL.md.")
-
-
-# ── providers ─────────────────────────────────────────────────────────────
 
 
 class ClawHubProvider:
@@ -485,7 +472,7 @@ class ClawHubProvider:
             "name": skill_slug,
         }
         listing.setdefault("owner_handle", owner_handle)
-        # Owner sometimes lives at the envelope top level, not inside ``skill``.
+
         if not listing.get("owner") and isinstance(payload.get("owner"), dict):
             owner = payload["owner"]
             listing["owner"] = str(owner.get("displayName") or owner.get("handle") or "")
@@ -493,8 +480,8 @@ class ClawHubProvider:
         dist = payload.get("distTags") if isinstance(payload.get("distTags"), dict) else {}
         listing["version"] = str(dist.get("latest") or listing.get("version") or "")
         listing["content"] = str(skill.get("description") or "")
-        # EduHub's ``tags`` field is a dist-tags map; the topical labels live in
-        # ``keywords``. Fall back to a list-shaped ``tags`` for other hubs.
+
+
         keywords = skill.get("keywords")
         if not isinstance(keywords, list):
             keywords = skill.get("tags") if isinstance(skill.get("tags"), list) else []
@@ -660,9 +647,6 @@ class CommandProvider:
         return _locate_package_root(dest)
 
 
-# ── provider registry ─────────────────────────────────────────────────────
-
-
 def _load_hub_config() -> dict[str, Any]:
     """Read the whole skill_hubs settings doc (``{}`` if absent/unreadable)."""
     try:
@@ -720,9 +704,6 @@ def get_hub_provider(name: str) -> SkillHubProvider:
     raise HubError(f"Unknown hub `{hub}`. Configure it in settings/skill_hubs.json.")
 
 
-# ── orchestration ─────────────────────────────────────────────────────────
-
-
 def install_from_hub(
     ref: str,
     *,
@@ -766,17 +747,14 @@ def install_from_hub(
             rename_to=rename_to,
             fallback_description=fetched.ref.summary or None,
             force=force,
-            # Stamp the source hub as a tag so imported skills are visibly
-            # grouped (e.g. an ``eduhub`` tag) in the user's Skills list.
+
+
             extra_tags=[hub],
             origin=origin,
         )
     finally:
         fetched.cleanup()
     return HubInstallOutcome(result=result, ref=fetched.ref, verdict=verdict)
-
-
-# ── publish ─────────────────────────────────────────────────────────────────
 
 
 @dataclass(slots=True)
@@ -806,9 +784,6 @@ class SkillPreflight:
         return not self.errors
 
 
-# Native executables / installers have no place in a document-shaped skill;
-# mirrors the hub scanner's DANGEROUS_BINARY_EXT so the CLI flags them locally
-# before upload rather than after a server-side ``review`` verdict.
 _DANGEROUS_BINARY_EXT = frozenset(
     {
         ".exe",
@@ -866,7 +841,7 @@ def preflight_skill_dir(directory: str | Path) -> SkillPreflight:
             continue
         rel = path.relative_to(root)
         if any(part.startswith(".") or part == "__MACOSX" for part in rel.parts):
-            continue  # dotfiles / __MACOSX are dropped at zip time
+            continue
         file_count += 1
         try:
             size = path.stat().st_size
@@ -890,7 +865,7 @@ def preflight_skill_dir(directory: str | Path) -> SkillPreflight:
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
-# frontmatter 字段直通到发布表单（track/name/description 另行处理）。
+
 _PUBLISH_PASSTHROUGH = (
     "language",
     "domains",
@@ -1025,7 +1000,7 @@ def publish_to_hub(
             fields[key] = str(value)
 
     # An interactive caller's resolved classification is authoritative: present
-    # keys replace the frontmatter-derived value as-is (empty string clears).
+
     if overrides:
         fields.update(overrides)
 

@@ -58,7 +58,7 @@ async def optional_rag_lookup(*, query: str, ctx) -> RagLookup:
     if not query.strip():
         return RagLookup()
 
-    # ── Step 1: try the cached exploration sweep first ───────────────
+
     local_chunks = []
     try:
         local_chunks = ctx.relevant_chunks(query, limit=4)
@@ -85,7 +85,7 @@ async def optional_rag_lookup(*, query: str, ctx) -> RagLookup:
         if text or anchors:
             return RagLookup(text=text, anchors=anchors, used=True)
 
-    # ── Step 2: fall back to a live RAG call ─────────────────────────
+
     if not ctx.rag_enabled or not ctx.primary_kb:
         return RagLookup()
 
@@ -97,8 +97,8 @@ async def optional_rag_lookup(*, query: str, ctx) -> RagLookup:
         resource = resolve_kb(ctx.primary_kb, require_write=False)
         provider = resolve_bound_provider(str(resource.base_dir), resource.name)
         if provider in {PAGEINDEX_PROVIDER, PAGEINDEX_OSS_PROVIDER}:
-            # PageIndex evidence is gathered once by SourceExplorer's own agent
-            # loop and reused through relevant_chunks; never fall back to search().
+
+
             return RagLookup()
     except Exception:
         pass
@@ -114,11 +114,7 @@ async def optional_rag_lookup(*, query: str, ctx) -> RagLookup:
     if not isinstance(result, dict):
         return RagLookup()
 
-    # RAGService reports failure in-band: it fills `answer` with an error
-    # message ("RAG search failed.", "needs re-index", …) and flags it with
-    # `error_type` / `needs_reindex`. Reading `answer` unconditionally fed that
-    # message into the generator as if it were retrieved evidence, so a broken
-    # index quietly became source material in the finished book.
+
     if result.get("error_type") or result.get("needs_reindex"):
         logger.debug(
             f"RAG lookup unusable ({ctx.primary_kb}): "

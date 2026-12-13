@@ -23,7 +23,7 @@ class PerplexityProvider(BaseSearchProvider):
     """Perplexity AI search provider"""
 
     description = "AI-powered search with answers"
-    BASE_URL = "https://api.perplexity.ai"  # Used by the perplexity package internally
+    BASE_URL = "https://api.perplexity.ai"
 
     def __init__(self, api_key: str | None = None, **kwargs: Any) -> None:
         super().__init__(api_key, **kwargs)
@@ -40,7 +40,7 @@ class PerplexityProvider(BaseSearchProvider):
                     "perplexityai module is not installed. To use Perplexity search, please install: "
                     "pip install perplexityai"
                 ) from e
-            # Identify Chiron traffic to the Perplexity API for attribution.
+
             self._client = Perplexity(
                 api_key=self.api_key,
                 default_headers={"X-Pplx-Integration": "chiron"},
@@ -86,7 +86,7 @@ class PerplexityProvider(BaseSearchProvider):
 
         answer = completion.choices[0].message.content
 
-        # Build usage info with safe attribute access
+
         usage_info: dict[str, Any] = {}
         if hasattr(completion, "usage") and completion.usage is not None:
             usage = completion.usage
@@ -103,7 +103,7 @@ class PerplexityProvider(BaseSearchProvider):
                     "output_tokens_cost": getattr(cost, "output_tokens_cost", 0),
                 }
 
-        # Build search results list
+
         search_results: list[SearchResult] = []
         if hasattr(completion, "search_results") and completion.search_results:
             for search_item in completion.search_results:
@@ -119,11 +119,11 @@ class PerplexityProvider(BaseSearchProvider):
                     )
                 )
 
-        # Build citations list
+
         citations: list[Citation] = []
         if hasattr(completion, "citations") and completion.citations:
             for i, citation_url in enumerate(completion.citations, 1):
-                # Try to find matching search result for more info
+
                 title = ""
                 snippet = ""
                 for sr in search_results:
@@ -141,7 +141,7 @@ class PerplexityProvider(BaseSearchProvider):
                     )
                 )
 
-        # Ensure answer is a string
+
         answer_str = str(answer) if answer else ""
 
         response = WebSearchResponse(

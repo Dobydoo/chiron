@@ -76,7 +76,7 @@ def _qr_data_url(payload: str) -> str | None:
         image.save(buffer, format="PNG")
         return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
     except Exception:
-        # The URL remains usable on a phone; the UI renders it as a link.
+
         return None
 
 
@@ -226,9 +226,7 @@ class ChannelOnboardingManager:
             current = merged.get(session.channel)
             current = dict(current) if isinstance(current, dict) else {}
 
-            # Feishu deliberately replaces the app binding: a new scan creates a
-            # new app. Preserve other settings while replacing credentials and
-            # binding the scanner as the initial allowed user.
+
             if session.channel == "feishu":
                 existing_allow = [item for item in current.get("allow_from", []) or [] if item]
                 next_config = self._feishu_config(session)
@@ -259,8 +257,8 @@ class ChannelOnboardingManager:
                 try:
                     await partner_manager.reload_channels(partner_id)
                 except Exception:
-                    # Keep the ready session so an administrator can retry after
-                    # the same save/reload behavior as PATCH /partners/{id}.
+
+
                     raise
 
             session.finish("applied")
@@ -433,8 +431,8 @@ class ChannelOnboardingManager:
                     },
                 )
         except _ProviderRequestError:
-            # Hermes treats polling transport failures as retryable. The next
-            # status request polls again.
+
+
             return
         except ChannelOnboardingError:
             session.finish("failed", error_code="invalid_response")
@@ -470,7 +468,7 @@ class ChannelOnboardingManager:
             session.finish("expired", error_code="expired_token")
             self._active_by_key.pop((session.partner_id, "feishu"), None)
         # authorization_pending and unrecognized protocol values remain
-        # retryable until Feishu returns credentials or a terminal error.
+
 
     async def _poll_wecom(self, session: OnboardingSession) -> None:
         assert session.wecom_scode is not None
@@ -507,8 +505,8 @@ class ChannelOnboardingManager:
             self._active_by_key.pop((session.partner_id, "wecom"), None)
             return
         if status != "success":
-            # The console endpoint does not document its intermediate values;
-            # anything other than success remains retryable until expiration.
+
+
             return
 
         bot_info = data.get("bot_info")
@@ -532,8 +530,8 @@ class ChannelOnboardingManager:
             )
         except httpx.RequestError as exc:
             raise _ProviderRequestError(f"Feishu registration request failed: {exc}") from exc
-        # Feishu returns JSON on 4xx polling responses; HTTP status is not the
-        # protocol status.
+
+
         return _json_body(response)
 
 

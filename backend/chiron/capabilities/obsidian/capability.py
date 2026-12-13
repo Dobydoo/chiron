@@ -34,8 +34,8 @@ class ObsidianCapability(KnowledgeCapability):
 
     def owned_kbs(self, context: UnifiedContext) -> set[str]:
         # The selected vault KB(s) are read/authored through the Obsidian tools,
-        # never through rag — exclude them so co-selected LlamaIndex KBs keep
-        # their rag surface (issue #650).
+
+
         return obsidian_vault_refs(context)
 
     def system_block(
@@ -63,8 +63,8 @@ class ObsidianCapability(KnowledgeCapability):
         binding = vault_for_turn(context)
         if binding is None:
             return kwargs
-        # Server-owned: overwrite any model-supplied value so the path can't be
-        # forged to read/write outside the connected vault.
+
+
         updated = dict(kwargs)
         updated["_vault_path"] = binding["path"]
         return updated

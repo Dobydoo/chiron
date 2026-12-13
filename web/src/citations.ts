@@ -1,19 +1,8 @@
-// Auto-citation formatter for Library references (OpenAlex metadata).
-//
-// Pure module (no imports) so it can be unit-tested in Node — see
-// tools/test_citations.mjs. It formats a journal-article reference in
+
+
 // APA 7, MLA 9, Chicago 17 (author-date), IEEE, Harvard (Cite Them
-// Right) and Vancouver, plus BibTeX. Rules honoured per format:
+
 // author inversion/initials, et-al thresholds, page-range styles
-// (Chicago/Vancouver compress the last page), DOI rendered as
-// https://doi.org/... where the style asks for it. Missing fields are
-// simply omitted — nothing is ever invented. Journal names are used
-// as stored (full name; IEEE/Vancouver would abbreviate in print, we
-// have no abbreviation source and do not guess one).
-//
-// Each formatter builds an HTML string (italics via <i>) and the
-// plain text is derived by stripping the tags, so the copy action can
-// offer both rich and plain text from one source of truth.
 
 export interface CitationMeta {
   title: string
@@ -22,8 +11,8 @@ export interface CitationMeta {
   venue?: string
   volume?: string
   issue?: string
-  pages?: string // "207-217", "112-120", or a single locator like "e1"
-  doi?: string // bare DOI, no https://doi.org/ prefix
+  pages?: string
+  doi?: string
 }
 
 export type CitationFormat =
@@ -42,10 +31,8 @@ export const CITATION_FORMATS: { id: CitationFormat; label: string }[] = [
 export interface FormattedCitation {
   html: string
   plain: string
-  mono: boolean // render in a monospace block (BibTeX)
+  mono: boolean
 }
-
-// ── name handling ────────────────────────────────────────────────────────
 
 interface NameParts {
   family: string
@@ -59,7 +46,6 @@ function parseName(display: string): NameParts {
   return { family: tokens[tokens.length - 1], given: tokens.slice(0, -1) }
 }
 
-/** "J. S." — dotted initials, one per given-name token. */
 function initialsDotted(given: string[]): string {
   return given
     .map((tok) =>
@@ -72,14 +58,12 @@ function initialsDotted(given: string[]): string {
     .join(' ')
 }
 
-/** "JS" — concatenated initials (Vancouver). */
 function initialsBare(given: string[]): string {
   return given
     .map((tok) => tok.replace(/[^A-Za-zÀ-Þ]/g, '').slice(0, 1).toUpperCase())
     .join('')
 }
 
-/** "J.S." — dotted initials without spaces (Harvard CTR). */
 function initialsTight(given: string[]): string {
   return given
     .map((tok) =>
@@ -103,8 +87,6 @@ function joinCommaAnd(parts: string[]): string {
   return `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`
 }
 
-// ── text transforms ──────────────────────────────────────────────────────
-
 function esc(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -113,10 +95,6 @@ function esc(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
-/** Sentence case: capitalize the first letter only, keep the rest as
- *  stored (OpenAlex/Crossref article titles are normally already in
- *  sentence case; we never force-lowercase, which would corrupt
- *  proper nouns and acronyms). */
 function sentenceTitle(t: string): string {
   const s = t.trim()
   return s ? s[0].toUpperCase() + s.slice(1) : s
@@ -130,16 +108,13 @@ const SMALL_WORDS = new Set([
 
 function capWord(w: string): string {
   if (!w) return w
-  if (/^[A-Z0-9]{2,}$/.test(w)) return w // acronym, keep
+  if (/^[A-Z0-9]{2,}$/.test(w)) return w
   return w
     .split('-')
     .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
     .join('-')
 }
 
-/** Headline/title case (MLA, Chicago): capitalize principal words;
- *  small words stay lowercase mid-title but are capitalized as the
- *  first word, the last word, or the first word after a colon. */
 function titleCase(t: string): string {
   const words = t.trim().split(/\s+/)
   return words
@@ -155,7 +130,6 @@ function titleCase(t: string): string {
     .join(' ')
 }
 
-/** Page range with an en dash: "207-217" -> "207–217". */
 function pagesEn(pages: string): string {
   return pages.replace(/(\d)\s*-\s*(\d)/, '$1–$2')
 }
@@ -164,9 +138,6 @@ function isRange(pages: string): boolean {
   return /\d\s*-\s*\d/.test(pages)
 }
 
-/** Chicago/NLM inclusive-page compression (Chicago 9.61):
- *  207-217 -> 207–17, 112-120 -> 112–20, 203-209 -> 203–9,
- *  100-104 and 1499-1501 stay full. */
 function pagesCompressed(pages: string, dash: string): string {
   const m = pages.match(/^(\d+)\s*-\s*(\d+)$/)
   if (!m) return pagesEn(pages)
@@ -271,8 +242,6 @@ function vancouverAuthors(authors: string[]): string {
   }
   return authors.map(render).join(', ')
 }
-
-// ── formatters ───────────────────────────────────────────────────────────
 
 function finish(html: string, mono = false): FormattedCitation {
   const plain = html

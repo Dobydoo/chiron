@@ -6,17 +6,6 @@ import { tr, type StringKey, type TFunc } from './i18n'
 import { PinGate } from './pinpad'
 import type { PrivacyScope } from './privacy'
 
-// Chat stays eager: it is the default-open app. Everything else loads on
-// first open so the initial bundle stays small (Reader alone pulls in
-// pdfjs-dist + epubjs).
-//
-// Lazy apps use this loader instead of React.lazy: React.lazy caches a
-// rejected import forever, so one failed chunk could only be cured by
-// refreshing the whole shell. Here a failure stays inside the window
-// (loading shimmer, then an in-place retry card), a success is cached
-// module-wide so reopening an app renders instantly with no loading
-// flash, and prefetchApps() can warm the cache while the shell idles
-// so the first open is seamless too.
 type AppProps = { arg?: string }
 type Loader = () => Promise<{ default: ComponentType<AppProps> }>
 const resolvedApps = new Map<string, ComponentType<AppProps>>()
@@ -70,10 +59,6 @@ function lazyApp(id: string, loader: Loader): ComponentType<AppProps> {
   return LazyApp
 }
 
-/** Warm the lazy-app cache one app at a time while the shell idles,
- * so opening Library/Calendar/etc. is instant instead of a chunk
- * fetch on click. Reader (pdfjs, the big one) is left on demand.
- * Failures are silent here: the window itself retries on open. */
 export function prefetchApps(): void {
   const ids = ['library', 'tasks', 'calendar', 'notes', 'gallery', 'email', 'settings', 'trash']
     .filter((id) => appLoaders.has(id) && !resolvedApps.has(id))
@@ -102,8 +87,6 @@ const TrashApp = lazyApp('trash', () => import('./trash').then((m) => ({ default
 
 export type AppComponent = ComponentType<{ arg?: string }>
 
-// Privacy PIN gate: while the app's scope is locked, its window shows
-// the PIN pad instead of the content (and the server refuses its data).
 function gated(scope: PrivacyScope, inner: AppComponent): AppComponent {
   const Gated = (props: { arg?: string }) =>
     createElement(PinGate, {
@@ -115,8 +98,8 @@ function gated(scope: PrivacyScope, inner: AppComponent): AppComponent {
 
 export interface AppDef {
   id: string
-  title: string // canonical English name; display goes through appTitle()
-  titleKey?: StringKey // i18n key for the localized display name
+  title: string
+  titleKey?: StringKey
   icon: IconName
   component: AppComponent
   phase: string
@@ -124,10 +107,6 @@ export interface AppDef {
   hidden?: boolean
 }
 
-// Display name of an app in the active UI language. Feature names are
-// translated (Library -> Perpustakaan, Calendar -> Kalender, ...);
-// proper names (Chat, Email) have no titleKey and stay as-is in every
-// language.
 export function appTitle(app: AppDef, t: TFunc): string {
   return app.titleKey ? t(app.titleKey) : app.title
 }
@@ -141,8 +120,7 @@ export const APPS: AppDef[] = [
   { id: 'calendar', title: 'Calendar', titleKey: 'app.calendar', icon: 'calendar', component: CalendarApp, phase: 'M3', group: 'Ruang Kerja' },
   { id: 'notes', title: 'Notes', titleKey: 'app.notes', icon: 'notebook-pen', component: gated('notes', NotesApp), phase: 'M4', group: 'Ruang Kerja' },
   { id: 'settings', title: 'Settings', titleKey: 'app.settings', icon: 'settings', component: SettingsApp, phase: 'M0', group: 'Sistem' },
-  // Trash is a real workspace window but has no sidebar entry; it is
-  // opened from the user menu (and gets a page-bar chip like any app).
+
   { id: 'trash', title: 'Trash', titleKey: 'app.trash', icon: 'trash-2', component: TrashApp, phase: 'M4', group: 'Sistem', hidden: true },
   { id: 'reader', title: 'Reader', titleKey: 'app.reader', icon: 'book-open', component: ReaderApp, phase: 'M1', group: 'Sistem', hidden: true },
 ]

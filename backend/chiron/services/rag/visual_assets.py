@@ -46,8 +46,8 @@ def _image_mime(data: bytes) -> str | None:
         mime = "image/webp"
     else:
         return None
-    # Check that the bytes actually decode as an image, rather than trusting
-    # an extension or a short magic prefix supplied by a parser.
+
+
     try:
         from PIL import Image
 
@@ -57,7 +57,7 @@ def _image_mime(data: bytes) -> str | None:
                 if image.width * image.height > MAX_IMAGE_PIXELS:
                     return None
                 image.verify()
-    except Exception:  # malformed or oversized images must not abort document indexing
+    except Exception:
         return None
     return mime
 
@@ -79,8 +79,8 @@ def source_key_for(kb_dir: Path, source: Path) -> str:
     try:
         return source.resolve().relative_to((kb_dir / "raw").resolve()).as_posix()
     except ValueError:
-        # Direct SDK callers can index paths outside raw/. Never persist the
-        # host path in an asset manifest or expose it through citations.
+
+
         return source.name
 
 
@@ -200,7 +200,7 @@ def collect_visual_assets(
         if loaded is None:
             continue
         if blocks_by_path is None:
-            # Resolve each block path once, and only when there is a valid image.
+
             blocks_by_path = {}
             for index, block in enumerate(parsed.blocks or []):
                 if not isinstance(block, dict):
@@ -275,8 +275,8 @@ class VisualAssetStore:
             return {}
 
     def _read_manifest(self) -> dict[str, dict[str, Any]]:
-        # #1802: the corpus grows independently of the per-image request budget.
-        # Never interpret a large or corrupt manifest as an empty store on a write.
+
+
         try:
             if self.root.is_symlink() or not self.root.resolve().is_relative_to(
                 self.kb_dir.resolve()
@@ -310,9 +310,8 @@ class VisualAssetStore:
         if replace:
             remaining: dict[str, dict[str, Any]] = {}
         else:
-            # Keep older index versions' asset IDs reachable when the same
-            # source is re-parsed with a new parser or embedding signature.
-            # Explicit raw-file deletion removes all IDs for that source.
+
+
             replaced_sources = source_paths or set()
             remaining = {
                 key: value

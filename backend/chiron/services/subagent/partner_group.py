@@ -64,7 +64,7 @@ class PartnerGroupBackend(PartnerBackend):
                     else "discussing"
                 )
                 if remaining == 0:
-                    # Seal the snapshot before awaiting the final notification.
+
                     manager.end_consultation(group_id, session_key, window)
                 if (status, remaining) != last_status or time.monotonic() - last_emit >= 15:
                     await on_event(
@@ -87,9 +87,7 @@ class PartnerGroupBackend(PartnerBackend):
                     break
                 await asyncio.sleep(0.25)
 
-            # Include the entire public conversation, including user follow-ups,
-            # every approved peer exchange and summaries, rather than only the
-            # initial round. Private reasoning never enters this transcript.
+
             text = "\n\n".join(
                 f"{m.get('author_name') or m['role']} ({m['kind']}{', failed' if m['error'] else ''}):\n{m['content']}"
                 for m in messages
@@ -108,8 +106,8 @@ class PartnerGroupBackend(PartnerBackend):
                 error="" if messages else "The discussion produced no messages.",
             )
         except asyncio.CancelledError:
-            # Stopping the parent chat also stops any approved follow-up still
-            # running; never leave a detached generation consuming resources.
+
+
             for operation in manager.subscribe_live_turns(group_id, session_key):
                 if operation.task and not operation.task.done():
                     operation.task.cancel()

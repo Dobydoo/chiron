@@ -66,9 +66,8 @@ class ProcessLogHandler(logging.Handler):
         self._emit = emit
         self._task_id = task_id
         self._turn_id = turn_id
-        # The loop that owns this capture, remembered while we are still on
-        # it. A record logged from a worker thread has no running loop of its
-        # own, and that is where an async ``emit`` used to be dropped (#1435).
+
+
         try:
             self._loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
         except RuntimeError:
@@ -92,8 +91,8 @@ class ProcessLogHandler(logging.Handler):
         if self._loop is not None and self._loop.is_running():
             asyncio.run_coroutine_threadsafe(coro, self._loop)
             return
-        # Nothing is left to deliver to — the capture outlived its loop.
-        # Close it explicitly so an undeliverable event does not also
+
+
         # surface as a "never awaited" warning with no context.
         coro.close()
 

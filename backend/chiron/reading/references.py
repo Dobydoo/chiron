@@ -17,7 +17,7 @@ from chiron.reading.store import MAX_READ_CHARS, ReadingStore
 
 MAX_READING_REFERENCE_MATERIALS = 8
 MAX_READING_REFERENCE_UNITS = 24
-# Same shape the store accepts: content hashes and catalog-minted rm_ ids.
+
 _MATERIAL_ID_RE = re.compile(r"^(?:[0-9a-f]{8,64}|rm_[0-9a-f]{12})$")
 
 
@@ -94,8 +94,8 @@ def resolve_reading_sources(
     resolved: list[ResolvedReadingSource] = []
     for reference in normalize_reading_references(value):
         material_id = reference["material_id"]
-        # A saved turn or historical source may outlive a learner's assignment.
-        # Check the current grant before even opening a stored revision.
+
+
         if not learning_material_allowed(material_id):
             continue
         revision = reference["revision"]
@@ -116,7 +116,7 @@ def resolve_reading_sources(
                     material_id, revision, locator
                 )
         except Exception:
-            # Missing, deleted, corrupt, or unknown revisions are not sources.
+
             continue
 
         headings: dict[int, str] = {}

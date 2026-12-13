@@ -29,24 +29,22 @@ from .config import ImaConfig
 from .models import ImaNote, ImaNotebook, ImaPageCursor, parse_note, parse_notebook
 from .transport import DEFAULT_TIMEOUT, NOTE_PREFIX, ImaTransport
 
-# ``content_format`` / ``target_content_format`` enum values IMA documents.
+
 MARKDOWN_FORMAT = 1
 PLAIN_TEXT_FORMAT = 0
 
-# ``sort_type`` values. Recency is the default because "my latest notes" is the
-# question this module exists to answer.
+
 SORT_BY_UPDATED = 0
 SORT_BY_CREATED = 1
 SORT_BY_TITLE = 2
 SORT_BY_SIZE = 3
 SORT_TYPES = frozenset({SORT_BY_UPDATED, SORT_BY_CREATED, SORT_BY_TITLE, SORT_BY_SIZE})
 
-# ``search_type`` values: match titles only, or full text.
+
 SEARCH_BY_TITLE = 0
 SEARCH_BY_CONTENT = 1
 
-# The notes list endpoints are cursor-paginated; the notebook listing starts at
-# the literal cursor "0" rather than an empty string.
+
 NOTEBOOK_FIRST_CURSOR = "0"
 
 MAX_NOTE_PAGE_LIMIT = 50
@@ -67,7 +65,6 @@ class ImaNotesClient:
     async def _post(self, method: str, body: dict[str, Any]) -> dict[str, Any]:
         return await self._wire.post(method, body, prefix=NOTE_PREFIX)
 
-    # ----- reading --------------------------------------------------------
 
     async def search_notes(
         self,
@@ -156,7 +153,6 @@ class ImaNotesClient:
         )
         return str(data.get("content") or "").strip()
 
-    # ----- additive writes ------------------------------------------------
 
     async def create_note(self, content: str, *, folder_id: str = "") -> str:
         """Create a note from Markdown and return its id.

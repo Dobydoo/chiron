@@ -1,8 +1,5 @@
-// Shared telemetry copy + switch, used verbatim by the setup wizard
-// step and Settings > About so the explanation can never drift
-// between the two places where the admin decides. The wizard
-// checkbox starts checked and can be unchecked; existing installs
-// stay off until an admin switches telemetry on in Settings.
+
+
 import { Icon } from './icons'
 import { useT } from './i18n'
 

@@ -28,7 +28,7 @@ from .formats import (
     installed_docling_version,
 )
 
-# HF cache dir-name substrings for Docling's layout/table models.
+
 _MODEL_DIR_HINTS = ("docling", "ds4sd")
 
 
@@ -55,8 +55,8 @@ def _docling_models_ready() -> bool:
     artifacts = os.environ.get("DOCLING_ARTIFACTS_PATH")
     if artifacts and _dir_nonempty(Path(artifacts).expanduser()):
         return True
-    # The location `docling-tools models download` populates (and that docling
-    # auto-loads from at parse time).
+
+
     if _dir_nonempty(docling_models_dir()):
         return True
     hf_home = os.environ.get("HF_HOME")
@@ -106,14 +106,13 @@ class DoclingParser:
             "do_picture_description": config.do_picture_description,
         }
         if config.is_local:
-            # The local worker emits content_list blocks; the schema version
-            # invalidates caches written before a mapping change (including
-            # the pre-block markdown-only artifacts).
+
+
             params["content_list"] = CONTENT_LIST_SCHEMA_VERSION
         return ParserSignature.build("docling", version, params)
 
     def is_ready(self, config: DoclingConfig) -> ReadinessReport:
-        # Remote mode needs no local package or models.
+
         if config.is_remote:
             if not (config.api_base_url or "").strip():
                 return ReadinessReport(

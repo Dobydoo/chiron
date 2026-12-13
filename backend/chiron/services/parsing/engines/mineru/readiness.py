@@ -16,8 +16,7 @@ from pathlib import Path
 
 from ...base import ReadinessReport
 
-# MinerU's ModelScope/Hugging Face repositories are published by OpenDataLab.
-# A populated OpenDataLab namespace alone can contain unrelated models.
+
 _MODEL_REPO_PREFIXES = ("mineru", "pdf-extract-kit")
 
 
@@ -48,17 +47,14 @@ def mineru_models_ready(_source: str = "huggingface") -> bool:
         modelscope_root = _modelscope_dir()
         roots = [_hf_hub_dir()]
 
-        # With MODELSCOPE_CACHE set, ModelScope stores downloaded repositories
-        # below <cache>/models. Keep scanning the cache root as well for existing
-        # installations that use the previously supported flat layout.
+
         modelscope_models = modelscope_root / "models"
         if modelscope_models.is_dir():
             roots.append(modelscope_models)
         roots.append(modelscope_root)
     except (OSError, RuntimeError):
-        # An unreadable cache root — e.g. a container process whose HOME
-        # points at another user's home, or a passwd entry without a home —
-        # means "cannot confirm", not "the probe crashed". Stay fail-closed.
+
+
         return False
 
     for root in roots:
@@ -68,7 +64,7 @@ def mineru_models_ready(_source: str = "huggingface") -> bool:
             for child in root.iterdir():
                 if not child.is_dir():
                     continue
-                # ModelScope may use <cache>/models/OpenDataLab/<repo>.
+
                 candidates = child.iterdir() if child.name.casefold() == "opendatalab" else (child,)
                 for candidate in candidates:
                     if (
@@ -96,7 +92,7 @@ def mineru_readiness(config) -> ReadinessReport:
             )
         return ReadinessReport(ready=True)
 
-    # Local mode.
+
     from .backend import local_cli_probe
 
     if not local_cli_probe(config.local_cli_path).get("found"):

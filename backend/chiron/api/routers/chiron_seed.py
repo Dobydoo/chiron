@@ -61,9 +61,6 @@ FOLDER = "Contoh"
 MARK = "[Contoh]"
 
 
-# ── manifest ─────────────────────────────────────────────────────────
-
-
 def _user_dir(user_id: str) -> Path:
     safe = "".join(c for c in user_id if c.isalnum() or c in ("-", "_")) or "local"
     d = USERS_ROOT / safe / "chiron"
@@ -113,9 +110,6 @@ def _status(manifest: dict[str, Any] | None) -> dict[str, Any]:
 @router.get("/status")
 async def seed_status(user: TokenPayload = Depends(require_admin)):
     return _status(_read_manifest(user.user_id))
-
-
-# ── sample file bytes ────────────────────────────────────────────────
 
 
 def _sample_pdf() -> bytes:
@@ -199,8 +193,6 @@ Dokumen ini contoh dan aman dihapus dari panel Alat Uji di Pengaturan.
 """
 
 
-# ── fixed sample task ────────────────────────────────────────────────
-
 _FIXED_QUESTIONS = [
     {
         "question": "Apa ibu kota provinsi Jawa Barat?",
@@ -216,7 +208,7 @@ _FIXED_QUESTIONS = [
         "options": {"A": "Sungai Musi", "B": "Sungai Kapuas", "C": "Sungai Bengawan Solo", "D": "Sungai Mahakam"},
         "correct_answer": "B",
         "explanation": "Sungai Kapuas di Kalimantan Barat adalah sungai terpanjang di Indonesia, sekitar 1.143 km.",
-        "answer": "A", "rating": "again", "self_report": False,  # answered WRONG on purpose
+        "answer": "A", "rating": "again", "self_report": False,
     },
     {
         "question": "Gunung tertinggi di Indonesia adalah...",
@@ -245,9 +237,6 @@ _FIXED_QUESTIONS = [
 ]
 
 
-# ── create ───────────────────────────────────────────────────────────
-
-
 class CreateReq(BaseModel):
     tz: str = "UTC"
 
@@ -257,7 +246,7 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
     user_id = user.user_id
     existing = _read_manifest(user_id)
     if existing:
-        return _status(existing)  # idempotent: never duplicate
+        return _status(existing)
 
     manifest: dict[str, Any] = {
         "created_at": time.time(),
@@ -272,7 +261,7 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
         "memory_facts": 0,
     }
 
-    # ── Library ──
+
     from chiron.api.routers.chiron_doctools import _save_new
 
     files = [
@@ -301,11 +290,11 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
         json.dumps({"folders": sorted(set(folders)), "assignments": assignments}, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
-    # The manifest is rewritten after EVERY section so a failure
-    # halfway can never orphan data cleanup does not know about.
+
+
     _write_manifest(user_id, manifest)
 
-    # ── Calendar ──
+
     from chiron.services.calendar.models import EventInput
     from chiron.services.calendar.store import get_calendar_store
 
@@ -345,14 +334,14 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
     ]
     for ev in events:
         created = await asyncio.to_thread(cal_store.create, ev)
-        # CalendarStore.create returns {"event": <CalendarEvent>, ...}.
+
         event_obj = created.get("event") if isinstance(created, dict) else created
         eid = event_obj.get("id") if isinstance(event_obj, dict) else getattr(event_obj, "id", None)
         if eid:
             manifest["event_ids"].append(str(eid))
     _write_manifest(user_id, manifest)
 
-    # ── Notes ──
+
     from chiron.api.routers.chiron_notes import _read_notes, _write_notes
 
     notes = _read_notes(user_id)
@@ -371,7 +360,7 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
     _write_notes(user_id, notes)
     _write_manifest(user_id, manifest)
 
-    # ── Tasks ──
+
     from chiron.api.routers import chiron_tasks
     from chiron.services.practice.storage import PracticeStore
     from chiron.services.session import get_sqlite_session_store
@@ -414,7 +403,7 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
             q["rating"], q["answer"], self_report=bool(q["self_report"]),
         )
 
-    # Real-generation task through the same path as the app.
+
     gen_id = "seed" + uuid.uuid4().hex[:12]
     tasks = chiron_tasks._read_tasks(user_id)
     tasks.append({
@@ -430,7 +419,7 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
     manifest["task_ids"].append(gen_id)
     _write_manifest(user_id, manifest)
 
-    # ── Memory (snapshot FIRST, then append sample facts) ──
+
     from chiron.services.memory import L3_SLOTS, SURFACES, get_memory_store
 
     mem = get_memory_store()
@@ -466,7 +455,7 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
     manifest["memory_facts"] = counter
     _write_manifest(user_id, manifest)
 
-    # ── Chat (real session store; both messages labelled sample) ──
+
     session = await store.create_session(title="[Contoh] Percakapan perkenalan")
     sid = session.get("id") or session.get("session_id")
     if sid:
@@ -486,9 +475,6 @@ async def seed_create(payload: CreateReq, user: TokenPayload = Depends(require_a
 
     _write_manifest(user_id, manifest)
     return _status(manifest)
-
-
-# ── cleanup ──────────────────────────────────────────────────────────
 
 
 async def _sweep_orphans(user_id: str, user: TokenPayload) -> dict[str, int]:
@@ -582,9 +568,8 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
     user_id = user.user_id
     manifest = _read_manifest(user_id)
     if not manifest:
-        # No manifest: still sweep marker-carrying leftovers (and any
-        # anchored sample memory facts) so a lost manifest can never
-        # strand sample data in the workspace.
+
+
         swept = await _sweep_orphans(user_id, user)
         try:
             from chiron.services.memory import get_memory_store
@@ -600,7 +585,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
         return {"cleaned": any(swept.values()), "swept": swept}
     removed = {"library": 0, "calendar": 0, "notes": 0, "tasks": 0, "chat": 0}
 
-    # Library files: soft delete + purge through the real handlers.
+
     from chiron.api.routers.chiron_library import library_trash_move, library_trash_purge
 
     for fid in manifest.get("library_ids") or []:
@@ -610,7 +595,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
             removed["library"] += 1
         except Exception:
             logger.exception("seed cleanup: library %s", fid)
-    # Folder: drop it only if the seed created it and it is now empty.
+
     meta_path = _user_dir(user_id) / "library-meta.json"
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
@@ -627,7 +612,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
     except Exception:
         logger.exception("seed cleanup: library meta")
 
-    # Calendar events.
+
     from chiron.services.calendar.store import get_calendar_store
 
     cal_store = get_calendar_store()
@@ -638,7 +623,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
         except Exception:
             logger.exception("seed cleanup: event %s", eid)
 
-    # Notes: drop the records entirely (same as purge).
+
     from chiron.api.routers.chiron_notes import _read_notes, _write_notes
 
     note_ids = set(manifest.get("note_ids") or [])
@@ -647,14 +632,14 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
         removed["notes"] = len(_read_notes(user_id)) - len(kept)
         _write_notes(user_id, kept)
 
-    # Tasks + their notebook entries.
+
     from chiron.api.routers import chiron_tasks
     from chiron.services.session import get_sqlite_session_store
 
     store = get_sqlite_session_store()
     task_ids = set(manifest.get("task_ids") or [])
-    # Collect bound entry ids from the task records FIRST: the
-    # generated task binds its entries after the manifest was written.
+
+
     entry_ids = set(manifest.get("entry_ids") or [])
     if task_ids:
         tasks = chiron_tasks._read_tasks(user_id)
@@ -669,7 +654,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
         except Exception:
             logger.exception("seed cleanup: entry %s", eid)
 
-    # Memory: restore the snapshot byte-for-byte.
+
     from chiron.services.memory import get_memory_store
 
     mem = get_memory_store()
@@ -680,8 +665,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
         except Exception:
             logger.exception("seed cleanup: memory %s", compound)
 
-    # Chat session: soft-delete then hard-delete so no sample
-    # conversation lingers in the recycle bin either.
+
     if manifest.get("session_id"):
         try:
             await store.soft_delete_session(manifest["session_id"])
@@ -690,8 +674,7 @@ async def seed_cleanup(user: TokenPayload = Depends(require_admin)):
         except Exception:
             logger.exception("seed cleanup: session")
 
-    # Belt and braces: sweep anything marker-carrying the manifest
-    # missed (e.g. entries bound after the manifest was written).
+
     swept = await _sweep_orphans(user_id, user)
     for key, val in swept.items():
         removed[key] = removed.get(key, 0) + val

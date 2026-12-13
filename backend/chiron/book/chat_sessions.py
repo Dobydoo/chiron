@@ -25,7 +25,7 @@ async def tag_book_chat_session(store: Any, *, book_id: str, page_id: str, sessi
     preferences = session.get("preferences") or {}
     if preferences.get(BOOK_ID) == book_id and preferences.get(BOOK_PAGE_ID) == page_id:
         return False
-    # A link, not activity: the conversation keeps its place by last use.
+
     return await store.update_session_preferences(
         session_id, {BOOK_ID: book_id, BOOK_PAGE_ID: page_id}, touch=False
     )

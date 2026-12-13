@@ -37,9 +37,6 @@ def _check_json(code: str) -> str | None:
     return None
 
 
-# Languages we can validate for free, in-process, with no side effects. Parsing
-# only — never execution: a generated snippet may open files or hit the network,
-# and the point is to catch truncation and malformed output, not to run it.
 _CHECKABLE = {
     "python": _check_python,
     "py": _check_python,
@@ -98,9 +95,8 @@ class CodeGenerator(BlockGenerator):
         code_language = str(data.get("language") or language).strip() or language
         syntax_error = _syntax_error(code, code_language)
         if syntax_error:
-            # A truncated or malformed snippet is worse than none: the reader
-            # copies it, it fails, and nothing said it was never checked. Fail
-            # the block so the compiler's retry path gets a second attempt.
+
+
             raise GenerationFailure(f"generated code does not parse: {syntax_error}")
 
         metadata = data.get("_metadata") if isinstance(data.get("_metadata"), dict) else {}

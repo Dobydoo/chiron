@@ -38,7 +38,7 @@ def extract_code_block(text: str, language: str = "") -> str:
     If *language* is given the block must start with that tag;
     otherwise any triple-backtick fence is accepted.
     """
-    # Closing fence may sit on the same line as the last content line.
+
     if language:
         pattern = rf"```{re.escape(language)}\s*\n([\s\S]*?)\n?```"
     else:
@@ -132,9 +132,8 @@ def validate_visualization(code: str, render_type: str) -> tuple[bool, str]:
         tag = root.tag.split("}")[-1].lower()
         if tag != "svg":
             return False, f"Root element must be <svg>, found <{tag}>."
-        # Case-sensitive: SVG only honors the camelCase ``viewBox``; a
-        # lowercase ``viewbox`` is ignored by the browser and collapses the
-        # figure, so it must NOT pass validation.
+
+
         if "viewBox" not in root.attrib:
             return False, (
                 "SVG root is missing a viewBox attribute (must be camelCase "
@@ -160,7 +159,7 @@ def validate_visualization(code: str, render_type: str) -> tuple[bool, str]:
 
     if render_type == "mermaid":
         first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-        # `---` front-matter and `%%{init}` directives are valid lead-ins.
+
         if (
             first_line.startswith(_MERMAID_KEYWORDS)
             or first_line.startswith("%%")
@@ -197,7 +196,7 @@ def validate_visualization(code: str, render_type: str) -> tuple[bool, str]:
             return True, ""
         return False, "Output does not look like a renderable HTML document."
 
-    # Unknown render types are not gated.
+
     return True, ""
 
 

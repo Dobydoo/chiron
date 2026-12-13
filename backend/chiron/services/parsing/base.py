@@ -21,9 +21,9 @@ class ReadinessReport:
     """Whether an engine can run a parse right now."""
 
     ready: bool
-    # Machine code: "ready" | "models_missing" | "cli_missing" | "not_configured"
+
     reason: str = "ready"
-    # User-facing guidance shown when not ready (which escape hatch to take).
+
     message: str = ""
 
 
@@ -36,8 +36,8 @@ class Parser(Protocol):
     """
 
     name: str
-    # True when the engine downloads/needs local model weights (MinerU local,
-    # Docling). text-only, markitdown, and cloud backends are False.
+
+
     needs_local_models: bool
 
     @classmethod

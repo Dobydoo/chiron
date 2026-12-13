@@ -34,13 +34,13 @@ class TavilyProvider(BaseSearchProvider):
     def search(
         self,
         query: str,
-        search_depth: str = "basic",  # basic, advanced
-        topic: str = "general",  # general, news, finance
+        search_depth: str = "basic",
+        topic: str = "general",
         max_results: int = 10,
-        include_answer: bool = True,  # Get LLM-generated answer
-        include_raw_content: bool = False,  # Get full page content
+        include_answer: bool = True,
+        include_raw_content: bool = False,
         include_images: bool = False,
-        days: int | None = None,  # Time filter (1-365)
+        days: int | None = None,
         include_domains: list[str] | None = None,
         exclude_domains: list[str] | None = None,
         timeout: int = 60,
@@ -104,10 +104,10 @@ class TavilyProvider(BaseSearchProvider):
         data = response.json()
         self.logger.debug(f"Tavily returned {len(data.get('results', []))} results")
 
-        # Extract answer
+
         answer = data.get("answer", "")
 
-        # Extract search results
+
         citations: list[Citation] = []
         search_results: list[SearchResult] = []
 
@@ -135,7 +135,7 @@ class TavilyProvider(BaseSearchProvider):
                 )
             )
 
-        # Build metadata
+
         metadata: dict[str, Any] = {
             "finish_reason": "stop",
             "search_depth": search_depth,
@@ -155,7 +155,7 @@ class TavilyProvider(BaseSearchProvider):
             model=f"tavily-{search_depth}",
             citations=citations,
             search_results=search_results,
-            usage={},  # Tavily doesn't provide token usage
+            usage={},
             metadata=metadata,
         )
 

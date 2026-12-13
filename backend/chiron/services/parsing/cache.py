@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 MANIFEST_FILENAME = "manifest.json"
 _HASH_PREFIX = "sha256"
-_READ_CHUNK = 1 << 20  # 1 MiB
+_READ_CHUNK = 1 << 20
 
 
 def source_hash_from_path(path: Path) -> str:

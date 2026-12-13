@@ -35,9 +35,6 @@ def store(tmp_path):
     return LearningStore(root=tmp_path)
 
 
-# ── save / load ──────────────────────────────────────────────────────────
-
-
 class TestSaveLoad:
     def test_save_and_load(self, store):
         lp = LearningProgress(book_id="book1")
@@ -440,15 +437,9 @@ class TestSaveLoad:
         assert loaded.version == 3
 
 
-# ── load nonexistent ─────────────────────────────────────────────────────
-
-
 class TestLoadNonexistent:
     def test_returns_none(self, store):
         assert store.load("nonexistent") is None
-
-
-# ── exists ───────────────────────────────────────────────────────────────
 
 
 class TestExists:
@@ -460,9 +451,6 @@ class TestExists:
         assert store.exists("nonexistent") is False
 
 
-# ── delete ───────────────────────────────────────────────────────────────
-
-
 class TestDelete:
     def test_removes_progress_row(self, store, tmp_path):
         store.save(LearningProgress(book_id="book1"))
@@ -472,7 +460,7 @@ class TestDelete:
         assert not (tmp_path / "book1.json").exists()
 
     def test_delete_nonexistent_no_error(self, store):
-        store.delete("nonexistent")  # should not raise
+        store.delete("nonexistent")
 
     def test_delete_only_targets_named_book(self, store):
         store.save(LearningProgress(book_id="keep"))
@@ -480,9 +468,6 @@ class TestDelete:
         store.delete("drop")
         assert store.exists("keep") is True
         assert store.exists("drop") is False
-
-
-# ── path traversal ───────────────────────────────────────────────────────
 
 
 class TestPathTraversal:
@@ -513,9 +498,6 @@ class TestPathTraversal:
     def test_rejects_in_exists(self, store):
         with pytest.raises(ValueError, match="Invalid book_id"):
             store.exists("../evil")
-
-
-# ── list_all ──────────────────────────────────────────────────────────────
 
 
 class TestListAll:
@@ -693,7 +675,7 @@ class TestSingleMembership:
         store.bind_session("topic-japanese", "session-1")
         store.bind_session("topic-english", "session-1")
         with sqlite3.connect(store.db_path) as conn:
-            # Re-create the shape the old code could persist.
+
             conn.execute("DROP INDEX idx_mastery_sessions_membership")
             conn.execute(
                 """
@@ -875,9 +857,6 @@ class TestInteractionsAndEvents:
         assert persisted.status == InteractionStatus.GRADED
 
 
-# ── Reading learning records ─────────────────────────────────────────────
-
-
 class TestReadingLearningRecords:
     def test_reading_tables_migrate_into_an_existing_learning_database(self, tmp_path):
         db_path = tmp_path / LearningStore._DB_FILENAME
@@ -957,9 +936,6 @@ class TestReadingLearningRecords:
             store.record_reading_position("rm_one", locator=1, percentage=1.1)
 
 
-# ── atomic write ──────────────────────────────────────────────────────────
-
-
 class TestAtomicWrite:
     def test_writes_content(self, tmp_path):
         target = tmp_path / "nested" / "out.json"
@@ -986,7 +962,7 @@ class TestAtomicWrite:
         monkeypatch.setattr(Path, "replace", boom)
         with pytest.raises(OSError, match="simulated replace failure"):
             _atomic_write_text(target, "data")
-        # The original target must not exist, and no .tmp leftover should remain.
+
         assert not target.exists()
         leftovers = [p for p in tmp_path.iterdir() if ".tmp." in p.name]
         assert leftovers == []

@@ -1,7 +1,5 @@
-// Shared email-account pieces: the account type, the /api/chiron/email
-// account calls, and the connect/edit form. Used by the Settings "Email"
-// section (where the form now lives) — the Email window itself only reads
-// account status from here. Backend: fork router chiron_email.py; the
+
+
 // server never returns the stored password, only password_set, and
 // sending "" or "***" as the password keeps the stored one.
 import { useEffect, useRef, useState } from 'react'
@@ -22,8 +20,7 @@ export interface EmailAccount {
   auth_type?: string
   oauth_provider?: string
   // Google sync state (Google OAuth accounts only; the server fills
-  // defaults for the rest). *_sync_error "needs_reconnect" means the
-  // permission is missing and only reconnecting can fix it.
+
   scopes?: string[]
   sync_calendar?: boolean
   sync_contacts?: boolean
@@ -82,8 +79,6 @@ export async function deleteEmailAccount(id: string): Promise<void> {
   await reqJson(`/api/chiron/email/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-// ── Google sync ───────────────────────────────────────────────────────────
-
 export async function patchEmailSyncPrefs(
   id: string,
   prefs: { sync_calendar?: boolean; sync_contacts?: boolean },
@@ -121,17 +116,13 @@ export async function getContacts(q: string): Promise<GoogleContact[]> {
   return r.contacts ?? []
 }
 
-/** True when the account's granted scopes include Google contacts. */
 export function hasContactsScope(a: EmailAccount): boolean {
   return (a.scopes ?? []).some((s) => s.includes('contacts'))
 }
 
 // ── OAuth sign-in ─────────────────────────────────────────────────────────
-// The buttons navigate the whole page to the backend start endpoint,
-// which 302s to the provider's consent page and eventually back to the
+
 // SPA with an ?oauth= marker. A provider whose client credentials are
-// not configured on the server reports false here and its button stays
-// disabled.
 
 export async function getOAuthProviders(): Promise<{ google: boolean; microsoft: boolean }> {
   return reqJson<{ google: boolean; microsoft: boolean }>('/api/chiron/email/oauth/providers')
@@ -156,9 +147,6 @@ export function oauthStartUrl(provider: 'google' | 'microsoft'): string {
   return `/api/email/oauth/${provider}/start`
 }
 
-// Official provider marks, inline SVG (item 7): the multicolour
-// Google "G" and the Microsoft four-square mark. The fallback mark
-// for a manual IMAP account is a plain envelope tile.
 export function ProviderLogo({ provider, size = 20 }: { provider: 'google' | 'microsoft' | 'imap'; size?: number }) {
   if (provider === 'google') {
     return (
@@ -188,8 +176,7 @@ export function ProviderLogo({ provider, size = 20 }: { provider: 'google' | 'mi
 }
 
 // The two OAuth connect buttons with provider logos. A provider the
-// server has no client credentials for stays disabled, and when
-// neither is configured one short honest line says so.
+
 export function OAuthButtons() {
   const { t } = useT()
   const [oauth, setOauth] = useState<{ google: boolean; microsoft: boolean } | null>(null)
@@ -220,13 +207,6 @@ export function OAuthButtons() {
     </div>
   )
 }
-
-// ── Server autodiscovery ──────────────────────────────────────────────────
-// Two layers: an instant static map for the big providers (no network),
-// then the backend endpoint (Mozilla ISPDB -> the domain's own autoconfig
-// -> RFC 6186 SRV records) for everything else. Detection only ever fills
-// fields the user has not edited by hand; the form's own "Tes koneksi"
-// stays the final validator.
 
 export interface AutodiscoverResult {
   found: boolean
@@ -280,11 +260,9 @@ type DetectState =
   | { kind: 'found'; provider: string }
   | { kind: 'notfound' }
 
-// Disconnect = DELETE the account. Without an id it falls back to the
-// old PUT-an-empty-config trick, which clears the active account; the
 // password field gets a placeholder on purpose: sending "" or "***"
 // would KEEP the stored password, while any other value overwrites it
-// — the placeholder makes sure the credential is erased.
+
 export async function disconnectEmailAccount(id?: string): Promise<void> {
   if (id) {
     await deleteEmailAccount(id)
@@ -296,18 +274,13 @@ export async function disconnectEmailAccount(id?: string): Promise<void> {
   }))
 }
 
-// ── Connect / edit form ───────────────────────────────────────────────────
-// `embedded` renders the bare form for the Settings card (no scroll
-// wrapper, no own heading — the card supplies the title).
-
 export function EmailAccountForm({ account, onSaved, onCancel, embedded = false, hideOauth = false, mode = 'edit' }: {
   account: EmailAccount
   onSaved: () => void
   onCancel?: () => void
   embedded?: boolean
   hideOauth?: boolean
-  // 'add' creates a second (or first) account via POST /accounts;
-  // 'edit' updates the active account via PUT /account.
+
   mode?: 'add' | 'edit'
 }) {
   const { t } = useT()
@@ -326,9 +299,7 @@ export function EmailAccountForm({ account, onSaved, onCancel, embedded = false,
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [errTech, setErrTech] = useState('')
-  // Autodiscovery bookkeeping: fields the user typed in by hand are never
-  // overwritten; auto-filled values may be replaced when the address
-  // changes and a new detection runs.
+
   const dirtyRef = useRef<Set<keyof AccountFormState>>(new Set())
   const detectSeq = useRef(0)
   const lastDetected = useRef(account.email ?? '')
@@ -349,7 +320,7 @@ export function EmailAccountForm({ account, onSaved, onCancel, embedded = false,
       if (d.imap_port && !dirtyRef.current.has('imap_port')) next.imap_port = d.imap_port
       if (d.smtp_host && !dirtyRef.current.has('smtp_host')) next.smtp_host = d.smtp_host
       if (d.smtp_port && !dirtyRef.current.has('smtp_port')) next.smtp_port = d.smtp_port
-      // Username only ever fills an untouched, still-empty field.
+
       if (d.username && !dirtyRef.current.has('username') && !f.username.trim()) {
         next.username = d.username
       }
@@ -370,7 +341,7 @@ export function EmailAccountForm({ account, onSaved, onCancel, embedded = false,
     setDetect({ kind: 'detecting' })
     try {
       const r = await autodiscoverEmail(addr)
-      if (detectSeq.current !== seq) return // a newer detection superseded this one
+      if (detectSeq.current !== seq) return
       if (r.found) {
         const username = r.username_pattern?.includes('%EMAILLOCALPART%')
           ? addr.split('@')[0]
@@ -391,8 +362,6 @@ export function EmailAccountForm({ account, onSaved, onCancel, embedded = false,
     }
   }
 
-  // Debounced detection while typing; leaving the field triggers it too
-  // (onBlur on the email input below).
   useEffect(() => {
     const addr = form.email.trim()
     if (addr === lastDetected.current) return
@@ -407,9 +376,6 @@ export function EmailAccountForm({ account, onSaved, onCancel, embedded = false,
 
   const payload = () => ({ ...form, password: form.password || '***' })
 
-  // A WRONG_VERSION_NUMBER failure means the peer answered in plaintext
-  // where TLS was expected — explain that in plain words and keep the
-  // technical detail small underneath.
   const showTestFailure = (imapOk: boolean, smtpOk: boolean, raw: string) => {
     const parts = [`IMAP ${imapOk ? t('ea.connected') : t('ea.failed')}`, `SMTP ${smtpOk ? t('ea.connected') : t('ea.failed')}`]
     if (raw.includes('WRONG_VERSION_NUMBER')) {

@@ -23,10 +23,10 @@ from dateutil.rrule import rruleset, rrulestr
 
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 WALL_FORMAT = "%Y-%m-%dT%H:%M:%S"
-MAX_INSTANCES = 1000  # per series per query
+MAX_INSTANCES = 1000
 MAX_COUNT = 10000
-# A date is a different instant in every zone (UTC-12 … UTC+14); stored spans
-# of all-day events are widened by this much so one index serves every zone.
+
+
 ALL_DAY_PAD = timedelta(hours=14)
 
 _RULE_KEYS = (
@@ -45,8 +45,8 @@ _RULE_KEYS = (
     "BYSETPOS",
     "WKST",
 )
-# Sub-hourly rules are not calendar events, and walking one from an old start
-# to the requested range would cost more than the 1000-instance cap saves.
+
+
 _FREQUENCIES = {"YEARLY", "MONTHLY", "WEEKLY", "DAILY", "HOURLY"}
 _WEEKDAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -85,14 +85,11 @@ def to_wall(moment: datetime, tzid: str) -> str:
 
 
 def from_wall(wall: str, tzid: str, fold: int = 0) -> datetime:
-    # Ambiguous wall times resolve to their first occurrence (fold=0), as
-    # RFC 5545 prescribes for DTSTART;TZID.
+
+
     return (
         datetime.fromisoformat(wall).replace(tzinfo=zone(tzid), fold=fold).astimezone(timezone.utc)
     )
-
-
-# ── RRULE text ───────────────────────────────────────────────────────────────
 
 
 def parse_rule(value: str) -> dict[str, str]:
@@ -127,11 +124,11 @@ def parse_rule(value: str) -> dict[str, str]:
         raise ValueError(f"COUNT must be between 1 and {MAX_COUNT}.")
     if "UNTIL" in parts:
         _parse_until(parts["UNTIL"])
-    # dateutil checks the remaining syntax against a neutral, naive start.
+
     probe = {key: raw for key, raw in parts.items() if key != "UNTIL"}
     try:
         rrulestr("RRULE:" + format_rule(probe), dtstart=datetime(2000, 1, 3))
-    except Exception as exc:  # dateutil raises ValueError, TypeError, KeyError…
+    except Exception as exc:
         raise ValueError(f"Invalid recurrence rule: {exc}") from exc
     return {"FREQ": parts.pop("FREQ"), **parts}
 
@@ -189,15 +186,12 @@ def shift_weekdays(rule_text: str, days: int) -> str:
     return format_rule(parts)
 
 
-# ── Timing ───────────────────────────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class Instance:
     key: str
-    start: str  # API encoding: date or UTC instant
+    start: str
     end: str
-    start_at: datetime  # UTC; all-day dates resolve in the request's zone
+    start_at: datetime
     end_at: datetime
 
 
@@ -206,7 +200,7 @@ class Timing:
     """The stored, RFC 5545-shaped time of one event row."""
 
     all_day: bool
-    dtstart: str  # all-day: YYYY-MM-DD; timed: wall time in tzid
+    dtstart: str
     dtend: str
     tzid: str
     rrule: str | None = None
@@ -404,9 +398,6 @@ def expand(
             if len(instances) >= limit:
                 break
     return instances
-
-
-# ── Scope splits ─────────────────────────────────────────────────────────────
 
 
 def truncate_before(timing: Timing, key: str) -> str:

@@ -93,8 +93,8 @@ def markdown_to_anki_html(text: str) -> str:
         raw = match.group()
         if match.lastgroup == "fence":
             inner = raw[3:-3]
-            # The opening fence line holds the optional info string (language),
-            # which is not code; the body starts after that line's newline.
+
+
             newline = inner.find("\n")
             code = inner[newline + 1 :] if newline != -1 else inner
             body = html.escape(code.strip("\n")).replace("\n", "<br>")
@@ -105,8 +105,7 @@ def markdown_to_anki_html(text: str) -> str:
             return stash(rf"\[{html.escape(raw[2:-2].strip())}\]")
         return stash(rf"\({html.escape(raw[1:-1].strip())}\)")
 
-    # Match spans once: code inside math (or math inside code) is literal,
-    # never a nested placeholder. NUL is removed above before reserving slots.
+
     protected = _PROTECTED_SPANS.sub(protect, normalized)
     escaped = html.escape(protected)
     marked = _BOLD.sub(lambda match: f"<b>{match.group(1) or match.group(2)}</b>", escaped)

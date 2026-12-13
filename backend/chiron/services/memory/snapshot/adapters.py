@@ -32,9 +32,6 @@ from chiron.services.workspace.models import WorkspaceError
 logger = logging.getLogger(__name__)
 
 
-# ── Helpers ──────────────────────────────────────────────────────────
-
-
 def _sha1(*parts: object) -> str:
     h = hashlib.sha1(usedforsecurity=False)
     for part in parts:
@@ -105,9 +102,6 @@ def _iter_chat_dbs() -> list[tuple[str, Path]]:
             continue
         pairs.append((f"ws:{binding.workspace_id}:", paths.get_chat_history_db()))
     return pairs
-
-
-# ── Adapters ─────────────────────────────────────────────────────────
 
 
 def read_notebook_entities() -> list[Entity]:
@@ -227,7 +221,7 @@ def read_book_entities() -> list[Entity]:
             continue
         title = m.get("title", "") or ""
         description = m.get("description", "") or ""
-        # Pull page titles + chapter outline from spine for L2 to chew on.
+
         spine_path = entry / "spine.json"
         page_titles: list[str] = []
         if spine_path.exists():
@@ -352,8 +346,8 @@ def _partner_session_entity(
             "archived": archived,
             "message_count": len(blocks),
         },
-        # Preserve existing active-session fingerprints; archive/restore must
-        # still count as a change when the JSONL history itself is unchanged.
+
+
         fingerprint=_sha1(len(blocks), last_ts, last_content, True if archived else None),
     )
 
@@ -392,9 +386,8 @@ def read_partner_entities() -> list[Entity]:
 
     user = get_current_user()
     admin_root = get_admin_path_service().workspace_root.resolve()
-    # Read-only adapters are also called directly in maintenance/tests where no
-    # CurrentUser ContextVar is installed. Preserve the older path-scope guard
-    # instead of treating a non-admin workspace as the implicit local admin.
+
+
     if user.is_admin and get_path_service().workspace_root.resolve() != admin_root:
         return []
     partners_root = admin_root / "partners"
@@ -607,9 +600,6 @@ def read_quiz_entities() -> list[Entity]:
     return out
 
 
-# ── Probes (identity + stamp, without content) ───────────────────────
-
-
 def probe_chat_entities() -> list[EntityStamp]:
     """Chat stamps without reading a single message body.
 
@@ -663,9 +653,6 @@ def probe_chat_entities() -> list[EntityStamp]:
     return out
 
 
-# ── Dispatch ─────────────────────────────────────────────────────────
-
-
 _READERS = {
     "notebook": read_notebook_entities,
     "cowriter": read_cowriter_entities,
@@ -676,10 +663,7 @@ _READERS = {
     "quiz": read_quiz_entities,
 }
 
-# Surfaces with a cheap stamps-only path. A surface belongs here only when
-# skipping content actually saves something: every other adapter reads a
-# bounded amount, so a second code path would be duplication without a payoff
-# — and a second chance to drift from its full reader.
+
 _PROBES = {
     "chat": probe_chat_entities,
 }

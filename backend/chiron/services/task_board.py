@@ -28,12 +28,10 @@ TaskColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 
 
 def _calendar_date(value: str) -> str:
-    date.fromisoformat(value)  # rejects 2026-02-30 after the shape check passes
+    date.fromisoformat(value)
     return value
 
 
-# A plain local calendar day. It is never converted through UTC: a task due on
-# the 17th is due on the 17th wherever the learner opens the board.
 TaskDueDate = Annotated[
     str,
     StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$"),
@@ -61,9 +59,9 @@ class UpdateCard(BaseModel):
     note: TaskNote | None = None
     status: TaskStatus | None = None
     archived: bool | None = None
-    # None = unassigned; empty string = the default conversation workspace.
+
     workspace_id: str | None = Field(default=None, max_length=200)
-    # Explicit null clears the date, unlike the fields guarded below.
+
     due_date: TaskDueDate | None = None
 
     @field_validator("title", "note", "status", "archived", mode="before")
@@ -87,7 +85,7 @@ class TaskCard(CreateCard):
 class SessionTaskLinks(BaseModel):
     workspace_id: str
     session_id: str
-    # Ordered by association time; the last element controls the idle mark.
+
     task_ids: list[str] = Field(default_factory=list)
     status_link_enabled: bool = True
 
@@ -163,7 +161,7 @@ class TaskBoardStore:
             try:
                 connection.execute(f"ALTER TABLE cards ADD COLUMN {column} TEXT")
             except sqlite3.OperationalError:
-                # Another worker may have added it between the probe and here.
+
                 if column not in {row[1] for row in connection.execute("PRAGMA table_info(cards)")}:
                     connection.close()
                     raise
@@ -209,7 +207,7 @@ class TaskBoardStore:
         if not self.path.exists():
             return TaskBoard(cards=[])
         with closing(self._connect()) as connection, connection:
-            # All SELECTs share a snapshot, even while another worker commits.
+
             connection.execute("BEGIN")
             return self._snapshot(connection)
 
@@ -268,7 +266,7 @@ class TaskBoardStore:
                     card_id,
                 ),
             )
-            # Moving a task never carries references from its former workspace.
+
             connection.execute(
                 "DELETE FROM session_tasks WHERE task_id=? AND workspace_id!=?",
                 (card_id, updated.workspace_id or ""),
@@ -317,7 +315,7 @@ class TaskBoardStore:
                         (payload.workspace_id, session_id, task_id),
                     )
             if set(payload.task_ids) - existing:
-                # Explicitly linking another task opts the session back into status sync.
+
                 connection.execute(
                     "INSERT INTO session_task_status VALUES (?,?,1) ON CONFLICT(workspace_id,session_id) DO UPDATE SET enabled=1",
                     (payload.workspace_id, session_id),
@@ -422,8 +420,8 @@ class TaskBoardStore:
                 self._changed(connection)
 
     def context_text(self, workspace_id: str, session_id: str) -> str:
-        # The model sees exactly the same workspace partition as the UI,
-        # including when old databases still contain cross-workspace links.
+
+
         board = workspace_board(self.read(), workspace_id)
         linked = next(
             (

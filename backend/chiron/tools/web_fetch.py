@@ -44,16 +44,13 @@ import httpx
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_CHARS = 50_000
-MAX_RESPONSE_BYTES = 4 * 1024 * 1024  # 4 MB — safety cap on raw download
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 DEFAULT_TIMEOUT_S = 15.0
 DEFAULT_USER_AGENT = "Chiron/1.0 (+https://hkuds.dev/chiron)"
 ALLOWED_SCHEMES = {"http", "https"}
 MAX_REDIRECTS = 5
 
-# Cheap inline HTML → text. Good enough for blog / docs / arxiv abstract
-# pages. For JS-heavy SPAs the tool will return the bare HTML scaffold —
-# the docstring tells the model it may fail in that case, so it won't
-# fabricate around an empty result.
+
 _SCRIPT_STYLE_RE = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.DOTALL | re.IGNORECASE)
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"[ \t]+")
@@ -135,10 +132,8 @@ async def fetch_url_as_markdown(
             ),
         )
     if backend_name != "local":
-        # The SSRF gate must stay in front of any remote backend: a backend
-        # replaces the HTTP+extract step, never the decision of whether the
-        # URL is safe to contact — otherwise a private URL would be handed
-        # to a third party.
+
+
         if validator(host):
             return FetchOutcome(
                 ok=False,
@@ -153,16 +148,14 @@ async def fetch_url_as_markdown(
         )
         if remote is not None:
             return remote
-        # Retryable backend failure — fall through to the local extractor.
+
 
     factory = client_factory or _default_client_factory
     current_url = url_clean
     try:
         async with factory(timeout=timeout_s, user_agent=user_agent) as client:
-            # Redirects are followed by hand so that every hop is validated
-            # *before* it is contacted. `follow_redirects=True` only lets us
-            # inspect the final URL, by which point the client has already
-            # connected to each intermediate host.
+
+
             for hop in range(MAX_REDIRECTS + 1):
                 current = urlsplit(current_url)
                 current_host = (current.hostname or "").strip()
@@ -216,11 +209,6 @@ async def fetch_url_as_markdown(
     return FetchOutcome(ok=True, markdown=body, url=final_url, title=title, truncated=truncated)
 
 
-# ---------------------------------------------------------------------------
-# Internals
-# ---------------------------------------------------------------------------
-
-
 def _resolve_backend_name(backend: str | None) -> str | None:
     """Map the ``backend`` argument to a registered fetch-backend name.
 
@@ -271,7 +259,7 @@ async def _fetch_via_backend(
         if not exc.retryable:
             return FetchOutcome(ok=False, url=url, error=exc.message)
         # Exception text can echo Authorization headers / API keys back, so
-        # only the redacted form is ever logged.
+
         logger.warning(
             "Fetch backend %r unavailable (%s); falling back to local extraction.",
             backend_name,
@@ -299,8 +287,8 @@ async def _fetch_via_backend(
     if len(markdown) > max_chars:
         markdown = markdown[:max_chars].rstrip() + "\n…[truncated]"
         truncated = True
-    # Remote backends can't report the post-redirect final URL, so the
-    # requested URL is what citations get (documented trade-off).
+
+
     return FetchOutcome(
         ok=True,
         markdown=markdown,
@@ -383,25 +371,21 @@ async def _bounded_read(response: httpx.Response, limit: int) -> str:
         return buf.decode("utf-8", errors="replace")
 
 
-# Byte-order marks take precedence over every declared charset (WHATWG
-# "decode"). ``utf-8-sig`` also drops the mark from the decoded text.
 _BOMS = (
     (b"\xef\xbb\xbf", "utf-8-sig"),
     (b"\xff\xfe", "utf-16"),
     (b"\xfe\xff", "utf-16"),
 )
 _HEADER_CHARSET_RE = re.compile(r"""charset\s*=\s*["']?([\w.:-]+)""", re.IGNORECASE)
-# ``<meta charset="gbk">`` and ``<meta http-equiv="Content-Type"
-# content="text/html; charset=gbk">``; browsers look for either in the
-# first 1024 bytes when the HTTP header names no charset.
+
+
 _META_CHARSET_RE = re.compile(
     rb"""<meta[^>]+?charset\s*=\s*["']?\s*([\w.:-]+)""",
     re.IGNORECASE,
 )
 _META_PRESCAN_BYTES = 1024
-# Labels pages commonly declare for a superset encoding. Browsers decode them
-# as the superset (WHATWG Encoding), so a page labelled ``gb2312`` that uses
-# GBK-only characters still renders; Python's strict codecs would not.
+
+
 _CHARSET_SUPERSETS = {
     "gb2312": "gb18030",
     "gbk": "gb18030",
@@ -446,8 +430,8 @@ def _detect_encoding(body: bytes, content_type: str) -> str:
         return declared
     meta_match = _META_CHARSET_RE.search(body[:_META_PRESCAN_BYTES])
     sniffed = _usable_charset(meta_match.group(1) if meta_match else None)
-    # A UTF-16 label in ASCII-compatible markup is a mislabel; browsers
-    # treat it as UTF-8, and decoding it as UTF-16 would garble everything.
+
+
     if sniffed and not sniffed.startswith("utf-16"):
         return sniffed
     return "utf-8"
@@ -462,10 +446,8 @@ def _extract_readable(html_or_text: str, base_url: str = "") -> tuple[str, str]:
     """
     title = ""
     if "<" in html_or_text and ">" in html_or_text:
-        # Immersive Reading needs article structure rather than a page-wide
-        # text dump. Reuse the product's mature documentation/article extractor
-        # when lxml is available; the regex path below remains a lean-install
-        # fallback for malformed pages or environments without that dependency.
+
+
         try:
             from chiron.services.web_source.html_extractor import (
                 extract_article_markdown,
@@ -479,7 +461,7 @@ def _extract_readable(html_or_text: str, base_url: str = "") -> tuple[str, str]:
             title = re.sub(r"\s+", " ", title_match.group(1)).strip()
         stripped = _SCRIPT_STYLE_RE.sub(" ", html_or_text)
         stripped = _TAG_RE.sub(" ", stripped)
-        # Decode common entities cheaply (full entity table is overkill).
+
         stripped = (
             stripped.replace("&nbsp;", " ")
             .replace("&amp;", "&")

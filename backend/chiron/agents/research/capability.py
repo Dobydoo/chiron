@@ -48,10 +48,7 @@ class DeepResearchCapability(TurnCapability):
             kb_name=kb_name,
         )
 
-        # Outline-preview two-stage flow: first call lacks a confirmed
-        # outline → pipeline returns ``outline_preview`` and exits; the
-        # frontend surfaces the outline editor and (after the user
-        # confirms) sends a second call with ``confirmed_outline`` set.
+
         confirmed_outline_items: list[SubTopicItem] | None = None
         if request_config.confirmed_outline is not None:
             confirmed_outline_items = [
@@ -73,10 +70,7 @@ class DeepResearchCapability(TurnCapability):
             stream=stream,
         )
 
-        # Outline-preview payloads carry the sub-topics + the original
-        # request config so the second call has everything it needs to
-        # confirm and resume. Fields live at top level so
-        # ``event.metadata.outline_preview`` resolves on the FE.
+
         if result.get("outline_preview"):
             research_config: dict[str, Any] = {
                 "mode": request_config.mode,

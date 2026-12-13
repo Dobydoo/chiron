@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 JSON Utils - JSON parsing and validation utilities
 - Robustly extract JSON from LLM text output
@@ -21,7 +21,7 @@ def extract_json_from_text(text: str) -> Union[Dict[str, Any], List[Any], None]:
     if not text:
         return None
 
-    # 1) Code block
+
     code_block = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text)
     if code_block:
         snippet = code_block.group(1).strip()
@@ -30,13 +30,13 @@ def extract_json_from_text(text: str) -> Union[Dict[str, Any], List[Any], None]:
         except json.JSONDecodeError:
             pass
 
-    # 2) Parse entire text
+
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
 
-    # 3) First JSON value in surrounding prose / adjacent values
+
     decoder = json.JSONDecoder()
     for i, ch in enumerate(text):
         if ch not in "{[":
@@ -49,9 +49,6 @@ def extract_json_from_text(text: str) -> Union[Dict[str, Any], List[Any], None]:
             return parsed
 
     return None
-
-
-# --------- Strict Validation Utilities ---------
 
 
 def ensure_json_dict(data: Any, err: str = "Expected JSON object") -> Dict[str, Any]:

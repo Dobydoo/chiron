@@ -11,16 +11,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-# Coarse channels the UI groups streamed events by. A backend maps each native
-# event onto exactly one of these so the sidebar renders a CLI-faithful trace
-# without knowing whether it came from Claude Code or Codex.
-EVENT_TEXT = "text"  # an assistant message / answer fragment
-EVENT_REASONING = "reasoning"  # the agent's thinking / plan
-EVENT_TOOL = "tool"  # the agent invoked a tool / ran a command
-EVENT_TOOL_RESULT = "tool_result"  # the result of that tool / command
-EVENT_LOG = "log"  # progress / status / stderr — the CLI's incidental logs
-EVENT_RESULT = "result"  # the final answer marker
-EVENT_ERROR = "error"  # the subagent reported a failure
+
+EVENT_TEXT = "text"
+EVENT_REASONING = "reasoning"
+EVENT_TOOL = "tool"
+EVENT_TOOL_RESULT = "tool_result"
+EVENT_LOG = "log"
+EVENT_RESULT = "result"
+EVENT_ERROR = "error"
 
 KNOWN_EVENT_KINDS = frozenset(
     {

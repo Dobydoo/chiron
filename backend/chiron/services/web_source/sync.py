@@ -130,9 +130,7 @@ async def sync_source(
         _record_sync_failure(kb_name, source["id"], base_dir, diff.error)
         return WebSyncResult(ok=False, error=diff.error)
 
-    # Remove deleted raw pages and their file-hash records first. A full
-    # provider rebuild below is required because most providers do not expose
-    # a reliable per-document vector deletion operation.
+
     removed_count = 0
     removal_errors: list[str] = []
     for fname in diff.pages_removed:
@@ -173,7 +171,7 @@ async def sync_source(
         _record_sync_failure(kb_name, source["id"], base_dir, error)
         return WebSyncResult(ok=False, error=error)
 
-    # Persist sync state.
+
     from chiron.knowledge.manager import KnowledgeBaseManager
 
     manager = KnowledgeBaseManager(base_dir=base_dir)
@@ -225,8 +223,6 @@ async def sync_source(
     )
 
 
-# Navigation helpers live in navigation.py now.
-# These aliases keep backward compatibility for existing imports/tests.
 from chiron.services.web_source.navigation import (  # noqa: F401, E402
     build_navigation_manifest as _build_navigation_manifest_impl,
 )

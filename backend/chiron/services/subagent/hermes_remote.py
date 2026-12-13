@@ -167,8 +167,7 @@ class HermesRemoteBackend(SubagentBackend):
             await emit(EVENT_ERROR, result.error, {})
             return result
 
-        # The gateway contract has no attachment upload field. Do not leak
-        # Chiron-local filesystem paths to a remote process.
+
         prompt = question
         try:
             async with self._client(run_config, key) as client:

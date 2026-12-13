@@ -337,7 +337,7 @@ def _apply_linked_retention(
 
     def apply(tx) -> bool:
         progress = tx.progress
-        # Linked evidence schedules with the path's bound strategy, if any.
+
         scheduler = scheduler_for_progress(progress)
         if any(item.evidence_id == attempt_id for item in progress.learning_evidence):
             return False
@@ -352,9 +352,8 @@ def _apply_linked_retention(
         ]
         progress.learning_evidence.append(evidence)
         if any(item.timestamp > evidence.timestamp for item in prior_evidence):
-            # A saved event may be retried after a newer assessment. Rebuild
-            # this objective in evidence order instead of scheduling the old
-            # event as if it had just happened.
+
+
             ordered = sorted(
                 [*prior_evidence, evidence],
                 key=lambda item: (item.timestamp, item.evidence_id),
@@ -435,8 +434,8 @@ async def record_assessment(record: AssessmentRecord) -> AssessmentOutcome:
         store = get_sqlite_session_store()
         existing_attempt = await store.get_assessment_attempt(attempt_id)
         if existing_attempt is not None:
-            # An earlier submission may have had an untrusted mapping removed.
-            # Its immutable event owns the linkage on every retry.
+
+
             item["mastery_path_id"] = str(existing_attempt.get("mastery_path_id") or "")
             item["knowledge_point_id"] = str(existing_attempt.get("knowledge_point_id") or "")
         if (

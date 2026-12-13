@@ -22,7 +22,7 @@ from chiron.services.settings.interface_settings import get_response_language
 from chiron.utils.document_validator import DocumentValidator
 from chiron.utils.error_utils import format_exception_message
 
-# Setup module logger with unified logging system (from config)
+
 config = load_config_with_main("main.yaml", PROJECT_ROOT)
 log_dir = config.get("paths", {}).get("user_log_dir") or config.get("logging", {}).get("log_dir")
 logger = logging.getLogger(__name__)
@@ -41,8 +41,8 @@ async def mimic_exam_questions(*args, **kwargs):
 
 def _mimic_output_dir():
     # Resolved per-call so a per-user PathService (set after auth) routes
-    # generated mimic papers under the caller's own workspace instead of
-    # admin's directory frozen at import time.
+
+
     return get_path_service().get_question_dir() / "mimic_papers"
 
 
@@ -85,15 +85,15 @@ async def websocket_mimic_generate(websocket: WebSocket):
     original_stdout = sys.stdout
 
     try:
-        # 1. Wait for config
+
         data = await websocket.receive_json()
-        mode = data.get("mode", "parsed")  # "upload" or "parsed"
+        mode = data.get("mode", "parsed")
         kb_name = data.get("kb_name", "ai_textbook")
         max_questions = data.get("max_questions")
 
         logger.info(f"Starting mimic generation (mode: {mode}, kb: {kb_name})")
 
-        # 2. Setup Log Queue
+
         log_queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
         task_id = f"question_mimic_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
@@ -112,8 +112,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
 
         pusher_task = asyncio.create_task(log_pusher())
 
-        # 3. Stdout interceptor for capturing prints
-        # ANSI escape sequence pattern for stripping color codes
+
         ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
 
         class StdoutInterceptor:
@@ -125,14 +124,14 @@ async def websocket_mimic_generate(websocket: WebSocket):
             def write(self, message):
                 if self._closed:
                     return
-                # Write to terminal first (with ANSI codes for color)
+
                 try:
                     self.original_stdout.write(message)
                 except Exception:
                     pass
-                # Strip ANSI escape codes before sending to frontend
+
                 clean_message = ANSI_ESCAPE_PATTERN.sub("", message).strip()
-                # Then send to frontend (non-blocking)
+
                 if clean_message:
                     try:
                         event = ProcessLogEvent(
@@ -168,7 +167,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
             pdf_path = None
             paper_dir = None
 
-            # Handle PDF upload mode
+
             if mode == "upload":
                 pdf_data = data.get("pdf_data")
                 pdf_name = data.get("pdf_name", "exam.pdf")
@@ -179,7 +178,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                     )
                     return
 
-                # Decode PDF data first to check size
+
                 try:
                     pdf_bytes = base64.b64decode(pdf_data)
                 except Exception as e:
@@ -188,7 +187,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                     )
                     return
 
-                # Pre-validate filename and file size before writing
+
                 try:
                     safe_name = DocumentValidator.validate_upload_safety(
                         pdf_name, len(pdf_bytes), {".pdf"}
@@ -197,28 +196,28 @@ async def websocket_mimic_generate(websocket: WebSocket):
                     await websocket.send_json({"type": "error", "content": str(e)})
                     return
 
-                # Create batch directory for this mimic session
+
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 pdf_stem = Path(safe_name).stem
                 batch_dir = _mimic_output_dir() / f"mimic_{timestamp}_{pdf_stem}"
                 batch_dir.mkdir(parents=True, exist_ok=True)
 
-                # Save uploaded PDF in batch directory
+
                 pdf_path = batch_dir / safe_name
 
                 await websocket.send_json(
                     {"type": "status", "stage": "upload", "content": f"Saving PDF: {safe_name}"}
                 )
 
-                # Write the validated PDF bytes
+
                 with open(pdf_path, "wb") as f:
                     f.write(pdf_bytes)
 
-                # Additional validation (file readability, etc.)
+
                 try:
                     DocumentValidator.validate_file(pdf_path)
                 except (ValueError, FileNotFoundError, PermissionError) as e:
-                    # Clean up invalid or inaccessible file
+
                     pdf_path.unlink(missing_ok=True)
                     await websocket.send_json({"type": "error", "content": str(e)})
                     return
@@ -232,7 +231,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                 )
                 logger.info(f"Saved and validated uploaded PDF to: {pdf_path}")
 
-                # Pass batch_dir as output directory
+
                 pdf_path = str(pdf_path)
                 output_dir = str(batch_dir)
 
@@ -245,7 +244,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                     return
                 paper_dir = paper_path
 
-                # Create batch directory for parsed mode too
+
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 batch_dir = _mimic_output_dir() / f"mimic_{timestamp}_{Path(paper_path).name}"
                 batch_dir.mkdir(parents=True, exist_ok=True)
@@ -255,7 +254,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                 await websocket.send_json({"type": "error", "content": f"Unknown mode: {mode}"})
                 return
 
-            # Create WebSocket callback for real-time progress updates
+
             async def ws_callback(event_type: str, data: dict):
                 """Send progress updates to the frontend via WebSocket."""
                 try:
@@ -264,7 +263,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                 except Exception as e:
                     logger.debug(f"WebSocket send failed: {e}")
 
-            # Run the complete mimic workflow with callback
+
             await websocket.send_json(
                 {
                     "type": "status",
@@ -285,8 +284,8 @@ async def websocket_mimic_generate(websocket: WebSocket):
                     )
 
             if result.get("success"):
-                # Results are already sent via ws_callback during generation
-                # Just send the final complete signal
+
+
                 total_ref = result.get("total_reference_questions", 0)
                 generated = result.get("generated_questions", [])
                 failed = result.get("failed_questions", [])
@@ -308,7 +307,7 @@ async def websocket_mimic_generate(websocket: WebSocket):
                 logger.error(f"Mimic generation failed: {error_msg}")
 
         finally:
-            # Close interceptor and restore stdout
+
             if "interceptor" in locals():
                 interceptor.close()
             sys.stdout = original_stdout
@@ -325,27 +324,27 @@ async def websocket_mimic_generate(websocket: WebSocket):
         except Exception:
             logger.warning("Failed to send error event to client", exc_info=True)
     finally:
-        # Ensure stdout is always restored
+
         sys.stdout = original_stdout
 
-        # Clean up pusher task
+
         if pusher_task:
             try:
                 pusher_task.cancel()
                 await pusher_task
             except asyncio.CancelledError:
-                pass  # Expected when cancelling
+                pass
             except Exception:
                 pass
 
-        # Drain any remaining items in the queue
+
         try:
             while not log_queue.empty():
                 log_queue.get_nowait()
         except Exception:
             pass
 
-        # Close WebSocket
+
         try:
             await websocket.close()
         except Exception:
@@ -371,11 +370,11 @@ async def websocket_question_generate(websocket: WebSocket):
 
     await websocket.accept()
 
-    # Get task ID manager
+
     task_manager = TaskIDManager.get_instance()
 
     try:
-        # 1. Wait for config
+
         data = await websocket.receive_json()
         requirement = data.get("requirement")
         kb_name = data.get("kb_name", "ai_textbook")
@@ -388,11 +387,11 @@ async def websocket_question_generate(websocket: WebSocket):
                 pass
             return
 
-        # Generate task ID
+
         task_key = f"question_{kb_name}_{hash(str(requirement))}"
         task_id = task_manager.generate_task_id("question_gen", task_key)
 
-        # Send task ID to frontend
+
         try:
             await websocket.send_json({"type": "task_id", "task_id": task_id})
         except (RuntimeError, WebSocketDisconnect):
@@ -403,7 +402,7 @@ async def websocket_question_generate(websocket: WebSocket):
             f"[{task_id}] Starting question generation: {requirement.get('knowledge_point', 'Unknown')}"
         )
 
-        # 2. Initialize Coordinator
+
         path_service = get_path_service()
         output_base = path_service.get_question_batch_dir(task_id)
 
@@ -426,14 +425,14 @@ async def websocket_question_generate(websocket: WebSocket):
             output_dir=str(output_base),
         )
 
-        # 3. Setup Log Queue for WebSocket streaming
+
         log_queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
 
         def emit_process_log(event: ProcessLogEvent) -> None:
             loop.call_soon_threadsafe(log_queue.put_nowait, event.to_dict())
 
-        # WebSocket callback for coordinator to send structured updates
+
         async def ws_callback(data: dict):
             try:
                 await log_queue.put(data)
@@ -442,7 +441,7 @@ async def websocket_question_generate(websocket: WebSocket):
 
         coordinator.set_ws_callback(ws_callback)
 
-        # 4. Define background pusher for logs
+
         async def log_pusher():
             while True:
                 entry = await log_queue.get()
@@ -454,7 +453,7 @@ async def websocket_question_generate(websocket: WebSocket):
 
         pusher_task = asyncio.create_task(log_pusher())
 
-        # 5. Run generation while streaming logs bound to this task.
+
         try:
             with bind_log_context(task_id=task_id, capability="deep_question", sink="ui"):
                 with capture_process_logs(emit_process_log, task_id=task_id):
@@ -464,7 +463,7 @@ async def websocket_question_generate(websocket: WebSocket):
                         logger.debug("WebSocket closed, stopping question generation")
                         return
 
-                    # Extract fields from requirement dict
+
                     user_topic = (
                         requirement.get("knowledge_point", "")
                         if isinstance(requirement, dict)
@@ -494,7 +493,7 @@ async def websocket_question_generate(websocket: WebSocket):
                         question_type=question_type,
                     )
 
-                    # Send batch summary
+
                     try:
                         await websocket.send_json(
                             {
@@ -512,13 +511,12 @@ async def websocket_question_generate(websocket: WebSocket):
                             f"Question generation had failures: {batch_result.get('failed', 0)} failed"
                         )
 
-                    # Wait for any pending messages in the queue to be sent
-                    # Give the pusher a moment to process remaining messages
+
                     await asyncio.sleep(0.1)
                     while not log_queue.empty():
                         await asyncio.sleep(0.05)
 
-                    # Send complete signal
+
                     try:
                         await websocket.send_json({"type": "complete"})
                         logger.info(f"[{task_id}] Question generation completed")
@@ -532,7 +530,7 @@ async def websocket_question_generate(websocket: WebSocket):
             logger.error(f"Question generation error: {error_msg}")
             logger.error(f"Error traceback:\n{error_traceback}")
 
-            # Log additional context if available
+
             try:
                 context_result = locals().get("batch_result")
                 if context_result is not None:

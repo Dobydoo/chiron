@@ -7,7 +7,7 @@ Simple provider registration system for LLM providers.
 
 from collections.abc import Callable
 
-# Global registry for LLM providers
+
 _provider_registry: dict[str, type] = {}
 
 

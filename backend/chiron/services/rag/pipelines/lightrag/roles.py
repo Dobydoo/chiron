@@ -47,8 +47,8 @@ def resolve_selection(
     apply_allowed_llm_selection(selection.to_dict())
     config = resolve_llm_config_for_selection(selection)
     if provider_default and selection.reasoning_effort is None:
-        # Empty explicitly omits provider reasoning controls; None retains the
-        # legacy resolver defaults when restoring an older pinned index.
+
+
         config = config.model_copy(update={"reasoning_effort": ""})
     option = next(
         (
@@ -120,7 +120,7 @@ def resolve_query_roles() -> dict[str, RoleCall]:
     limits = runtime_limits(settings)
     owner = get_current_user()
     result = {}
-    # The legacy resolver is intentionally used only for old-format settings.
+
     legacy = resolve_lightrag_query_llm_config() if models is None else None
     for role in ("keyword", "query"):
         config = (

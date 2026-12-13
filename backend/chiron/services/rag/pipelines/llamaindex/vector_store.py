@@ -44,9 +44,7 @@ logger = logging.getLogger(__name__)
 BACKEND_FAISS = "faiss"
 BACKEND_SIMPLE = "simple"
 
-# The default vector store is always persisted under this filename, whether it
-# holds a SimpleVectorStore JSON document or a binary FAISS index. The first
-# byte disambiguates the two: "{" => JSON/simple, anything else => FAISS.
+
 DEFAULT_VECTOR_STORE_FILENAME = f"{DEFAULT_VECTOR_STORE}{NAMESPACE_SEP}vector_store.json"
 
 _COSINE_FAISS_CLS: Optional[type] = None

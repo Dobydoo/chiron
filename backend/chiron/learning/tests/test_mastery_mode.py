@@ -64,9 +64,6 @@ async def _build(path_id, mode=OUTLINE):
     )
 
 
-# ── the table itself ───────────────────────────────────────────────────────
-
-
 def test_changing_the_map_belongs_to_outline_alone():
     for tool in ("mastery_build", "mastery_revise"):
         assert owning_modes(tool) == (OUTLINE,), tool
@@ -113,11 +110,8 @@ def test_a_conversation_that_never_recorded_a_mode_is_not_restricted():
     assert enforced_mode("something_new") is None
     for tool in MASTERY_TOOL_NAMES:
         assert tool_is_allowed(tool, None), tool
-    # …while the mode shown and framed with still has to be *something*.
+
     assert normalize_mode(None) == STUDY
-
-
-# ── enforcement, driven through the real tools ─────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -145,7 +139,7 @@ async def test_a_study_mode_conversation_cannot_replace_the_agreed_outline(path_
     )
     assert refused.success is False
     assert "'outline'" in refused.content
-    # …and the agreed outline is untouched.
+
     status = json.loads(
         (
             await MasteryStatusTool().execute(_mastery_path_id=path_id, _mastery_session_mode=STUDY)
@@ -214,9 +208,6 @@ async def test_review_may_re_examine_something_already_mastered_even_when_not_du
     assert again.success is True
 
 
-# ── switching ──────────────────────────────────────────────────────────────
-
-
 @pytest.mark.asyncio
 async def test_switching_mode_rebinds_the_live_turn_and_returns_the_new_framing(path_id):
     await _build(path_id)
@@ -232,8 +223,8 @@ async def test_switching_mode_rebinds_the_live_turn_and_returns_the_new_framing(
     assert payload["status"] == "switched"
     assert payload["previous_mode"] == OUTLINE and payload["mode"] == STUDY
     assert bound == [STUDY]
-    # The system prompt above still frames the mode the turn opened in, so the
-    # new one has to travel down inside the result.
+
+
     assert payload["instructions"].strip()
 
 
@@ -314,9 +305,6 @@ async def test_revising_is_reachable_from_a_lesson_by_switching(path_id):
     assert [kp["name"] for kp in json.loads(revised.content)["knowledge_points"]] == ["加噪调度"]
 
 
-# ── standing inside a goal the learner just created ────────────────────────
-
-
 async def _create_goal(path_id, *, goal: str, name: str = "中国近代史"):
     """A goal made the way the wizard makes one: named, with a stated goal,
     and deliberately without an outline."""
@@ -360,7 +348,7 @@ async def test_a_freshly_created_goal_is_never_reported_as_belonging_nowhere(pat
     "no outline" as "this conversation is not on a path", listed the five goals
     the learner had built before, and asked which one they meant — while
     standing inside the one they had just created."""
-    # Two other goals exist, which is what used to trigger the "pick one" path.
+
     await _build("other_a")
     await _build("other_b")
     await _create_goal(path_id, goal="我想学习中国近代史")
@@ -375,7 +363,7 @@ async def test_a_freshly_created_goal_is_never_reported_as_belonging_nowhere(pat
     assert "中国近代史" in message
     assert "我想学习中国近代史" in message
     assert "mastery_build" in message
-    # …and none of the invitations that sent it wandering.
+
     assert "mastery_switch" not in message
     assert "which one they mean" not in message
 
@@ -411,9 +399,6 @@ async def test_a_built_goal_reports_its_identity_too(path_id):
     assert status["path_id"] == path_id
 
 
-# ── what the prompt has to keep saying ─────────────────────────────────────
-
-
 def _pack(language: str) -> dict:
     import yaml
 
@@ -432,7 +417,7 @@ def test_study_never_offers_to_do_the_reviewing_itself(
     for language in ("zh", "en"):
         study = _pack(language)["session"]["study"]
         assert "mastery_status" in study
-        # It may say due reviews are visible; it may not say study does them.
+
         assert "surfaces due reviews itself" not in study
         assert "到期复习项它会自己告诉你" not in study
         assert "review" in study

@@ -124,7 +124,7 @@ class CodeBuddyHTTPProvider(OpenAICompatProvider):
         on_reasoning_delta: Callable[[str], Awaitable[None]] | None = None,
         **kwargs: Any,
     ) -> LLMResponse:
-        # Session affinity is SDK-only; strip it so OpenAI client kwargs stay clean.
+
         kwargs.pop("chiron_session_id", None)
         await self._ensure_auth()
         try:
@@ -177,12 +177,7 @@ class CodeBuddyHTTPProvider(OpenAICompatProvider):
             **kwargs,
         )
 
-    # Deliberately does not declare ``on_tool_args_delta``. The runtime probes
-    # for that parameter by name (``_provider_streams_tool_args``) and only
-    # hands the callback to a provider that opts in; this one forwards unknown
-    # keywords into the request body, so declaring it without implementing the
-    # streaming would serialise a function into an API call. Not opting in
-    # simply keeps the old behaviour: tool calls arrive whole.
+
     async def chat_stream(  # type: ignore[override]
         self,
         messages: list[dict[str, Any]],

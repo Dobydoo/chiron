@@ -28,11 +28,6 @@ def _metadata(event: dict[str, Any]) -> dict[str, Any]:
     return metadata if isinstance(metadata, dict) else {}
 
 
-#: Tool-metadata keys an interactive card travels under: the generic
-#: ``ask_user`` one and the mastery course's own question card. A card is the
-#: one trace row a settled message cannot be rendered without, so both have to
-#: be named here — a preview that drops one leaves the learner looking at a
-#: question they can no longer answer.
 _CARD_METADATA_KEYS = ("ask_user", "mastery_question")
 
 
@@ -104,7 +99,7 @@ def compact_trace_preview(
         for index, event in enumerate(events)
         if isinstance(event, dict) and _is_semantic(event)
     ]
-    # Cards, results, errors, and terminal state outrank ordinary trace rows.
+
     # Keep the most recent critical rows, then fill toward the turn's tail.
     critical = {index for index, event in semantic if _is_critical(event)}
     if len(critical) > max_events:
@@ -116,11 +111,8 @@ def compact_trace_preview(
             break
         selected_indices.add(index)
     selected = [(index, event) for index, event in semantic if index in selected_indices]
-    # The byte budget is spent in rank order, not in time order: the rows a
-    # settled message cannot render without first, then the others from the
-    # tail back. Spending it in time order let a turn's early tool results —
-    # a quiz that fetched two web pages — use it all up, and the result that
-    # carries the quiz itself was the row left out.
+
+
     ranked = sorted(
         selected,
         key=lambda row: (row[0] not in critical, -row[0]),

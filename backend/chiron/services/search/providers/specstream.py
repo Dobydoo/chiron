@@ -62,8 +62,8 @@ class SpecStreamProvider(BaseSearchProvider):
 
         data = resp.json().get("data") or {}
         cap = max(1, int(max_results))
-        # The answer is written only when two sites print the value (or the
-        # vote rates it likelier than not); rows keep every candidate found.
+
+
         answer = str((data.get("answer") or {}).get("value") or "")
         rows = (data.get("rows") or [])[:cap]
         sources = (data.get("sources") or [])[:cap]
@@ -103,8 +103,8 @@ class SpecStreamProvider(BaseSearchProvider):
             metadata["request_id"] = data["request_id"]
         if data.get("took_ms") is not None:
             metadata["took_ms"] = data["took_ms"]
-        # On a list request the rows are the results the query asked for;
-        # nothing else in the standard response shape carries them.
+
+
         if rows:
             metadata["rows"] = [
                 {

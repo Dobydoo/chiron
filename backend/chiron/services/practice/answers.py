@@ -29,8 +29,8 @@ def check_answer(entry: dict, answer: str) -> bool | None:
         or not expected
         or kind in {"qualitative", "short_answer", "essay", "free_response", "speaking"}
     ):
-        # Listening with options grades like multiple choice below;
-        # listening without options and speaking are rubric/self rated.
+
+
         return None
 
     def folded(text: str) -> str:
@@ -56,5 +56,5 @@ def check_answer(entry: dict, answer: str) -> bool | None:
 
     expected_keys, actual_keys = keys(expected), keys(answer)
     if not expected_keys or not expected_keys <= options.keys():
-        return None  # A malformed legacy answer key must never invent a grade.
+        return None
     return bool(actual_keys) and actual_keys == expected_keys

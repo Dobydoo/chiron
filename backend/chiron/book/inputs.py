@@ -28,11 +28,6 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Output container
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 @dataclass
 class IdeationContext:
     """Structured text+metadata bundle consumed by Stage 1 (Ideation)."""
@@ -78,11 +73,6 @@ class IdeationContext:
             sections.append("[Knowledge Sources]\n(no knowledge bases attached)")
 
         return "\n\n".join(sections)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _clip_text(value: str, limit: int) -> str:
@@ -209,7 +199,7 @@ async def _resolve_notebook_context(
         context = await agent.analyze(user_question=user_intent, records=records)
     except Exception as exc:
         logger.warning(f"NotebookAnalysisAgent failed: {exc}; using raw record summary fallback")
-        # Fallback: list titles/summaries so we still inject *something*
+
         lines = []
         for record in records[:8]:
             title = str(record.get("title") or record.get("id") or "(untitled)")
@@ -287,11 +277,6 @@ async def _resolve_question_notebook(
             blocks.append("## Picked entries\n" + "\n".join(loose))
 
     return "\n\n".join(blocks), len(seen)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Public API
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _normalize_chat_selections(

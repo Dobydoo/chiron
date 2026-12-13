@@ -42,11 +42,10 @@ logger = logging.getLogger(__name__)
 
 CHANNEL = "weixin"
 
-#: WeChat's own codes expire in well under this; the ceiling exists so an
-#: abandoned tab cannot pin a session forever.
+
 _SESSION_TTL_SECONDS = 10 * 60
-#: A code that expired mid-scan is re-issued this many times before the attempt
-#: is declared over, mirroring the channel's own MAX_QR_REFRESH_COUNT.
+
+
 _MAX_REFRESHES = 3
 
 _DEFAULT_BASE_URL = "https://ilinkai.weixin.qq.com"
@@ -130,8 +129,8 @@ def _public(attempt: _Attempt, session_id: str) -> dict[str, Any]:
         "status": attempt.status,
         "error": attempt.error,
         "expires_in": max(0, int(_SESSION_TTL_SECONDS - (_now() - attempt.created_at))),
-        # Carried on every reply because an expired code is silently replaced:
-        # the browser must redraw, and polling is the only time it hears about it.
+
+
         "scan_payload": attempt.scan_payload,
     }
 
@@ -193,7 +192,7 @@ async def poll_login(partner_id: str, session_id: str) -> dict[str, Any]:
             )
     except Exception as exc:
         if is_retryable_poll_error(exc):
-            # Not a verdict — the browser polls again in a moment.
+
             return _public(attempt, session_id)
         logger.warning("weixin QR poll failed for %s: %s", partner_id, exc, exc_info=True)
         attempt.status = "error"
@@ -215,9 +214,8 @@ async def _apply_outcome(attempt: _Attempt, outcome: QrOutcome) -> None:
             attempt.poll_base_url = outcome.poll_base_url
         return
     if outcome.status in {"waiting", "unknown"}:
-        # `unknown` is a status this build does not recognise, not a failure:
-        # keep the attempt alive so a new WeChat status string cannot end a
-        # login that is actually still in progress.
+
+
         attempt.status = "waiting"
         return
     if outcome.status == "expired":
@@ -245,7 +243,7 @@ async def _apply_outcome(attempt: _Attempt, outcome: QrOutcome) -> None:
             return
         attempt.status = "confirmed"
         return
-    # `error` — WeChat confirmed the scan but handed back no token.
+
     attempt.status = "error"
     attempt.error = "WeChat confirmed the scan but returned no bot token."
 
@@ -299,9 +297,8 @@ async def _persist_token(partner_id: str, outcome: QrOutcome) -> None:
     if outcome.base_url:
         entry["base_url"] = outcome.base_url
     entry["enabled"] = True
-    # An empty allow_from means "deny everyone" and ChannelManager skips the
-    # listener entirely. A QR-created binding must be usable immediately;
-    # owners can narrow this list after the first message reveals an id.
+
+
     entry["allow_from"] = [item for item in entry.get("allow_from", []) or [] if item] or ["*"]
     channels[CHANNEL] = entry
     existing.channels = channels

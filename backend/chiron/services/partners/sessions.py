@@ -26,13 +26,6 @@ _HISTORY_MAX_CHARS = 24_000
 _ARCHIVE_PREFIX = "_archived_"
 
 
-# Each chat platform names its own conversation kinds, and the channels
-# already carry that word inbound: Feishu sends ``chat_type`` ("group" /
-# "p2p"), Slack and Mattermost send ``channel_type`` ("im"; "D" / "O" / "P" /
-# "G"). This is the one place those vocabularies become the two words a
-# reader of the conversation list cares about. A value not listed here — a
-# channel that says nothing, or says something new — yields "", and the list
-# stays silent rather than guessing.
 _CONVERSATION_SCOPES: dict[str, dict[str, str]] = {
     "feishu": {"group": "group", "p2p": "direct"},
     "slack": {"im": "direct", "channel": "group", "group": "group", "mpim": "group"},
@@ -81,12 +74,6 @@ class PartnerSessionStore:
     def is_archived_key(session_key: str) -> bool:
         return safe_filename(session_key).startswith(_ARCHIVE_PREFIX)
 
-    # ── session metadata (archived flag) ──────────────────────────
-    #
-    # The web app drives session lifecycle by key (resume / delete / branch),
-    # so a web session is archived with a soft flag in this sidecar rather than
-    # renamed — the file keeps its key and stays resumable. IM still uses the
-    # rename-based ``archive()`` to free a chat's fixed key for a fresh start.
 
     @property
     def _index_path(self) -> Path:
@@ -109,17 +96,11 @@ class PartnerSessionStore:
             )
 
     def _stem(self, session_key: str) -> str:
-        # Single source of truth for key → on-disk stem. ``safe_filename``
-        # neutralizes path separators (so a key can't escape the sessions dir);
-        # we additionally strip leading/trailing dots and fall back to
-        # ``default`` so a degenerate key (empty, ``.`` / ``..``) can't produce a
+
+
         # hidden or dots-only file. NOTE: safe_filename is intentionally lossy —
-        # ``:`` and ``/`` both fold to ``_`` — so keys differing only in unsafe
-        # characters share a file. Callers build keys from safe components (uuid
-        # hex, slugged ascii ids), so that collision is unreachable in practice;
-        # making the mapping injective would rename every existing session file
-        # (``web:<id>`` → ``web_<id>.jsonl``) and orphan history, so it is left
-        # as-is deliberately.
+
+
         return safe_filename(session_key).strip(".") or "default"
 
     def is_archived(self, session_key: str) -> bool:
@@ -176,7 +157,6 @@ class PartnerSessionStore:
         self.set_archived(source_key, True)
         return self._session_summary(dest)
 
-    # ── write ─────────────────────────────────────────────────────
 
     def append(
         self,
@@ -201,10 +181,10 @@ class PartnerSessionStore:
             record["channel"] = channel
         if sender_id:
             record["sender_id"] = sender_id
-        # Which conversation on the platform this turn came from. Written here
+
         # because the channel knows it authoritatively at delivery time and
-        # nothing downstream can recover it: the conversation list showed every
-        # Feishu group exactly like a DM (#1229).
+
+
         if chat_id:
             record["chat_id"] = chat_id
         if scope:
@@ -213,9 +193,8 @@ class PartnerSessionStore:
             record["metadata"] = metadata
         if attachments:
             record["attachments"] = attachments
-        # The turn's trace (thinking / tool calls / narration) so the web chat
-        # can rehydrate the collapsible "Done" activity after a refresh — the
-        # IM channels never read it back, but it costs only storage there.
+
+
         if events:
             record["events"] = events
         line = json.dumps(record, ensure_ascii=False)
@@ -262,7 +241,6 @@ class PartnerSessionStore:
 
         return self._session_summary(archive_path)
 
-    # ── read ──────────────────────────────────────────────────────
 
     def _read_records(self, session_key: str) -> list[dict[str, Any]]:
         path = self._path(session_key)

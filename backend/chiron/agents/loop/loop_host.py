@@ -167,8 +167,8 @@ class AgentLoopHost:
             tool_choice=self.pipeline.initial_tool_choice if first else None,
         )
         if str(self.result.finish_reason or "").strip().lower() == CONTEXT_LENGTH_EXCEEDED_FINISH:
-            # The input context is full, so resuming (``continue_truncated``) would
-            # resend the same history. Finish the round and tell the reader why.
+
+
             await self.warning(
                 "notices.context_length_exceeded",
                 (
@@ -341,8 +341,8 @@ class AgentLoopHost:
                 if result.deferred_chunk_metadata is None and result.visible_text:
                     self.continued.append(result.visible_text)
                     self.messages.append(values._assistant_round_message(result))
-                    # An additive notice may include the original answer. That
-                    # answer is already on screen, so publish only the addition.
+
+
                     if result.visible_text in self.override:
                         before, _, after = self.override.partition(result.visible_text)
                         self.override = (before + after).strip()

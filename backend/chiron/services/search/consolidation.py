@@ -19,15 +19,9 @@ from .types import WebSearchResponse
 _logger = logging.getLogger(__name__)
 
 
-# =============================================================================
-# PROVIDER-SPECIFIC TEMPLATES
-# =============================================================================
-# Only providers that return raw SERP results (supports_answer=False) need templates.
-# AI providers (Perplexity, Tavily, Baidu, Exa) already generate answers.
 PROVIDER_TEMPLATES = {
-    # -------------------------------------------------------------------------
-    # SERPER TEMPLATE
-    # -------------------------------------------------------------------------
+
+
     "serper": """{% if knowledge_graph %}
 ## {{ knowledge_graph.title }}{% if knowledge_graph.type %} ({{ knowledge_graph.type }}){% endif %}
 
@@ -74,9 +68,8 @@ PROVIDER_TEMPLATES = {
 ---
 *Related searches: {% for rs in related_searches[:5] %}{{ rs.query }}{% if not loop.last %}, {% endif %}{% endfor %}*
 {% endif %}""",
-    # -------------------------------------------------------------------------
-    # JINA TEMPLATE
-    # -------------------------------------------------------------------------
+
+
     "jina": """### Search Results for "{{ query }}"
 
 {% for result in results[:max_results] %}
@@ -114,9 +107,8 @@ PROVIDER_TEMPLATES = {
 - ![{{ alt }}]({{ src }})
 {% endfor %}
 {% endif %}""",
-    # -------------------------------------------------------------------------
-    # SERPER SCHOLAR TEMPLATE
-    # -------------------------------------------------------------------------
+
+
     "serper_scholar": """### Academic Results for "{{ query }}"
 
 {% for result in results[:max_results] %}
@@ -164,7 +156,7 @@ class AnswerConsolidator:
         self.custom_template = custom_template
         self.llm_config = llm_config or {}
         self.max_results = max_results
-        self.jinja_env = Environment(loader=BaseLoader(), autoescape=autoescape)  # nosec B701
+        self.jinja_env = Environment(loader=BaseLoader(), autoescape=autoescape)
 
         if self.custom_template is not None and autoescape:
             _logger.warning(
@@ -210,7 +202,7 @@ class AnswerConsolidator:
 
         Each provider has unique response fields that we extract from metadata.
         """
-        # Base context (common to all providers)
+
         context: dict[str, Any] = {
             "query": response.query,
             "provider": response.provider,
@@ -242,22 +234,18 @@ class AnswerConsolidator:
             "timestamp": response.timestamp,
         }
 
-        # Extract provider-specific metadata
+
         metadata = response.metadata or {}
         provider_lower = response.provider.lower()
 
-        # -----------------------------------------------------------------
-        # SERPER-specific context
-        # -----------------------------------------------------------------
+
         if provider_lower == "serper":
             context["knowledge_graph"] = metadata.get("knowledgeGraph")
             context["answer_box"] = metadata.get("answerBox")
             context["people_also_ask"] = metadata.get("peopleAlsoAsk")
             context["related_searches"] = metadata.get("relatedSearches")
 
-        # -----------------------------------------------------------------
-        # JINA-specific context
-        # -----------------------------------------------------------------
+
         elif provider_lower == "jina":
             context["links"] = metadata.get("links", {})
             context["images"] = metadata.get("images", {})
@@ -268,17 +256,17 @@ class AnswerConsolidator:
         """Render results using Jinja2 template or fallback to simple formatting"""
         _logger.debug(f"Building template context for {response.provider}")
 
-        # Get template (auto-detect provider-specific if not explicitly set)
+
         template_str = self._get_template_for_provider(response.provider)
 
-        # Fallback: if no template available, use simple result formatting
+
         if template_str is None:
             _logger.info(f"Using fallback simple formatting for {response.provider}")
             return self._format_simple_results(response)
 
         template = self.jinja_env.from_string(template_str)
 
-        # Build context with provider-specific fields
+
         context = self._build_provider_context(response)
         _logger.debug(
             f"Context has {len(context.get('results', []))} results, {len(context.get('citations', []))} citations"

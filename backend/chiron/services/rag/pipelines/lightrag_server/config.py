@@ -17,10 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-# LightRAG's ``/query`` retrieval modes. ``bypass`` is intentionally omitted: it
-# skips retrieval entirely, which is meaningless for a knowledge base. ``mix``
-# (knowledge-graph + vector + chunks) is the server's own default and the safest
-# general choice, matching the shared per-KB ``search_mode`` default.
+
 SUPPORTED_MODES = ("naive", "local", "global", "hybrid", "mix")
 DEFAULT_MODE = "mix"
 

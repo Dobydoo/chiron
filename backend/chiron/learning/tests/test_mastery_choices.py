@@ -23,8 +23,6 @@ from chiron.capabilities.mastery.choices import (
     split_label_and_body,
 )
 
-# ── read_option_objects ─────────────────────────────────────────────────────
-
 
 def test_read_option_objects_defers_plain_strings_to_the_legacy_path():
     """A list of strings needs group inference, which parse_options owns."""
@@ -116,9 +114,6 @@ def test_split_label_and_body_leaves_unlabelled_text_whole():
     assert split_label_and_body("first answer") == ("", "first answer")
 
 
-# ── parse_options ────────────────────────────────────────────────────────────
-
-
 def test_parse_options_reads_labelled_bodies():
     assert parse_options(["A: first", "B) second", "C、third"]) == {
         "A": "first",
@@ -165,9 +160,6 @@ def test_parse_options_reads_malformed_labels_positionally():
     }
 
 
-# ── option_label_intent ──────────────────────────────────────────────────────
-
-
 def test_option_label_intent_reads_labels_that_start_at_a():
     assert option_label_intent(["A: first", "B: second"]) == ["A", "B"]
     assert option_label_intent(["A: first", "A: second", "B: third"]) == ["A", "A", "B"]
@@ -182,9 +174,6 @@ def test_canonical_labels_is_the_well_formed_set():
     assert canonical_labels(3) == {"A", "B", "C"}
 
 
-# ── has_option_bodies ────────────────────────────────────────────────────────
-
-
 def test_has_option_bodies_true_for_real_text():
     assert has_option_bodies({"A": "first", "B": "second"}) is True
 
@@ -195,9 +184,6 @@ def test_has_option_bodies_false_for_bare_labels():
 
 def test_has_option_bodies_false_when_fewer_than_two():
     assert has_option_bodies({"A": "only one"}) is False
-
-
-# ── resolve_answer ───────────────────────────────────────────────────────────
 
 
 def test_resolve_answer_accepts_direct_label():
@@ -255,8 +241,8 @@ def test_resolve_choice_submission_reads_a_typed_answer():
     assert resolve_choice_submission("选C", options) == "C"
     assert resolve_choice_submission("答案是 C", options) == "C"
     assert resolve_choice_submission("C。", options) == "C"
-    # Spacing differences between the card and the stored body are not a
-    # different answer.
+
+
     assert resolve_choice_submission("3x²-5x-8=0", options) == "C"
 
 
@@ -276,9 +262,6 @@ def test_readable_choice_answer_requires_selection_intent_not_a_label_mention():
     assert not is_readable_choice_answer("为什么 B 不对？", options)
     assert not is_readable_choice_answer("Can you explain B", options)
     assert not is_readable_choice_answer("B or C", options)
-
-
-# ── recover_options_from_turn ────────────────────────────────────────────────
 
 
 class _FakeStore:

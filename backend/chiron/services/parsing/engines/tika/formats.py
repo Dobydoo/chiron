@@ -14,12 +14,10 @@ from .._versions import version_at_least
 
 MIN_TIKA_VERSION = "4.0.0"
 
-# Common filename extensions for the standard Tika 4 parser distribution.
-# MIME types with no conventional suffix remain usable through direct/CLI
-# ingestion because the Tika adapter itself does not pre-filter extensions.
+
 TIKA_4_0_0_KNOWN_FORMATS = frozenset(
     {
-        # Documents, publishing, Office, OpenDocument and iWork
+
         ".pdf",
         ".epub",
         ".ibooks",
@@ -85,7 +83,7 @@ TIKA_4_0_0_KNOWN_FORMATS = frozenset(
         ".mif",
         ".hwp",
         ".hwpx",
-        # Web, feeds, mail and plain/structured text
+
         ".html",
         ".htm",
         ".xhtml",
@@ -109,7 +107,7 @@ TIKA_4_0_0_KNOWN_FORMATS = frozenset(
         ".tmx",
         ".xlf",
         ".xliff",
-        # Archives and packages
+
         ".zip",
         ".tar",
         ".tar.gz",
@@ -128,7 +126,7 @@ TIKA_4_0_0_KNOWN_FORMATS = frozenset(
         ".jar",
         ".war",
         ".ear",
-        # Images, drawings and design files
+
         ".bmp",
         ".gif",
         ".heic",
@@ -148,7 +146,7 @@ TIKA_4_0_0_KNOWN_FORMATS = frozenset(
         ".emf",
         ".xcf",
         ".bpg",
-        # Audio and video
+
         ".aif",
         ".aiff",
         ".au",
@@ -174,7 +172,7 @@ TIKA_4_0_0_KNOWN_FORMATS = frozenset(
         ".mpg",
         ".mkv",
         ".webm",
-        # CAD, science, database, fonts, crypto and executables
+
         ".dwg",
         ".dgn",
         ".dbf",

@@ -46,8 +46,6 @@ class ErrorType(str, Enum):
         return cls(mapped) if mapped else None
 
 
-# Stages removed in the Mastery Path simplification are mapped onto the nearest
-# surviving stage so progress persisted by the older engine still deserializes.
 _STAGE_LEGACY: dict[str, str] = {
     "diagnostic_phase1": "diagnostic",
     "diagnostic_phase2": "diagnostic",
@@ -85,10 +83,10 @@ class KnowledgePoint(BaseModel):
     name: str
     type: KnowledgeType
     module_id: str
-    # Required objectives, not a presentation order. Empty on legacy paths.
+
     prerequisite_ids: list[str] = Field(default_factory=list)
-    # Selected non-goal sources that justify this objective. They are curriculum
-    # provenance, not proof of factual correctness or retrieval permission.
+
+
     topic_source_ids: list[str] = Field(default_factory=list)
     required_visual_tasks: list[
         Literal["identification", "relationship", "table_graph", "comparison"]
@@ -102,12 +100,8 @@ class LearningModule(BaseModel):
     name: str
     order: int
     pass_threshold: float = 0.7
-    # What this module is *for*, in one sentence, written when the outline was
-    # designed. Two things read it: the learner, who otherwise sees a bare noun
-    # where a purpose belongs, and ``mastery_revise``, which may only reshape
-    # knowledge points in ways this sentence still covers. Empty means an
-    # outline built before the field existed — every reader degrades to the
-    # module name, so no migration is needed.
+
+
     objective: str = ""
     knowledge_points: list[KnowledgePoint] = Field(default_factory=list)
 
@@ -133,8 +127,8 @@ class QuizAttempt(BaseModel):
     self_attribution: str = ""
     mastery_estimate: float = 0.0
     timestamp: float = Field(default_factory=time.time)
-    # Invalid questions / wrong answer keys are kept for audit, but voided
-    # attempts are excluded from mastery, errors, and spaced repetition.
+
+
     voided: bool = False
     void_reason: str = ""
     independent: bool = True
@@ -207,9 +201,8 @@ class RepetitionState(BaseModel):
     consecutive_correct: int = 0
     consecutive_wrong: int = 0
     next_review_at: float
-    # Retention fields. Absent on state written before adaptive SRS; defaults
-    # keep old JSON loadable. ``stability == 0`` means "never hydrated" —
-    # the scheduler fills it from ``interval_index`` without changing due time.
+
+
     difficulty: float = 0.3
     stability: float = 0.0
     retrievability: float = 1.0
@@ -217,9 +210,8 @@ class RepetitionState(BaseModel):
     review_count: int = 0
     lapse_count: int = 0
     last_review_at: float | None = None
-    # The review (or initial schedule) that set ``next_review_at``. Practice
-    # inside one session updates ``last_review_at`` but keeps this anchor, so
-    # changing the target cannot silently postpone a previously due review.
+
+
     last_scheduled_at: float | None = None
     scheduled_after_failure: bool = False
 
@@ -239,9 +231,6 @@ class ReviewTask(BaseModel):
     evidence_id: str = ""
 
 
-#: One review round's interval is measured in days. Zero is only meaningful as
-#: the first round ("review again today"); later rounds must be positive so a
-#: strategy cannot pin a learner into an endless same-day loop.
 _REVIEW_INTERVAL_MAX_DAYS = 365
 _REVIEW_INTERVAL_MAX_ROUNDS = 16
 _TEMPLATE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-_]{1,63}$")
@@ -290,8 +279,8 @@ class ReviewStrategyTemplate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     description: str = Field(default="", max_length=500)
     builtin: bool = False
-    #: Optional recall target applied when the strategy is bound to a path.
-    #: ``None`` keeps the path's existing ``desired_retention``.
+
+
     desired_retention: float | None = Field(default=None, ge=0.7, le=0.99, allow_inf_nan=False)
     intervals: dict[KnowledgeType, list[StrictInt]]
     created_at: float = Field(default_factory=time.time)
@@ -391,27 +380,23 @@ class PendingQuestion(BaseModel):
     question_type: str = "short"
     expected_answer: str = ""
     options: list[PendingOption] = Field(default_factory=list)
-    # Reference explanation and difficulty, captured when the question is
-    # posed. Server-side like ``expected_answer`` — ``public_pending_question``
-    # never projects them, so an explanation cannot leak the answer into the
-    # card the learner is about to answer. They travel with the attempt into
-    # the question bank, which is what makes a mastery mistake reviewable
-    # later instead of a bare right/wrong.
+
+
     explanation: str = ""
     difficulty: str = ""
-    # Server-side provenance snapshot; never projected onto an answer card.
+
     source_evidence: dict[str, Any] = Field(default_factory=dict)
-    # Server-owned exposure evidence, independent of visual-task metadata.
-    # Never included in the learner's question/answer-key projection.
+
+
     assistance_used: bool = False
-    # Native registration identity; later teaching must not contaminate an
-    # unrelated question merely because it cites the same physical page.
+
+
     assistance_context: dict[str, str] = Field(default_factory=dict)
     created_at: float = Field(default_factory=time.time)
     visual_context: dict[str, Any] = Field(default_factory=dict)
     accepted_answers: list[str] = Field(default_factory=list)
-    # One active interaction can present multiple independent questions. The
-    # parent owns lifecycle only; answer keys and credit remain on its leaves.
+
+
     questions: list[PendingQuestion] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -542,15 +527,15 @@ class TopicSourceKind(str, Enum):
     NOTEBOOK = "notebook"
     KNOWLEDGE_BASE = "knowledge_base"
     FILE = "file"
-    #: One chat session. ``source_id`` is its session id, or a
-    #: ``partner:{pid}:{session_key}`` reference for a study partner's.
+
+
     CHAT = "chat"
-    #: One question-bank entry — a question the learner has already answered.
-    #: ``source_id`` is its numeric entry id.
+
+
     QUESTION_BANK = "question_bank"
-    #: One Co-Writer draft. ``source_id`` is the document id.
+
     COWRITER = "cowriter"
-    #: One partner-group conversation, as ``{group_id}:{session_key}``.
+
     PARTNER_GROUP = "partner_group"
 
 
@@ -656,20 +641,19 @@ class LearnerProfile(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    #: What they can already do — where the route should start, and where
-    #: ``probe`` should aim.
+
     prior_knowledge: str = ""
-    #: What "done" means to them. "Read papers in the field" and "implement it
-    #: myself" are different routes over the same subject.
+
+
     target_level: str = ""
-    #: How much time they have. Sizes the outline.
+
     time_budget: str = ""
-    #: How they want it taught — language, worked examples over prose,
-    #: intuition before formalism.
+
+
     preferences: str = ""
-    #: Explicit sequencing preference. Existing paths keep the diagnostic default.
+
     teaching_strategy: Literal["probe_first", "teach_first"] = "probe_first"
-    #: Anything else worth carrying that the four fields above do not hold.
+
     notes: str = ""
     teaching_preferences: dict[str, TeachingPreference] = Field(default_factory=dict)
     teaching_observations: dict[str, TeachingObservation] = Field(default_factory=dict)
@@ -738,14 +722,11 @@ class LearningProgress(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     book_id: str
-    # Who is learning this goal. Absent on every path created before intake
-    # existed, and on any goal whose learner has not been asked yet — readers
-    # treat both the same way, so no migration is needed.
+
+
     learner_profile: LearnerProfile | None = None
-    # The learner-facing name of this path. Empty means "never named": the
-    # display name is then derived (``policy.path_display_name``), which is how
-    # every path behaved before this field existed — so an aggregate persisted
-    # without it needs no migration.
+
+
     name: str = ""
     diagnostic: DiagnosticResult | None = None
     modules: list[LearningModule] = Field(default_factory=list)
@@ -753,45 +734,41 @@ class LearningProgress(BaseModel):
     current_stage: LearningStage = LearningStage.DIAGNOSTIC
     current_kp_index: int = 0
     mastery_levels: dict[str, float] = Field(default_factory=dict)
-    # Qualitative gate for CONCEPT / DESIGN knowledge points: True once the
-    # tutor judges the learner's explanation sufficient (``mastery_assess``).
-    # The quantitative ``mastery_levels`` gate covers MEMORY / PROCEDURE.
+
+
     qualitative_mastery: dict[str, bool] = Field(default_factory=dict)
     knowledge_types: dict[str, KnowledgeType] = Field(default_factory=dict)
     lesson_evidence: dict[str, dict[str, Any]] = Field(default_factory=dict)
     # Objective-scoped packets that authorize assessment, kept apart from the
-    # single ``lesson_evidence`` slot so a later focus/teaching preparation
-    # (which overwrites that slot) cannot invalidate an assessment-bound packet.
-    # Only objective-scoped packets are stored here; assessment falls back to
-    # ``lesson_evidence`` when no preserved packet exists.
+
+
     assessment_evidence: dict[str, dict[str, Any]] = Field(default_factory=dict)
     source_grounded: bool = False
     # Exact pages authorized for learner display, kept with the native path.
-    # A private retrieval or lesson packet is not a public exposure receipt.
+
     source_exposures: list[dict[str, Any]] = Field(default_factory=list)
     quiz_attempts: list[QuizAttempt] = Field(default_factory=list)
     error_records: list[ErrorRecord] = Field(default_factory=list)
-    # Durable review history used to recompute retention. Distinct from
-    # ``quiz_attempts`` (mastery evidence) so the two can evolve separately.
+
+
     learning_evidence: list[LearningEvidence] = Field(default_factory=list)
-    # One target per learning path; older aggregates load at the baseline 0.9.
-    # It is copied into each repetition state when that state is created.
+
+
     desired_retention: float = Field(default=0.9, ge=0.7, le=0.99, allow_inf_nan=False)
-    # Which review interval strategy this path schedules with. ``None`` is the
-    # built-in default template — also how every pre-strategy aggregate reads.
+
+
     review_strategy: ReviewStrategyBinding | None = None
     repetition_states: dict[str, RepetitionState] = Field(default_factory=dict)
     review_queue: list[ReviewTask] = Field(default_factory=list)
-    # A learner may explicitly claim prior mastery.  Policy exposes this as a
-    # separate provenance (``mastery_source=learner``); assessed mastery and
-    # its evidence remain untouched and can take over later.
+
+
     learner_mastery_overrides: dict[str, LearnerMasteryOverride] = Field(default_factory=dict)
-    # Temporarily skipped objectives. These never count as mastered; routing
-    # just prefers any other eligible waypoint until only deferred ones remain.
+
+
     deferred_objectives: dict[str, DeferredObjective] = Field(default_factory=dict)
     explained_objectives: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    # A single outstanding question; grading reads its expected answer so the
-    # model never has to recall it across turns.
+
+
     pending_question: PendingQuestion | None = None
     feynman_retries: dict[str, int] = Field(default_factory=dict)
     feynman_explanations: dict[str, str] = Field(default_factory=dict)

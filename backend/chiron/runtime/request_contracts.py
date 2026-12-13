@@ -43,12 +43,11 @@ class DeepQuestionRequestConfig(BaseModel):
     topic: str = ""
     num_questions: int = Field(default=1, ge=1, le=50)
     difficulty: str = ""
-    # Allowed-types whitelist. Empty list means "any type — let the
-    # planner pick per question". Frontend sends the user's multi-select.
+
+
     question_types: list[str] = Field(default_factory=list)
-    # Optional per-type quantity targets. When non-empty, sum must equal
-    # ``num_questions`` (frontend keeps them in sync). Empty dict means
-    # "no per-type targets — distribute freely across allowed types".
+
+
     per_type_counts: dict[str, int] = Field(default_factory=dict)
     paper_path: str = ""
     max_questions: int = Field(default=10, ge=1, le=100)
@@ -57,13 +56,10 @@ class DeepQuestionRequestConfig(BaseModel):
 class VisualizeRequestConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Visualizer ids are discovered at runtime, so this contract deliberately
-    # validates the stable id grammar rather than freezing an enum into every
-    # API client. Availability is checked against the per-user registry.
+
     render_mode: str = Field(default="auto", min_length=2, max_length=64)
-    # Only meaningful when the routed render_type is manim_video / manim_image
-    # (chosen explicitly; auto uses the general visualization loop).
-    # Mirrors MathAnimatorRequestConfig defaults.
+
+
     quality: Literal["low", "medium", "high"] = "medium"
     style_hint: str = Field(default="", max_length=500)
     enable_visual_review: bool = Field(
@@ -179,7 +175,7 @@ CAPABILITY_REQUEST_SCHEMAS = _Contracts("schemas")
 
 
 def __getattr__(name: str):
-    # Preserve imports used by SDK clients while leaving absent modules cold.
+
     for module in manifests().values():
         for spec in module["capabilities"].values():
             reference, attribute = spec["config_model"].split(":")

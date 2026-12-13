@@ -53,23 +53,14 @@ from chiron.services.session.provider_response_state import normalize_provider_r
 
 logger = logging.getLogger(__name__)
 
-# Trace identity. ``source="chat"`` keeps the pre-pass in the turn's existing
-# activity lane; the dedicated stage gives it its own labelled group. The
-# frontend keys its "Exploring your context…" status and "Context exploration"
-# row header off ``call_kind="context_exploration"`` / ``stage`` — see
-# ``web/components/chat/home/TracePanels.tsx``.
+
 EXPLORE_STAGE = "context_exploration"
 EXPLORE_SOURCE = "chat"
 
-# Agentic-loop budget: at most this many LLM rounds; the model normally
-# finishes earlier by writing its investigation without a tool call. The last
-# round runs with tools disabled so it is always forced to finish.
+
 MAX_LOOP_ROUNDS = 5
 
-# Pre-loading attached sources into the *stable* prefix. The pre-pass starts
-# from scratch every turn and reads the same bytes every time; carrying them in
-# the leading message instead of behind a fresh tool call makes them part of
-# the cache prefix. Set to 0 to keep the original read-through-the-tool layout.
+
 PRELOAD_SOURCES_ENABLED = True
 PRELOAD_MAX_SOURCES = 2
 PRELOAD_MAX_CHARS = 120_000
@@ -85,13 +76,11 @@ def _budgets() -> dict:
     return get_capability_params("explore_context")
 
 
-# Single-pass fallback budgets. The same sources remain reachable via
-# ``read_source`` in the loop path, so clipping here only bounds the fallback.
 MAX_SOURCES = 12
 CHARS_PER_SOURCE = 8000
 TOTAL_CHARS = 48000
 
-# Maps a manifest source-id prefix to a human kind label (en, zh).
+
 _KIND_BY_PREFIX: dict[str, tuple[str, str]] = {
     "hs-": ("Conversation transcript", "对话记录"),
     "nb-": ("Notebook record", "笔记本记录"),
@@ -101,12 +90,7 @@ _KIND_BY_PREFIX: dict[str, tuple[str, str]] = {
     "at-": ("Document", "文档"),
 }
 
-# A connected provider that never yields another chunk must settle (#2539).
-# The answer loop already bounds its stream reads
-# (``agent_loop._bounded_stream_chunks``); this pre-pass runs *before* that
-# loop, as a ``pre_loop`` hook, so without its own bound a stalled CLI parks
-# the whole turn in ``running`` — the lease keeps renewing, recovery sees a
-# live owner, and only an explicit cancel frees it.
+
 _STREAM_IDLE_TIMEOUT_SECONDS = 90.0
 
 
@@ -127,15 +111,11 @@ class _CallResult:
     text: str = ""
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     output_chars: int = 0
-    # Streamed to the trace and also kept: a thinking model's provider needs
-    # it echoed on the assistant turn that issued the tool calls.
+
+
     reasoning_content: str = ""
-    # The provider's own native output items (Responses wire) and Anthropic's
-    # signed thinking blocks, replayed on the next request. On a Responses-wire
-    # provider the chat-dialect ``reasoning_content`` field is not understood
-    # by the request converter — a tool-round history that lost the native
-    # items is rejected by thinking models with "the ``reasoning_content`` in
-    # the thinking mode must be passed back to the API".
+
+
     response_output_items: list[dict[str, Any]] = field(default_factory=list)
     thinking_blocks: list[dict[str, Any]] = field(default_factory=list)
 
@@ -184,7 +164,7 @@ class ContextExplorer:
         if not source_index:
             return ""
 
-        # Choose before model effects; a native failure never replays through Python.
+
         import os
 
         if os.getenv("CHIRON_CHAT_ENGINE") == "typescript-native":
@@ -206,9 +186,8 @@ class ContextExplorer:
                     exc_info=True,
                 )
                 investigation = ""
-        # Non-native providers, or a failed/empty loop, degrade to the robust
-        # dump-and-brief single pass so the answer loop is never left without
-        # grounding (it can no longer read sources itself).
+
+
         if not investigation.strip():
             investigation = await self._single_pass(context, stream, source_index, usage)
 
@@ -238,7 +217,6 @@ class ContextExplorer:
         investigation = clean_thinking_tags(investigation, self.binding, self.model).strip()
         return f"{self._briefing_header()}\n\n{investigation}" if investigation else ""
 
-    # ---- agentic loop ----------------------------------------------------
 
     async def _run_loop(
         self,
@@ -309,8 +287,8 @@ class ContextExplorer:
             for round_idx in range(MAX_LOOP_ROUNDS):
                 is_last = round_idx == MAX_LOOP_ROUNDS - 1
                 if is_last and not forced_finish_appended:
-                    # Budget exhausted while still calling tools — force a
-                    # tool-less finish from what has been gathered.
+
+
                     messages.append({"role": "user", "content": self._forced_finish_instruction()})
                     forced_finish_appended = True
                 total_in += sum(_content_chars(m) for m in messages)
@@ -331,12 +309,8 @@ class ContextExplorer:
                         and not is_last
                         and not nudged_empty_finish
                     ):
-                        # The round burned its output budget on internal
-                        # reasoning and never acted — the shape a thinking
-                        # model falls into on a tight per-round budget. Nudge
-                        # it once with the same forced-finish instruction the
-                        # last round uses; a second reasoning-only round still
-                        # ends the loop and degrades to the single pass.
+
+
                         nudged_empty_finish = True
                         await stream.progress(
                             self._t(
@@ -421,9 +395,8 @@ class ContextExplorer:
         thinking_blocks: list[dict[str, Any]] = []
         tool_acc = ToolCallAccumulator()
         output_chars = 0
-        # Bound connection setup as well as the idle reads below, the same way
-        # the answer loop does: a provider that hangs while opening the stream
-        # parks the turn just as effectively as one that stalls mid-stream.
+
+
         response_stream = await asyncio.wait_for(
             client.chat.completions.create(**kwargs),
             _STREAM_IDLE_TIMEOUT_SECONDS,
@@ -511,7 +484,6 @@ class ContextExplorer:
 
         return _augment
 
-    # ---- single-pass fallback -------------------------------------------
 
     async def _single_pass(
         self,
@@ -619,7 +591,6 @@ class ContextExplorer:
         note = "\n…（已截断）" if self.language == "zh" else "\n…(truncated)"
         return text[:limit].rstrip() + note
 
-    # ---- shared helpers --------------------------------------------------
 
     def _account_usage(
         self, usage: Any | None, input_chars: int, output_chars: int, produced: str

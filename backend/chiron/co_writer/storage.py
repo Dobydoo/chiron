@@ -135,7 +135,7 @@ def _build_preview(content: str, limit: int = 160, title: str = "") -> str:
     if not content:
         return ""
     lines = _plain_lines(content)
-    # A page usually opens with its own title as a heading; the card shows it already.
+
     if lines and title and lines[0].strip().casefold() == title.strip().casefold():
         lines = lines[1:]
     cleaned = "  ".join(lines)
@@ -163,7 +163,6 @@ class CoWriterStorage:
             return self._path_service
         return get_path_service()
 
-    # ── Path helpers ─────────────────────────────────────────────────────
 
     def docs_root(self) -> Path:
         return self.path_service.get_co_writer_docs_dir()
@@ -190,7 +189,6 @@ class CoWriterStorage:
     def doc_exists(self, doc_id: str) -> bool:
         return self.manifest_path(doc_id).exists()
 
-    # ── CRUD ─────────────────────────────────────────────────────────────
 
     def list_doc_ids(self) -> list[str]:
         root = self.docs_root()
@@ -239,7 +237,7 @@ class CoWriterStorage:
             if blocks is not None:
                 content = blocks_to_markdown(validate_blocks(blocks))
             doc_id = uuid.uuid4().hex[:12]
-            # Avoid extremely unlikely collisions.
+
             while self.doc_exists(doc_id):
                 doc_id = uuid.uuid4().hex[:12]
 
@@ -269,8 +267,8 @@ class CoWriterStorage:
 
     @contextmanager
     def locked(self):
-        # One lock covers hierarchy changes as well as document compare-and-swap.
-        # Keep the lock outside doc directories, which may be deleted.
+
+
         with _STORE_LOCK:
             lock_path = self.ensure_root() / ".write.lock"
             with lock_path.open("a+b") as handle:
@@ -279,8 +277,7 @@ class CoWriterStorage:
                 except ImportError:
                     import msvcrt
 
-                    # msvcrt locks one byte, so the file needs one; an
-                    # unconditional append grew it by a byte on every save.
+
                     handle.seek(0, 2)
                     if handle.tell() == 0:
                         handle.write(b"0")
@@ -365,7 +362,7 @@ class CoWriterStorage:
             document = self.load_document(doc_id)
             if document is None:
                 return False
-            # Preserve children by promoting them to the deleted page's parent.
+
             for summary in self.list_documents():
                 if summary.parent_id == doc_id:
                     child = self.load_document(summary.id)
@@ -375,7 +372,6 @@ class CoWriterStorage:
             shutil.rmtree(self.doc_root(doc_id))
             return True
 
-    # ── Internal ─────────────────────────────────────────────────────────
 
     def _write(self, document: CoWriterDocument) -> None:
         self.ensure_doc_root(document.id)

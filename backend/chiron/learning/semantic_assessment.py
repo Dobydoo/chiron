@@ -15,8 +15,7 @@ import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# Only strip known table layout tags. A generic <...> pattern also consumes
-# mathematical inequalities, and Markdown characters may be math operators.
+
 _TABLE_MARKUP = re.compile(
     r"</?(?:table|thead|tbody|tfoot|tr|td|th)(?:\s+[^<>]*)?\s*/?>", re.IGNORECASE
 )
@@ -26,7 +25,7 @@ _FULL_WIDTH_ASCII = str.maketrans({chr(c): chr(c - 0xFEE0) for c in range(0xFF01
 
 def _comparable(text: str) -> str:
     """Fold layout differences without erasing mathematical or word boundaries."""
-    # NFC preserves subscripts/superscripts that NFKC would turn into digits.
+
     text = unicodedata.normalize("NFC", str(text or "")).translate(_FULL_WIDTH_ASCII)
     text = _TABLE_MARKUP.sub(" ", text)
     text = _CJK_WRAP.sub("", text)
@@ -138,8 +137,8 @@ async def _request(config, instruction, payload, sources=None, native_images=Non
                 messages.append(await asyncio.to_thread(image_message, list(unique.values())))
         if native_images:
             messages.append({"role": "user", "content": native_images})
-        # A group can assess several relationships on the same pages (#1901).
-        # Count actual unique pixels; retain each source label via references.
+
+
         messages = deduplicate_user_images(messages)
         image_parts = [
             part
@@ -155,8 +154,8 @@ async def _request(config, instruction, payload, sources=None, native_images=Non
             raise AssessmentUnavailable(
                 "Assessment source images exceed the bounded request budget; split the group."
             )
-        # The configured provider owns its request deadline and cancellation.
-        # Do not impose a shorter assessment timeout on a reasoning provider.
+
+
         return await _complete_json(
             config or get_llm_config(),
             max_tokens=8192,
@@ -346,8 +345,8 @@ async def bind_questions(store, progress, questions, config=None):
         question.source_evidence = evidence
         if not evidence:
             continue
-        # A source-grounded question that restates a correct answer is not fresh
-        # evidence; refuse it before spending the source check on it.
+
+
         if prior_correct is None:
             prior_correct = _prior_correct_questions(store, progress.book_id)
         if progress.current_stage != "review":
@@ -456,8 +455,8 @@ def _support_contract(question, sources, data):
                 and needle not in _comparable(sources[index]["quote"])
             ):
                 raise SourceQuoteMismatch("Question support quote is absent from the source.")
-    # A choice label occurring somewhere on a page cannot prove the original
-    # answer-key relationship. Conservatively label such questions adapted.
+
+
     exact_original = not question.choice_map and any(
         question.prompt in sources[c["index"]]["text"]
         and question.expected_answer in sources[c["index"]]["text"]
@@ -478,8 +477,8 @@ def validate_question(store, progress, question):
 
     evidence = question.source_evidence
     binding = evidence.get("assessment_contract", {})
-    # An issued question keeps its own source snapshot; only its cited pages
-    # must still be published unchanged, not the whole index (#2650).
+
+
     validate_evidence(
         store,
         progress,

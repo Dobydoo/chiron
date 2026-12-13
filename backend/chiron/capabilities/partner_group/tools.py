@@ -81,9 +81,8 @@ class InvokeOtherTool(BaseTool):
                 ),
                 success=False,
             )
-        # Reaching the tool consumes the capability's single private decision
-        # round. Every outcome terminates so malformed or duplicate proposals
-        # cannot send the model back through another full-answer generation.
+
+
         if state.get("invocation_decided"):
             return self._terminal_result(
                 "The collaboration decision was already consumed. End this turn immediately; "

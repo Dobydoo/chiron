@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Configuration Loader
 ====================
@@ -16,7 +16,7 @@ import yaml
 from chiron.runtime.home import get_runtime_home
 from chiron.services.path_service import get_path_service
 
-# Runtime workspace root. Application settings live under PROJECT_ROOT/data/user/settings.
+
 PROJECT_ROOT = get_runtime_home()
 
 
@@ -41,10 +41,10 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
     for key, value in override.items():
         if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            # Recursively merge dictionaries
+
             result[key] = _deep_merge(result[key], value)
         else:
-            # Direct override
+
             result[key] = value
 
     return result
@@ -237,11 +237,8 @@ def get_agent_params(module_name: str) -> dict:
         "question": ("capabilities", "question"),
         "co_writer": ("capabilities", "co_writer"),
         "visualize": ("capabilities", "visualize"),
-        # Book was missing here, so ``get_agent_params("book")`` returned the
-        # 4096 global fallback *before* ever opening agents.yaml — a budget no
-        # user could raise, and one a reasoning model spends entirely on hidden
-        # tokens, leaving the spine stage an empty response and the book a
-        # single "Overview" chapter (#1316).
+
+
         "book": ("capabilities", "book"),
         "brainstorm": ("tools", "brainstorm"),
         "vision_solver": ("plugins", "vision_solver"),
@@ -256,10 +253,7 @@ def get_agent_params(module_name: str) -> dict:
     if section is None:
         return global_defaults
 
-    # Per-module defaults come from the shipped DEFAULT_AGENTS_SETTINGS so that
-    # adding a new capability seeded with non-default tokens (e.g. visualize at
-    # 16k) doesn't require existing users to hand-edit their stale agents.yaml.
-    # Imported lazily to avoid a circular dependency with services.setup.
+
     from chiron.services.setup.init import DEFAULT_AGENTS_SETTINGS
 
     seeded: dict[str, Any] = DEFAULT_AGENTS_SETTINGS
@@ -287,32 +281,15 @@ def get_agent_params(module_name: str) -> dict:
 
 DEFAULT_CHAT_PARAMS: dict[str, Any] = {
     "temperature": 0.2,
-    # Exploring-loop budget: max LLM rounds in one turn's loop (a round
-    # without tool calls ends the loop early — the normal exit).
+
+
     "max_rounds": 8,
     "exploring": {"max_tokens": 1600},
     "responding": {"max_tokens": 8000},
     "reasoning_budget_recovery": {"strategy": "prompt", "max_tokens": 0},
 }
 
-# A capability that makes several different LLM calls cannot be described by
-# one ``max_tokens``: the step that emits a whole JSON plan and the step that
-# writes one paragraph need different room. ``chat`` has said so since it
-# gained ``exploring``/``responding``; ``question`` and ``research`` said the
-# same thing in module-level constants instead, where no user could reach them
-# — which is how #1318 shipped a plan step budgeted below the capability's own
-# 4096, and how ``capabilities.question.max_tokens`` came to govern exactly one
-# of that capability's LLM calls (the follow-up agent) while five others
-# ignored it.
-#
-# The rule these tables enforce: **agents.yaml owns every LLM budget**
-# (temperature, max_tokens, per stage), **main.yaml owns runtime behaviour**
-# (iteration caps, timeouts, retry policy, modes). A budget in main.yaml is a
-# bug, not a style choice.
-#
-# Values here are the ones these pipelines shipped as constants, so adopting
-# the table changes nothing until somebody edits agents.yaml. Stage names are
-# the pipeline's own vocabulary — they are the key a user types.
+
 DEFAULT_QUESTION_PARAMS: dict[str, Any] = {
     "answering": {"max_tokens": 4000},
     "planning": {"max_tokens": 6000},

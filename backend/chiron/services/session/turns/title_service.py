@@ -131,8 +131,7 @@ class SessionTitleService:
 
             from chiron.services.model_selection.tasks import TaskKind, task_llm_scope
 
-            # The scope is entered before the task is created so `wait_for`'s
-            # inner task copies it; with no task model configured it is a no-op.
+
             with task_llm_scope(TaskKind.SESSION_TITLE):
                 raw_title = await asyncio.wait_for(_collect_title(), timeout=20.0)
             if _looks_like_error_payload(raw_title):
@@ -145,9 +144,8 @@ class SessionTitleService:
             logger.debug("Title LLM call failed", exc_info=True)
 
         if not title:
-            # Fallback: truncate the first user message so the sidebar
-            # doesn't sit on "New conversation" indefinitely when the
-            # title model errors out.
+
+
             title = first_user[:50] + ("..." if len(first_user) > 50 else "")
 
         if not title:
@@ -156,9 +154,8 @@ class SessionTitleService:
         try:
             await self.store.update_session_title(session_id, title)
         except Exception:
-            # Not debug: the conversation keeps its placeholder title forever
-            # and nothing else reports it. A silent failure here is how the
-            # sidebar ends up permanently wrong.
+
+
             logger.warning(
                 "Could not store generated title for session %s", session_id, exc_info=True
             )

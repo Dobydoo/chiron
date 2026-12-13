@@ -40,9 +40,6 @@ def _unreadable(exc: NotebookCorruptedError) -> HTTPException:
     )
 
 
-# === Request/Response Models ===
-
-
 class CreateNotebookRequest(BaseModel):
     """Create notebook request"""
 
@@ -111,9 +108,6 @@ class MoveRecordRequest(BaseModel):
     target_notebook_id: str
 
 
-# === API Endpoints ===
-
-
 async def _build_record_summary(request: AddRecordRequest) -> str:
     if request.summary.strip():
         return clean_thinking_tags(request.summary).strip()
@@ -180,9 +174,6 @@ async def _stream_add_record_with_summary(
         yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-# NOTE: every literal path below must stay above the `/{notebook_id}` routes.
-# FastAPI matches in declaration order, so a literal declared later is shadowed
-# by the parameterised route and becomes unreachable.
 @router.get("/notebooks/health")
 async def health_check():
     """Health check"""
@@ -410,11 +401,8 @@ async def locate_record(record_id: str, notebook_id: str = ""):
 async def update_record(notebook_id: str, record_id: str, request: UpdateRecordRequest):
     """Update an existing notebook record in place."""
     try:
-        # Forward only what the client actually sent. Passing every field
-        # unconditionally would hand `kb_name=None` to the service on every
-        # request and clear the record's knowledge-base link as a side effect
-        # of renaming it; the service's sentinel default only works if an
-        # omitted field never reaches it.
+
+
         changes = request.model_dump(exclude_unset=True)
         if "output" in changes or "user_query" in changes:
             raise HTTPException(

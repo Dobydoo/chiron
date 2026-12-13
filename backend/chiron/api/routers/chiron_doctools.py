@@ -73,15 +73,11 @@ GRANT_TTL_S = 5 * 60
 _MAX_VERIFY_FAILURES = 5
 _VERIFY_LOCKOUT_SECONDS = 60
 
-# (user_id, token_key) -> expiry epoch. In-memory on purpose: a
-# backend restart must revoke signing sessions.
+
 _grants: dict[tuple[str, str], float] = {}
 
 OFFICE_EXTS = {".doc", ".docx", ".odt", ".rtf", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".txt", ".md", ".csv", ".html", ".htm"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
-
-
-# ── helpers ──────────────────────────────────────────────────────────
 
 
 def _user_dir(user_id: str) -> Path:
@@ -136,9 +132,6 @@ async def _save_new(user_id: str, data: bytes, filename: str, mime: str) -> dict
 
 def _fail(detail: str) -> HTTPException:
     return HTTPException(400, detail)
-
-
-# ── conversions (sync workers, run in a thread) ─────────────────────
 
 
 def _pdf_to_docx(data: bytes) -> bytes:
@@ -303,9 +296,6 @@ def _apply_signature(pdf: bytes, png: bytes, page_no: int, x: float, y: float, w
     return buf.getvalue()
 
 
-# ── request models ───────────────────────────────────────────────────
-
-
 class FileReq(BaseModel):
     file_id: str
     lang: str = "id"
@@ -353,9 +343,6 @@ def _names(lang: str) -> dict[str, str]:
     if lang.startswith("en"):
         return {"word": "Word", "pdf": "PDF", "page": "page", "pages": "pages", "text": "text", "combined": "Combined images", "merged": "Merged", "signed": "signed"}
     return {"word": "Word", "pdf": "PDF", "page": "halaman", "pages": "halaman", "text": "teks", "combined": "Gabungan gambar", "merged": "Gabungan", "signed": "ditandatangani"}
-
-
-# ── conversion endpoints ─────────────────────────────────────────────
 
 
 @router.post("/convert/pdf-to-docx")
@@ -488,9 +475,6 @@ async def note_to_pdf(payload: NoteReq, user: TokenPayload = Depends(require_aut
         raise _fail("conversion failed")
     name = f"{(note.get('title') or 'Catatan').strip() or 'Catatan'}.pdf"
     return {"created": await _save_new(user.user_id, out, name, "application/pdf")}
-
-
-# ── signature gate ───────────────────────────────────────────────────
 
 
 def _grant_live(user_id: str, token_key: str) -> bool:

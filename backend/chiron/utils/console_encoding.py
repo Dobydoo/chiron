@@ -21,5 +21,5 @@ def relax_console_encoding(streams: tuple[object, ...] | None = None) -> None:
         try:
             reconfigure(errors="replace")
         except (ValueError, OSError):
-            # Already-detached or non-reconfigurable stream: nothing to relax.
+
             continue

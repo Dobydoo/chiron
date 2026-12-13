@@ -18,7 +18,7 @@ import re
 import sys
 import tempfile
 
-# Finish before the retry manager's 120 s advisory review deadline.
+
 PROBE_TIMEOUT_S = 90
 _MAX_ISSUES = 12
 _SCENE_RE = re.compile(r"class\s+([A-Za-z_]\w*)\s*\(\s*[\w.]*Scene\s*\)")
@@ -74,7 +74,7 @@ def _probe(code_path: str, scene_name: str) -> dict:
                 if visible_text(m) and len(m.get_all_points()):
                     texts.append(m)
                 continue
-            try:  # trackers, images and other non-vector mobjects have no stroke
+            try:
                 if (
                     isinstance(m, VMobject)
                     and len(m.points)
@@ -205,7 +205,7 @@ async def geometry_review(code: str):
                 cwd=tmp,
             )
         except (OSError, NotImplementedError):
-            # Windows SelectorEventLoop cannot create asyncio subprocesses.
+
             return None
         try:
             stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=PROBE_TIMEOUT_S)

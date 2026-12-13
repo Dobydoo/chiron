@@ -90,17 +90,17 @@ from chiron.services.settings.starter_settings import (
 from chiron.tools.builtin import USER_TOGGLEABLE_TOOL_NAMES
 
 router = APIRouter()
-# Public UI-settings router. The app shell bootstraps the interface language
+
 # from GET /api/settings/ui, and auth pages (/register, /login) must be
-# able to do the same *before* a session exists — so this one read endpoint
+
 # is intentionally mounted outside the ``_auth`` dependency (see main.py).
-# It only exposes non-sensitive UI preferences (theme/language), never the
-# model catalog, provider credentials, or runtime configuration.
+
+
 public_router = APIRouter()
 
 TOUR_CACHE = None
 
-# Reader-facing model output supports more languages than the interface.
+
 ResponseLanguage = Literal[
     "en",
     "zh",
@@ -146,32 +146,26 @@ DEFAULT_SIDEBAR_NAV_ORDER = {
 }
 
 DEFAULT_UI_SETTINGS = {
-    # theme / language / response_language come from the module that owns
-    # interface.json, so the two readers of that file can't drift on what a
-    # fresh install defaults to.
+
+
     **INTERFACE_DEFAULTS,
     "sidebar_description": "✨ Data Intelligence Lab @ HKU",
     "sidebar_nav_order": DEFAULT_SIDEBAR_NAV_ORDER,
-    # User-toggleable chat tools. Default = all on; the /settings/tools page
-    # is the single switchboard. Removed names (e.g. tools that ship later
-    # and the user hasn't seen yet) are ignored on read; missing names from a
-    # legacy file fall back to the default (all on).
+
+
     "enabled_optional_tools": list(USER_TOGGLEABLE_TOOL_NAMES),
-    # When true, chat auto-plays each assistant reply via TTS. Per-user UI
-    # preference (not catalog); the chat surface also keeps a per-session
-    # override on top of this global default.
+
+
     "voice_autoplay": False,
-    # When true, TTS verbalizes LaTeX into spoken math. When false, formulas
-    # are unwrapped from $ / $$ only. Default true (matches INTERFACE_DEFAULTS).
+
+
     "voice_math_speak": True,
-    # Seconds the chat UI waits for any turn event before declaring the
-    # connection timed out. Bumped from 60 → 180 so slow tools (image/video
-    # generation) don't trip it; user-adjustable in Settings > Network.
+
+
     "chat_response_timeout": 180,
 }
 
-# Bounds for the chat idle timeout (seconds): long enough for video renders,
-# capped so a typo can't wedge a turn open forever.
+
 CHAT_RESPONSE_TIMEOUT_MIN = 30
 CHAT_RESPONSE_TIMEOUT_MAX = 1800
 
@@ -217,9 +211,7 @@ class UISettingsUpdate(DisplaySettings):
     from the frontend.
     """
 
-    # Same Literal domains as UISettings — a None default keeps them optional
-    # for exclude_unset partial merges, but an explicit value is still validated
-    # so PUT /ui cannot persist a theme/language the app can't render.
+
     theme: Literal["system", "light", "dark", "glass", "snow"] | None = None
     language: UiLanguage | None = None
     response_language: ResponseLanguage | None = None
@@ -228,7 +220,7 @@ class UISettingsUpdate(DisplaySettings):
     code_block_theme: str | None = None
     code_block_show_line_numbers: bool | None = None
     code_block_wrap_long_lines: bool | None = None
-    # Optional by omission, never nullable: null is not a saved preference.
+
     content_font_scale: Literal[90, 100, 110, 125, 150] = 100
     content_line_spacing: Literal["compact", "normal", "relaxed"] = "normal"
 
@@ -334,7 +326,7 @@ class SettingsDraftPayload(BaseModel):
     """The unapplied settings envelope, as the settings UI holds it."""
 
     catalog: dict[str, Any] | None = None
-    # Opaque per-page state, keyed by the string the page registers with.
+
     extensions: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -359,9 +351,9 @@ class FetchModelsPayload(BaseModel):
     base_url: str = ""
     api_key: Optional[str] = None
     profile_id: Optional[str] = None
-    # Which LLM-shaped service the profile lives in (for resolving a masked key).
+
     service: Literal["llm", "task"] = "llm"
-    # The profile's API format; decides whether /models takes Anthropic headers.
+
     api_format: Optional[str] = None
 
 
@@ -459,8 +451,8 @@ class MinerUSettingsUpdate(BaseModel):
     enable_formula: bool = True
     enable_table: bool = True
     is_ocr: bool = False
-    # Off by default → a local parse fails fast rather than silently pulling
-    # multi-GB model weights on first run.
+
+
     allow_local_model_download: bool = False
 
 
@@ -486,9 +478,9 @@ class DocumentParsingUpdate(BaseModel):
 
     engine: Optional[str] = None
     engines: Optional[dict[str, dict]] = None
-    # Toggle for vision-model captions of embedded images (None = keep stored).
+
     image_caption: Optional[bool] = None
-    # Omit to keep the selection; null restores the main LLM.
+
     image_description_model: Optional[ImageDescriptionModelSelection] = None
 
 
@@ -550,8 +542,8 @@ def _runtime_catalog_write() -> Iterator[None]:
         yield
     except PermissionError as exc:
         # #1984: filesystem denial is not an authentication failure. Preserve
-        # the atomic writer's failure boundary and the unapplied draft; do not
-        # blindly retry a stale catalog over another writer's newer settings.
+
+
         logger.exception("Filesystem access denied while saving the model catalog")
         raise HTTPException(
             status_code=503,
@@ -582,17 +574,16 @@ def load_ui_settings() -> dict[str, Any]:
         try:
             with open(settings_file, encoding="utf-8") as handle:
                 saved = json.load(handle)
-                # resolve_languages owns the legacy migration (a file predating
-                # the UI/response split inherits its one language into both).
+
+
                 merged = {
                     **DEFAULT_UI_SETTINGS,
                     **saved,
                     **resolve_languages(saved),
                     **resolve_display_settings(saved),
                 }
-                # Filter persisted enabled_optional_tools to current
-                # toggleable set so retired tool names can't leak into
-                # the per-turn payload.
+
+
                 merged["enabled_optional_tools"] = sanitize_enabled_tools(
                     merged.get("enabled_optional_tools")
                 )
@@ -694,8 +685,8 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
                 "base_url": s.default_api_base,
                 "auth_mode": s.auth_mode,
                 "supports_wire_api_selection": s.supports_wire_api_selection,
-                # Which protocols a profile on this vendor may pick, and the
-                # vendor endpoint each one lives at when that differs.
+
+
                 "api_formats": list(s.api_formats),
                 "default_api_format": s.default_api_format,
                 "base_urls": {
@@ -703,9 +694,8 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
                     for api_format in s.api_formats
                     if s.default_api_base_for(api_format)
                 },
-                # Legacy entries stay resolvable for stored catalogs but are
-                # not offered for new profiles; the same thing is expressed
-                # today as a provider plus an API format.
+
+
                 "status": "legacy" if s.is_legacy else "supported",
             }
             for s in PROVIDERS
@@ -725,10 +715,10 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
         ],
         key=lambda p: p["label"].lower(),
     )
-    # Derived from SEARCH_PROVIDERS so the dropdown, the connection-field form
+
     # and the provider warnings the web app renders all follow the backend spec
-    # table. No search provider ships a default base_url — only SearXNG takes
-    # one, and it is the user's own instance.
+
+
     search = [
         {
             "value": name,
@@ -741,8 +731,8 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
         }
         for name, spec in SEARCH_PROVIDERS.items()
     ]
-    # Retired providers ride along marked rather than offered, so a stale
-    # catalog can be told apart from a typo without a second name table in the
+
+
     # web app. The dropdown filters them out; only the warning text uses them.
     search += [
         {
@@ -811,7 +801,7 @@ def _provider_choices() -> dict[str, list[dict[str, Any]]]:
     )
     return {
         "llm": llm,
-        # Same shape, same vendors: the task service stands in for the LLM.
+
         "task": llm,
         "embedding": embedding,
         "search": search,
@@ -871,7 +861,7 @@ def _connection_targets() -> list[dict[str, Any]]:
     targets: list[dict[str, Any]] = []
     for spec in PROVIDERS:
         # OAuth vendors sign in through their own flow; there is no key to
-        # share, so offering them here would promise something untrue.
+
         if spec.is_oauth:
             continue
         services: dict[str, dict[str, Any]] = {
@@ -971,8 +961,8 @@ def _network_settings_payload() -> dict[str, Any]:
 async def get_settings():
     user = get_current_user()
     if not user.is_admin:
-        # Non-admins never see the catalog (provider URLs/keys); their model
-        # choices come from /settings/llm-options (grant-filtered).
+
+
         return {"ui": load_ui_settings()}
     from chiron.services.model_selection.tasks import task_kind_payload
 
@@ -981,9 +971,8 @@ async def get_settings():
         "catalog": redact_catalog_secrets(get_model_catalog_service().load()),
         "providers": _provider_choices(),
         "connection_targets": _connection_targets(),
-        # What actually runs on the background task model. The list comes from
-        # the call sites themselves (one TaskKind each), so the task models page
-        # cannot list a task Chiron no longer makes — or miss a new one.
+
+
         "task_kinds": task_kind_payload(),
     }
 
@@ -1086,9 +1075,8 @@ async def update_openai_codex_reasoning_effort(
     payload: CodexReasoningEffortUpdate,
 ) -> dict[str, Any]:
     _require_codex_oauth_actor()
-    # The codex service writes the catalog the runtime resolves against, like
-    # every other catalog write here — unbracketed, the next turn would keep
-    # the old effort until something else happened to reset the clients.
+
+
     with _runtime_catalog_write():
         try:
             status_payload = await get_codex_oauth_service().set_reasoning_effort(
@@ -1214,9 +1202,8 @@ def _chat_attachments_payload() -> dict[str, Any]:
             "max_total_mb": list(CHAT_ATTACHMENT_MAX_TOTAL_MB_RANGE),
             "chars": list(CHAT_ATTACHMENT_CHARS_RANGE),
         },
-        # Size caps and char budgets are re-read on every message, but the WS
-        # frame ceiling is fixed at process start — uploads bigger than the
-        # old ceiling need a backend restart to actually go through.
+
+
         "restart_required_for_larger_uploads": True,
     }
 
@@ -1339,15 +1326,15 @@ def _document_parsing_payload() -> dict[str, Any]:
         "engines": redacted,
         "available_engines": available,
         "readiness": readiness,
-        # Engine ids that support one-click pip install / model download here.
+
         "installable": sorted(installable_engines()),
         "model_downloadable": sorted(model_downloadable_engines()),
-        # MinerU-specific UI state (token presence + CLI probe).
+
         "mineru": {
             "api_token_set": bool(mineru_slice.get("api_token")),
             "local_cli": local_cli_probe(str(mineru_slice.get("local_cli_path") or "")),
         },
-        # Docling UI state (token presence for remote mode).
+
         "docling": {
             "api_token_set": bool(docling_slice.get("api_token")),
         },
@@ -1365,7 +1352,7 @@ async def update_mineru_settings(payload: MinerUSettingsUpdate):
     _require_settings_admin()
     service = get_runtime_settings_service()
     current = service.load_mineru(include_process_overrides=False)
-    # Tri-state token: None keeps the stored value, anything else replaces it.
+
     token = current.get("api_token", "")
     if payload.api_token is not None:
         token = (
@@ -1454,8 +1441,7 @@ async def _stage_settings_preset(
     stored = draft_service.load()
     incoming = payload.model_dump()
 
-    # The browser sends its whole envelope, so unrelated unsaved edits survive.
-    # When a caller omits extensions, existing extension drafts must survive too.
+
     extensions = deepcopy(stored.get("extensions") or {})
     extensions.update(deepcopy(incoming.get("extensions") or {}))
     incoming["extensions"] = extensions
@@ -1499,8 +1485,8 @@ async def update_document_parsing_settings(payload: DocumentParsingUpdate):
             continue
         merged = dict(update or {})
         # Token tri-state for engines with a secret (MinerU, Docling remote):
-        # omitted / None keeps the stored token; "" clears it; a string
-        # replaces it.
+
+
         if "api_token" in (engines[name] or {}) and merged.get("api_token") is None:
             merged.pop("api_token", None)
         engines[name].update(merged)
@@ -1552,8 +1538,8 @@ async def test_document_parsing(payload: DocumentParsingTest):
         parser = get_parser(engine)
         config = parser.resolve_config()
         report = parser.is_ready(config)
-        # Remote engines get a live connectivity check (e.g. Docling Serve
-        # /health) rather than a config-only readiness gate.
+
+
         verify = getattr(parser, "verify", None)
         if verify is not None and report.ready and callable(verify):
             ok, message = verify(config)
@@ -1770,8 +1756,8 @@ async def test_mineru_connection(payload: MinerUSettingsUpdate):
                     "or switch to cloud mode."
                 ),
             }
-        # For a configured path, run --version against the path itself (the
-        # bare command name may not be on this process's PATH).
+
+
         version_target = (
             probe["path"] if probe.get("source") == "configured" else str(probe["command"])
         )
@@ -1899,8 +1885,8 @@ async def apply_provider_edit(payload: ProviderEditPayload):
     catalog = service.load()
     draft_catalog = stored.get("catalog")
     if isinstance(draft_catalog, dict):
-        # Advance only the addressed profile in a saved draft, preserving edits
-        # to its sibling providers and to all non-model settings.
+
+
         saved_profile = next(
             item
             for item in catalog["services"][payload.service]["profiles"]
@@ -1965,9 +1951,7 @@ async def apply_catalog_service(payload: CatalogServicePayload):
         runtime = service.apply(reconciled)
     catalog = service.load()
 
-    # A previously saved draft contains a full catalog. Keep it, but advance
-    # this one service to the value that is now live; otherwise reloading the
-    # page would resurrect the pre-apply STT configuration over the live one.
+
     draft_catalog = stored_draft.get("catalog")
     if isinstance(draft_catalog, dict):
         draft_catalog.setdefault("services", {})[payload.service] = deepcopy(
@@ -2158,7 +2142,7 @@ async def fetch_models_from_provider(payload: FetchModelsPayload):
     except Exception as exc:  # noqa: BLE001 — surface any provider error as 502
         if is_copilot:
             # OAuth exceptions can contain credential-bearing URLs or responses.
-            # Never echo or log their raw text at this public HTTP boundary.
+
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=(
@@ -2243,9 +2227,6 @@ async def update_chat_response_timeout(update: ChatResponseTimeoutUpdate):
     return {"chat_response_timeout": update.chat_response_timeout}
 
 
-# The UI preferences a page can need before it knows who is asking. All three
-# describe the person's own presentation and output choices; none of them say
-# anything about how the deployment is configured.
 PRESESSION_UI_FIELDS = ("theme", "language", "response_language")
 
 
@@ -2311,10 +2292,10 @@ async def update_ui_settings(update: UISettingsUpdate):
     by the frontend override saved values. Fields not in the frontend payload
     (even if they equal the model defaults) are omitted from the merge.
     """
-    dump = update.model_dump(exclude_unset=True)  # Only merge explicitly provided fields
+    dump = update.model_dump(exclude_unset=True)
     # Merged into the stored document, not into the defaults-merged view: saving
-    # that view back would freeze today's defaults as this user's explicit
-    # choices. The response keeps returning the merged view clients expect.
+
+
     patch_ui_settings(**dump)
     return load_ui_settings()
 
@@ -2403,7 +2384,7 @@ async def preview_voice(payload: VoicePreviewPayload) -> Response:
     current = service.load()
     saved = get_settings_draft_service().load().get("catalog")
     # Restore the saved draft against live first; a missing draft secret must
-    # not replace an incoming mask with None before live can resolve it.
+
     source = restore_catalog_secrets(saved, current) if isinstance(saved, dict) else current
     catalog = restore_catalog_secrets(payload.catalog, source)
     catalog = service.resolve_connections(catalog)

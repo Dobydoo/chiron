@@ -17,10 +17,10 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 import math
 
-#: A per-rank record of which gold passages that rank covered.
+
 Hits = Sequence[Collection[int]]
 
-#: QueryMetrics attributes in the order of :func:`metric_keys`.
+
 _METRIC_ATTRS = ("recall", "precision", "ndcg", "mrr", "hit", "average_precision")
 
 

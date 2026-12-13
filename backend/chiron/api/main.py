@@ -94,9 +94,9 @@ def _build_cors_settings() -> dict[str, object]:
             origins.append(origin)
 
     # Auth is disabled by default. In that local/single-user mode, mirror the
-    # pre-v1.3.8 behavior and allow remote Docker/LAN origins out of the box.
+
     # When auth is enabled, require explicit CORS_ORIGIN(S) for credentialed
-    # cross-origin requests.
+
     allow_origin_regex = None if auth_settings["enabled"] else r"https?://.*"
     mode = "explicit" if auth_settings["enabled"] else "permissive"
     return {
@@ -112,22 +112,19 @@ async def lifespan(app: FastAPI):
     Application lifecycle management
     Gracefully handle startup and shutdown events, avoid CancelledError
     """
-    # Execute on startup
+
     logger.info("Application startup")
     app.state.ready = False
 
-    # Detect the effective OS identity once (logs the host level line):
-    # host-exec audit entries, approval cards, and the host working
-    # directory all derive from this single detection.
+
     from chiron.services.host_exec import detect_host_level
 
     detect_host_level()
 
-    # Validate configuration consistency
+
     validate_tool_consistency()
 
-    # Build one process-level dependency graph.  Every adapter resolves turns
-    # through this container, so a WebSocket cannot accidentally construct a
+
     # second store/runtime for the same authenticated scope.
     from chiron.app.container import get_application_container
 
@@ -175,8 +172,7 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Failed to reconcile linked assessments at startup")
 
-    # Initialize LLM client early so OPENAI_* env vars are available before
-    # any downstream provider integrations start.
+
     try:
         from chiron.services.llm import get_llm_client
 
@@ -285,8 +281,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"PocketBase startup check failed: {e}")
 
-    # Migrate any v1 memory files (PROFILE.md / SOUL.md / SUMMARY.md) into a
-    # backup folder so the v2 three-layer subsystem starts clean.
+
     try:
         if module_enabled("memory"):
             from chiron.services.memory import (
@@ -299,19 +294,13 @@ async def lifespan(app: FastAPI):
             backup = migrate_v1_if_needed()
             if backup is not None:
                 logger.info("v1 memory archived to %s", backup)
-            # Rename the legacy ``tutorbot`` memory surface (footnote refs, L2
-            # doc, snapshot/trace dirs, L3 meta keys) to ``partner``.
+
+
             migrate_partner_surface_if_needed()
     except Exception as e:
         logger.warning(f"v1 memory migration failed: {e}")
 
-    # Chiron fork: start the periodic background tasks (Google sync
-    # sweep, Hermes memory sync, memory consolidation). These were
-    # previously launched from an @app.on_event("startup") hook, but
-    # FastAPI only runs on_startup handlers from its default lifespan;
-    # this app passes a custom lifespan, so that hook never fired and
-    # none of the periodic tasks ever ran. They are started here, in
-    # the lifespan itself, instead.
+
     _periodic_tasks = [
         _asyncio.create_task(_hermes_periodic()),
         _asyncio.create_task(_memory_periodic()),
@@ -324,7 +313,7 @@ async def lifespan(app: FastAPI):
     app.state.ready = True
     yield
 
-    # Execute on shutdown
+
     app.state.ready = False
     logger.info("Application shutdown")
     for _task in _periodic_tasks:
@@ -345,9 +334,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Failed to close application container: {e}")
 
-    # Close MCP server connections. Each one owns an AsyncExitStack inside its
-    # own task, so they must be torn down here rather than left to interpreter
-    # exit (stdio servers would otherwise leak child processes).
+
     try:
         from chiron.services.mcp import get_mcp_manager
 
@@ -356,8 +343,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Failed to close MCP connections: {e}")
 
-    # Close pooled LLM SDK clients so their keep-alive sockets and transports
-    # are released deterministically instead of waiting for interpreter GC.
+
     try:
         from chiron.services.llm.provider_factory import close_runtime_provider_pool
 
@@ -374,7 +360,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Failed to close agentic LLM client pool: {e}")
 
-    # Stop EventBus
+
     try:
         from chiron.events.event_bus import get_event_bus
 
@@ -387,9 +373,9 @@ async def lifespan(app: FastAPI):
 
 from chiron.services.workspace.activity import WorkspaceActivityMiddleware
 
-# API docs are off by default: /docs and /openapi.json used to serve the
+
 # full 681-route schema (including auth routes) to anyone, no login.
-# Re-enable locally with CHIRON_ENABLE_DOCS=1.
+
 _DOCS_ENABLED = os.environ.get("CHIRON_ENABLE_DOCS") == "1"
 
 app = FastAPI(
@@ -399,10 +385,8 @@ app = FastAPI(
     docs_url="/docs" if _DOCS_ENABLED else None,
     redoc_url="/redoc" if _DOCS_ENABLED else None,
     openapi_url="/openapi.json" if _DOCS_ENABLED else None,
-    # Disable automatic trailing slash redirects to prevent protocol downgrade issues
-    # when deployed behind HTTPS reverse proxies (e.g., nginx).
-    # Without this, FastAPI's 307 redirects may change HTTPS to HTTP.
-    # See: https://github.com/Dobydoo/chiron/issues/112
+
+
     redirect_slashes=False,
 )
 
@@ -438,9 +422,8 @@ async def json_error_boundary(request: Request, call_next):
     try:
         return await call_next(request)
     except Exception as exc:
-        # Chiron telemetry: keep a sanitized local summary for the
-        # admin to review in Settings. Captured only while telemetry
-        # is opted in, and never sent without per-report approval.
+
+
         try:
             from chiron.services.chiron_telemetry import record_crash
 
@@ -464,23 +447,14 @@ async def json_error_boundary(request: Request, call_next):
 
 
 # Optional fastapi-guard screening (off unless security_guard.enabled). Added
-# before the access log and CORS middlewares below: Starlette makes the last-added
-# middleware outermost, so CORS stays outside the guard (429/403 carry CORS
-# headers) and the access log sees what the guard rejects.
+
+
 install_security_guard(app)
 
-# Access logging is funneled through this one middleware. uvicorn's own
-# per-request access log is disabled on every launch path (run_server.py via
-# access_log=False; the launcher and Docker via `--no-access-log`), so routine
-# 200s — the chatty frontend polling of /settings, /tools, /knowledge-bases,
-# etc. — never reach the logs. Only non-200s are surfaced, since those are the
-# ones worth seeing.
-#
-# The `chiron.access` logger gets its own INFO stdout handler rather than
-# leaning on the root handlers: the root console handler runs at the global log
+
 # level (WARNING by default), which would swallow these INFO access lines.
-# propagate=False keeps them from also printing through root if the global
-# level is ever lowered to INFO/DEBUG.
+
+
 _access_logger = logging.getLogger("chiron.access")
 if not any(getattr(h, "_chiron_access_handler", False) for h in _access_logger.handlers):
     _access_handler = logging.StreamHandler(sys.stdout)
@@ -495,7 +469,7 @@ if not any(getattr(h, "_chiron_access_handler", False) for h in _access_logger.h
 @app.middleware("http")
 async def selective_access_log(request, call_next):
     response = await call_next(request)
-    # An expired app login must not strand provider credentials in a callback URL.
+
     # Authentication still runs normally; only its failure presentation changes.
     if (
         request.url.path == "/api/video-learning/invidious/account/callback"
@@ -534,19 +508,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize user directories on startup
+
 try:
     from chiron.services.setup import init_user_directories
 
     init_user_directories()
 except Exception:
-    # Fallback: just create the main directory if it doesn't exist
+
     user_dir = get_path_service().get_public_outputs_root()
     if not user_dir.exists():
         user_dir.mkdir(parents=True)
 
-# Runtime settings must be initialized before a router module is imported.
-# The native profile defers unrelated feature schemas until their first request.
+
 import os  # noqa: E402
 
 from chiron.api.router_loader import RouterLoader  # noqa: E402
@@ -559,17 +532,17 @@ from chiron.api.module_routes import mount_module_routes
 
 mount_module_routes(app, _router_loader)
 
-# Chiron fork additions: first-run setup wizard endpoints.
+
 from chiron.api.routers.chiron_setup import router as _chiron_setup_router  # noqa: E402
 
 app.include_router(_chiron_setup_router)
 
-# Chiron fork additions: library folders + reading positions.
+
 from chiron.api.routers.chiron_library import router as _chiron_library_router  # noqa: E402
 
 app.include_router(_chiron_library_router)
 
-# Chiron fork additions: per-user notes.
+
 from chiron.api.routers.chiron_notes import router as _chiron_notes_router  # noqa: E402
 
 app.include_router(_chiron_notes_router)
@@ -583,19 +556,17 @@ app.include_router(_chiron_email_router)
 app.include_router(_chiron_email_oauth_router)
 app.include_router(_chiron_contacts_router)
 
-# Chiron fork addition: Google sync sweep (Calendar events + Contacts
-# for connected Google accounts, ~15 min; see services/google_sync.py).
+
 from chiron.services.google_sync import (  # noqa: E402
     periodic_google_sync_task as _google_sync_periodic,
 )
 
-# Chiron fork addition: study plan sweep (session lifecycle, set
-# preparation, calendar + email reminders; see chiron_tasks).
+
 from chiron.api.routers.chiron_tasks import (  # noqa: E402
     periodic_study_plan_task as _study_plan_periodic,
 )
 
-# Chiron fork additions: Hermes memory sync (one-way, admin) + periodic task.
+
 import asyncio as _asyncio  # noqa: E402
 
 from chiron.api.routers.chiron_hermes import periodic_sync_task as _hermes_periodic  # noqa: E402
@@ -603,9 +574,7 @@ from chiron.api.routers.chiron_hermes import router as _chiron_hermes_router  # 
 
 app.include_router(_chiron_hermes_router)
 
-# Chiron fork additions: memory consolidation trigger + periodic sweep.
-# Upstream consolidation is a manual workbench action only; the fork
-# frontend has no Memory page, so without this nothing ever runs it.
+
 from chiron.api.routers.chiron_memory import (  # noqa: E402
     periodic_consolidation_task as _memory_periodic,
 )
@@ -613,9 +582,7 @@ from chiron.api.routers.chiron_memory import router as _chiron_memory_router  # 
 
 app.include_router(_chiron_memory_router)
 
-# Chiron fork additions: per-user preferences (AI personality preset)
-# and privacy locks (PIN). Personality presets are seeded as ordinary
-# persona documents in the admin workspace.
+
 from chiron.api.routers.chiron_prefs import (  # noqa: E402
     ensure_personality_presets as _ensure_personality_presets,
 )
@@ -626,60 +593,44 @@ app.include_router(_chiron_prefs_router)
 app.include_router(_chiron_privacy_router)
 _ensure_personality_presets()
 
-# Chiron fork addition: per-task model slots (Chat / Research / Memory /
-# Image) — Settings > Koneksi AI routes turns, consolidation, and image
-# generation to per-slot models with fallback to the main connection.
+
 from chiron.api.routers.chiron_models import router as _chiron_models_router  # noqa: E402
 
 app.include_router(_chiron_models_router)
 
-# Chiron fork addition: OpenAlex journal search in the Library —
-# search the catalog, download official open-access PDFs into the
-# user's library (+ KB mirror), save reference notes for the rest,
-# and keep per-file reference metadata for citations.
+
 from chiron.api.routers.chiron_openalex import router as _chiron_openalex_router  # noqa: E402
 
 app.include_router(_chiron_openalex_router)
 
-# Chiron fork addition: free book search in the Library — Project
-# Gutenberg (via Gutendex) and Open Library catalogs; public-domain /
-# public-access copies download into the user's library through the
-# same ingest path as OpenAlex papers.
+
 from chiron.api.routers.chiron_books import router as _chiron_books_router  # noqa: E402
 
 app.include_router(_chiron_books_router)
 
-# Chiron fork addition: shared durable-storage layer (Library
-# documents in R2, backups, Storage & Cache stats). Admin-only; the
-# R2 mode itself is opt-in per admin via the storage config.
+
 from chiron.api.routers.chiron_storage import router as _chiron_storage_router  # noqa: E402
 
 app.include_router(_chiron_storage_router)
 
-# Chiron fork addition: "Tugas & Latihan" — per-user assignments on top
-# of the question notebook + practice engine (create via an in-process
-# deep_question turn, sanitized runner questions, gated solutions).
+
 from chiron.api.routers.chiron_tasks import router as _chiron_tasks_router  # noqa: E402
 
 app.include_router(_chiron_tasks_router)
 
-# Chiron fork addition: document tools (server-side conversions into
+
 # new Library documents) + visual PDF signature behind a PIN/password
-# re-verification gate.
+
 from chiron.api.routers.chiron_doctools import router as _chiron_doctools_router  # noqa: E402
 
 app.include_router(_chiron_doctools_router)
 
-# Chiron fork addition: admin-only sample data ("data contoh") seed +
-# cleanup with a per-user manifest and a byte-exact memory snapshot.
+
 from chiron.api.routers.chiron_seed import router as _chiron_seed_router  # noqa: E402
 
 app.include_router(_chiron_seed_router)
 
-# Chiron fork addition: telemetry consent (wizard checkbox starts
-# checked; existing installs stay off until Settings). The periodic
-# task only re-checks
-# the weekly heartbeat window; see services/chiron_telemetry.py.
+
 from chiron.api.routers.chiron_telemetry import router as _chiron_telemetry_router  # noqa: E402
 from chiron.services.chiron_telemetry import (  # noqa: E402
     periodic_telemetry_task as _telemetry_periodic,
@@ -687,15 +638,11 @@ from chiron.services.chiron_telemetry import (  # noqa: E402
 
 app.include_router(_chiron_telemetry_router)
 
+from chiron.api.routers.chiron_update import router as _chiron_update_router  # noqa: E402
 
-# The Chiron periodic background tasks (Hermes sync, memory
-# consolidation, Google sync sweep) are started inside the lifespan
-# handler above; an @app.on_event("startup") hook never fires here
-# because this app uses a custom lifespan (FastAPI runs on_startup
-# handlers only from its default lifespan).
+app.include_router(_chiron_update_router)
 
 
-# Chiron: make sure every existing user has a 'library' KB (Chat needs it).
 try:
     from chiron.api.routers.chiron_library import ensure_library_kb_all_users
 
@@ -704,9 +651,6 @@ except Exception:
     pass
 
 
-# Chiron fork additions: serve the built shell (web/dist) from this process.
-# The upstream root route returns an API welcome JSON; the shell takes over
-# "/" by inserting its route first, and Vite assets are mounted at /assets.
 try:
     from pathlib import Path as _Path
 
@@ -716,15 +660,8 @@ try:
 
     _dist = _Path(__file__).resolve().parents[3] / "web" / "dist"
     if _dist.is_dir():
-        # Cache policy for the shell, paired with the build retaining
-        # recent hashed assets (web/vite.config.ts):
-        # - /assets/* filenames are content-hashed, so they are safe to
-        #   cache forever; opening an app then needs no revalidation
-        #   round-trip through the tunnel.
-        # - index.html must always revalidate (no-cache + ETag), so a
-        #   new tab/reload always picks up the current build's hashes
-        #   instead of a heuristically-cached stale shell pointing at
-        #   chunks from an old deploy ("failed to load").
+
+
         class _CachedStaticFiles(_StaticFiles):
             def __init__(self, *args, cache_control: str, **kwargs):  # noqa: ANN002, ANN003
                 super().__init__(*args, **kwargs)
@@ -744,8 +681,8 @@ try:
             ),
             name="chiron-assets",
         )
-        # Synthesized notification sounds (web/public/sounds -> dist/sounds).
-        # Stable (unhashed) names, so revalidate instead of immutable.
+
+
         if (_dist / "sounds").is_dir():
             app.mount(
                 "/sounds",

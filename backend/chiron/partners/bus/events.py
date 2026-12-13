@@ -11,16 +11,16 @@ from chiron.multi_user.models import CurrentUser
 class InboundMessage:
     """Message received from a chat channel."""
 
-    channel: str  # telegram, discord, slack, whatsapp
-    sender_id: str  # User identifier
-    chat_id: str  # Chat/channel identifier
-    content: str  # Message text
+    channel: str
+    sender_id: str
+    chat_id: str
+    content: str
     timestamp: datetime = field(default_factory=datetime.now)
-    media: list[str] = field(default_factory=list)  # Media URLs
-    metadata: dict[str, Any] = field(default_factory=dict)  # Channel-specific data
-    session_key_override: str | None = None  # Optional override for thread-scoped sessions
+    media: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+    session_key_override: str | None = None
     # Authenticated human who initiated an in-app turn. Channel messages leave
-    # this unset and retain the legacy Partner-owned data scope.
+
     actor: CurrentUser | None = field(default=None, repr=False)
 
     @property

@@ -82,7 +82,7 @@ class UsageTracker:
             return None
         cost_usd = 0.0
         if self.model:
-            # Local import keeps ``core.agentic`` import-light at module load.
+
             from chiron.logging.stats.llm_stats import get_pricing
 
             pricing = get_pricing(self.model)

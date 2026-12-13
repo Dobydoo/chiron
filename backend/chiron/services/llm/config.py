@@ -103,7 +103,6 @@ def _setup_openai_env_vars_early() -> None:
         _set_openai_env_vars(resolved.api_key, resolved.effective_url, source="early init")
 
 
-# Execute early setup at module import time
 _setup_openai_env_vars_early()
 
 
@@ -134,9 +133,8 @@ class LLMConfig:
         if self.effective_url is None:
             self.effective_url = self.base_url
         spec = find_by_name(self.provider_name) or find_by_name(self.binding)
-        # ``api_format`` is the user-facing protocol choice; ``wire_api`` is the
-        # OpenAI endpoint it implies. Callers that still speak only ``wire_api``
-        # get the format derived from it, so both fields always agree.
+
+
         if normalize_api_format(self.api_format) == "auto":
             self.api_format = api_format_from_legacy(spec, self.wire_api)
             self.wire_api = wire_api_for_provider(self.wire_api, spec)
@@ -201,9 +199,8 @@ def _get_llm_config_from_resolver() -> LLMConfig:
         raise LLMConfigError(
             "No effective LLM endpoint resolved. Please configure base_url or provider defaults."
         )
-    # api_key may be a list (key pool); only the resolved primary key counts
-    # for the placeholder check — set membership on the raw list raises
-    # TypeError for unhashable list (PR #962 semantics).
+
+
     primary_key = primary_api_key(resolved.api_key)
     is_placeholder_key = primary_key in {None, "", "no-key", "sk-no-key-required"}
     if (
@@ -295,15 +292,12 @@ def uses_max_completion_tokens(model: str) -> bool:
     """
     model_lower = model.lower()
 
-    # Models that require max_completion_tokens:
-    # - o1, o3 series (reasoning models)
-    # - gpt-4o series
-    # - gpt-5.x and later
+
     patterns = [
-        r"^o\d",  # o1, o3, o4-mini, o4, and future o-series models
-        r"^gpt-4o",  # gpt-4o models
-        r"^gpt-[5-9]",  # gpt-5.x and later
-        r"^gpt-\d{2,}",  # gpt-10+ (future proofing)
+        r"^o\d",
+        r"^gpt-4o",
+        r"^gpt-[5-9]",
+        r"^gpt-\d{2,}",
     ]
 
     for pattern in patterns:

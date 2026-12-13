@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """Knowledge base package exports (lazy-loaded)."""
 
 from __future__ import annotations

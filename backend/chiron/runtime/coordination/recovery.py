@@ -26,11 +26,8 @@ class TurnRecoveryService:
     async def recover_once(self) -> int:
         turn_ids = await self.coordinator.list_expired_turn_ids()
         if self.coordinator.mode == "memory":
-            # A process restart loses the in-memory lease index entirely. The
-            # durable active rows are then the only way to discover old turns.
-            # CLI and server processes may share a home but cannot see each
-            # other's leases (#2168, #2631). Check the durable owner identity,
-            # including quiet/waiting turns, rather than a time-based grace.
+
+
             persisted = await self.repository.list_nonterminal_turns()
             candidates = set(turn_ids)
             for turn in persisted:
@@ -45,9 +42,8 @@ class TurnRecoveryService:
         for turn_id in turn_ids:
             try:
                 outcome = await self._recover_turn(turn_id)
-                # An expired id can belong to a different user repository.
-                # Do not globally acknowledge it until the leader finds the
-                # repository that owns the turn.
+
+
                 if outcome is None:
                     continue
                 if outcome:
@@ -68,8 +64,8 @@ class TurnRecoveryService:
             TurnStatus.WAITING_INPUT.value,
         }:
             return False
-        # Recheck at recovery time, not just when collecting expired IDs.
-        # None also prevents acknowledging a candidate whose lease is live.
+
+
         if await self.coordinator.get_lease(turn_id) is not None:
             return None
         if (
@@ -79,8 +75,8 @@ class TurnRecoveryService:
         ):
             return None
         token = int(turn.get("fencing_token") or 0)
-        # Preserve any events still available from an expired worker before
-        # allocating terminal sequence numbers from the durable journal.
+
+
         pending = await self.coordinator.read_events(turn_id)
         if pending:
             await self.repository.append_events(turn_id, pending, fencing_token=token)
@@ -95,8 +91,8 @@ class TurnRecoveryService:
         )
         if not transitioned:
             return False
-        # Persist first: a fresh coordinator starts at seq=1, which would
-        # collide with pre-crash events and be ignored by resumed clients.
+
+
         events = await self.repository.append_events(
             turn_id,
             [

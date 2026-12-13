@@ -26,16 +26,15 @@ _MAX_SOURCES = 16
 _MAX_SOURCE_EXCERPT = 4_000
 _MAX_SOURCE_TOTAL = 24_000
 
-#: Regions in a generated route when the material does not argue for more.
+
 DEFAULT_MODULE_LIMIT = 8
-#: The ceiling, however much material there is. Past this a route stops being
-#: a route and becomes a table of contents.
+
+
 MAX_MODULE_LIMIT = 20
-#: Waypoints one region may hold. A strict caller that exceeds it is told.
+
 _MAX_OBJECTIVES_PER_MODULE = 7
-#: Documents named per knowledge base when handing the model its inventory.
-#: A route has to be able to *account for* every file, which means seeing the
-#: list — but a 400-document library would otherwise crowd out the excerpts.
+
+
 _MAX_KB_DOCUMENTS = 60
 
 
@@ -67,10 +66,8 @@ def _source_payload(sources: list[TopicSource]) -> list[dict[str, Any]]:
             "label": str(source.label or "")[:200],
             "excerpt": excerpt,
         }
-        # Retrieval answers "what does this library say about my goal?" and
-        # cannot answer "what is in it?" — four passages from a twenty-PDF
-        # library used to be the model's entire view of it, which is why
-        # generated routes silently covered two files and ignored the rest.
+
+
         documents = source_documents(source)
         if documents:
             entry["documents"] = documents
@@ -99,8 +96,8 @@ def _retrieved_context(result: dict[str, Any]) -> str:
             ).strip()
             if content:
                 blocks.append(f"{title}\n{content}".strip())
-    # Some providers return one context block and only file-level source
-    # metadata. Include it when snippets alone do not provide useful grounding.
+
+
     if sum(len(block) for block in blocks) < 500:
         content = str(result.get("content") or result.get("answer") or "").strip()
         if content:
@@ -174,9 +171,8 @@ async def _ground_file_source(source: TopicSource) -> TopicSource:
         grounded.metadata = {
             **metadata,
             "grounded_for_route": True,
-            # Named as a one-document inventory so coverage treats a picked
-            # file exactly like a library's file: something the route owes an
-            # answer for.
+
+
             "documents": [rel_path],
         }
     except Exception:
@@ -227,9 +223,8 @@ async def _ground_knowledge_base_source(
             grounded.source_id,
             grounded.label,
         )
-        # One unavailable source must not discard the user's other selected
-        # material or prevent a goal-only draft. Its degraded state is returned
-        # to the client and persisted when the user confirms the route.
+
+
         grounded.available = False
         grounded.metadata = {
             **grounded.metadata,
@@ -272,12 +267,9 @@ async def ground_topic_sources(
     )
 
 
-#: Keys a model reaches for when asked for a module's purpose. The prompt asks
-#: for ``objective``; the rest are what models substitute for it in practice,
-#: and a purpose written under the wrong key is still a purpose.
 _MODULE_OBJECTIVE_KEYS = ("objective", "goal", "purpose", "summary", "description")
-#: One sentence. Long enough to state a purpose, short enough that a whole
-#: outline's worth of them still fits beside the map.
+
+
 _MAX_MODULE_OBJECTIVE = 300
 
 
@@ -524,8 +516,8 @@ def _coverage_report(
     return {
         "documents": total,
         "covered": max(0, total - len(missing)),
-        # Empty when the model named nothing at all: claiming every document
-        # was missed is worse than admitting the route did not say.
+
+
         "missing": missing if covered else [],
         "reported": bool(covered),
     }

@@ -1,8 +1,8 @@
 """Audited OpenAI Codex compatibility constants."""
 
 CODEX_UPSTREAM_COMMIT = "81da9deb065d7adb283816b19b40f89bcc484276"
-# Catalog compatibility: rust-v0.153.4, commit
-# 3d2ee51ca2d5db578f328aa75e20aa22c0197c9a. Older versions omit eligible models.
+
+
 # This request version is independent of the installed CLI and OAuth audit above.
 CODEX_CLIENT_VERSION = "0.153.4"
 CODEX_STABLE_VERSION_PATTERN = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
@@ -24,7 +24,7 @@ CODEX_FRESH_CACHE_SECONDS = 300
 CODEX_STALE_CACHE_SECONDS = 86_400
 CODEX_MAX_MODELS = 512
 CODEX_MAX_CATALOG_BYTES = 8 * 1024 * 1024
-# Fallback only, used when a caller does not name a model. The real list always
-# comes from the signed-in account's live catalog.
+
+
 CODEX_DEFAULT_MODEL = "gpt-5.6-sol"
 CODEX_DEFAULT_MODEL_ID = f"openai-codex/{CODEX_DEFAULT_MODEL}"

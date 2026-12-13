@@ -109,20 +109,20 @@ def _strip_thinking_preamble(text: str) -> str:
     if not text:
         return text
     if "{" not in text:
-        # No JSON object present (refusal / plain prose) — return as-is so the
-        # caller's json-repair fallback can decide, instead of raising here.
+
+
         return text
-    # Find the last '{' — that's where the actual JSON object starts
+
     brace = text.rindex("{")
     if brace > 0:
         candidate = text[brace:]
-        # Quick check: can json.loads parse it?
+
         try:
             json.loads(candidate)
-            return candidate  # Valid JSON -> use it
+            return candidate
         except (json.JSONDecodeError, ValueError):
-            pass  # Not valid JSON, fall through to original approach
-    # Fallback: try the first '{' with the thinking-heuristic check
+            pass
+
     brace = text.index("{")
     if brace > 0:
         before = text[:brace].strip()
@@ -170,7 +170,7 @@ async def llm_json(
         raw = await llm_text(
             user_prompt=user_prompt,
             system_prompt=system_prompt,
-            # Floor of 2600: room for thinking + JSON, but let callers raise it.
+
             max_tokens=max(max_tokens, 2600),
             temperature=temperature,
             language=language,
@@ -179,15 +179,14 @@ async def llm_json(
         )
         if outcome.truncated:
             return {}
-        # First pass: strip thinking preamble (Qwen outputs thinking text
-        # even with json_object format), then let parse_json_response handle
-        # what remains via its json-repair fallback.
+
+
         cleaned = _strip_thinking_preamble(raw)
         parsed = parse_json_response(cleaned, fallback={})
         if parsed:
             return _normalize_json_payload(parsed, expected_key=expected_key)
-        # Second pass: if stripping failed, feed the raw response to
-        # parse_json_response — json-repair may extract JSON from mixed text.
+
+
         recovered = parse_json_response(raw, fallback={})
         return _normalize_json_payload(recovered, expected_key=expected_key)
 

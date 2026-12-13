@@ -34,8 +34,8 @@ class ModuleLifecycleError(ValueError):
 
 @contextmanager
 def environment_lease(*, exclusive: bool = False):
-    # Deployments may share a home across interpreters. Lock both package files
-    # and module selection so another environment cannot disable a live feature.
+
+
     identities = (str(Path(sys.prefix).resolve()), str(state_path().resolve()))
     with ExitStack() as stack:
         for identity in identities:
@@ -117,7 +117,7 @@ def plan(action: str, name: str) -> dict:
                 if (requirement.marker is None or requirement.marker.evaluate()) and _canonical(
                     requirement.name
                 ) == target:
-                    # Include dependents outside the official catalog as well.
+
                     if package not in {
                         manifests()[key]["distribution"] if key in manifests() else key
                         for key in blockers
@@ -154,7 +154,7 @@ def change(action: str, name: str, *, wheelhouse: Path | None = None) -> dict:
     from chiron.services.file_io import read_text
 
     with environment_lease(exclusive=True):
-        # Refuse malformed state before any package mutation, including uninstall.
+
         enabled = selection()
         result = plan(action, name)
         if result["blocked_by"]:
@@ -208,8 +208,8 @@ def change(action: str, name: str, *, wheelhouse: Path | None = None) -> dict:
                         + ", ".join(replacements)
                         + ". Use a fresh virtual environment or update the whole environment explicitly."
                     )
-                # Build precisely the dry-run solution. Resolving again could select
-                # different versions, or rebuild dependencies already installed.
+
+
                 artifacts = []
                 for row in resolved:
                     info = row["download_info"]
@@ -245,8 +245,8 @@ def change(action: str, name: str, *, wheelhouse: Path | None = None) -> dict:
             return {**result, "log": log}
         else:
             log = _pip([*base, "uninstall", "-y", manifests()[name]["distribution"]])
-        # Selection changes only after pip succeeds. Dependencies are never
-        # auto-removed: other applications may also own them in this interpreter.
+
+
         enabled.pop(name, None)
         _save_selection(enabled)
         return {**result, "log": log}

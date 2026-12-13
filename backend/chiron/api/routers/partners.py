@@ -80,13 +80,7 @@ router = APIRouter()
 ws_router = APIRouter()
 
 
-# ── Access guards ──────────────────────────────────────────────
-#
 # The router is merely authenticated; each route declares what it needs of the
-# caller. Two levels, matching ``multi_user.partner_access``: *use* (hold a
-# conversation) and *manage* (configure, provision, delete). A partner the
-# caller may not use reads as absent rather than forbidden, so nobody can
-# enumerate other people's partners by probing ids.
 
 
 def usable_partner(partner_id: str) -> str:
@@ -106,9 +100,6 @@ _USABLE = [Depends(usable_partner)]
 _MANAGEABLE = [Depends(manageable_partner)]
 
 
-# Per-partner async locks used to dedupe concurrent WebSocket-driven
-# auto-starts (start_partner short-circuits when running, but that check is
-# not async-safe under concurrent connections).
 _start_locks: dict[str, asyncio.Lock] = {}
 _start_locks_mutex = asyncio.Lock()
 _draft_confirm_locks: dict[tuple[str, str], asyncio.Lock] = {}
@@ -213,15 +204,12 @@ async def _ensure_running_partner(
             raise HTTPException(status_code=500, detail="Failed to start partner") from exc
 
 
-# ── Request models ─────────────────────────────────────────────
-
-
 class SoulSpec(BaseModel):
     """Where a new partner's soul comes from."""
 
     source: Literal["default", "library", "persona", "custom"] = "default"
-    id: str | None = None  # library soul id, or persona name
-    content: str | None = None  # custom markdown
+    id: str | None = None
+    content: str | None = None
 
 
 class AssetSpec(BaseModel):
@@ -245,8 +233,8 @@ class CreatePartnerRequest(BaseModel):
     avatar: str | None = None
     enabled_tools: list[str] | None = None
     builtin_tools: list[str] | None = None
-    # Omitting ``mcp_tools`` creates the partner with MCP off (the config
-    # default); ``null`` is the deliberate opt-in to every configured MCP tool.
+
+
     mcp_tools: list[str] | None = []
     assets: AssetSpec | None = None
     start: bool = True
@@ -336,9 +324,6 @@ class ChannelOnboardingStartRequest(BaseModel):
     channel: Literal["feishu", "wecom"]
 
 
-# ── Validation helpers ─────────────────────────────────────────
-
-
 def _validate_channels_payload(channels: dict) -> None:
     """Reject malformed channel configs at the API boundary (422).
 
@@ -382,9 +367,8 @@ def _validate_channels_payload(channels: dict) -> None:
     for name, section in channels.items():
         channel_cls = discovered.get(name)
         if channel_cls is None:
-            # Preserve configs for optional/external channels that are not
-            # installed in this process. Their runtime status explains that
-            # the implementation is unavailable.
+
+
             continue
         model = resolve_config_model(channel_cls)
         if model is None:
@@ -429,8 +413,6 @@ def _validate_channels_payload(channels: dict) -> None:
         )
 
 
-# Inline avatars are client-resized to ~128px before upload; this cap is a
-# server-side backstop so config.yaml can't be bloated with raw photos.
 _AVATAR_MAX_CHARS = 200_000
 
 
@@ -461,9 +443,8 @@ def _validate_llm_selection_payload(
         selection = normalize_partner_llm_selection(value)
         if selection:
             apply_llm_selection_to_catalog(get_model_catalog_service().load(), selection)
-        # A partner must not reach a model its creator cannot: the runtime
-        # executes in the partner's synthetic scope, where the owner's grants
-        # are no longer visible, so the check has to land here.
+
+
         return apply_allowed_llm_selection(selection)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
@@ -525,9 +506,7 @@ def _resolve_soul_content(soul: SoulSpec | None) -> tuple[str, dict[str, str]]:
             )
         return str(entry.get("content") or ""), {"type": "library", "id": str(soul.id)}
 
-    # source == "persona": clone from the chat persona workspace (the
-    # requesting user's personas first; non-admins fall back to admin
-    # presets, mirroring chat's resolution).
+
     name = str(soul.id or "").strip()
     if not name:
         raise HTTPException(status_code=422, detail=t("api.persona_name_required"))
@@ -556,9 +535,6 @@ def _load_persona_markdown(name: str) -> str:
     return ""
 
 
-# ── Soul template library (before /{partner_id} routes) ───────
-
-
 @router.get("/souls")
 async def list_souls():
     return get_partner_manager().list_souls()
@@ -568,8 +544,8 @@ async def list_souls():
 async def create_soul(payload: SoulCreateRequest):
     mgr = get_partner_manager()
     # Slug the id server-side (authoritative): soul ids ride in ``/souls/<id>``
-    # URLs, so a raw CJK / path-unsafe id (e.g. ``我的灵魂`` or ``a/b``) would be
-    # unreachable or mis-routed. The client uses the returned ``id``.
+
+
     soul_id = slugify_soul_id(payload.id or payload.name)
     if mgr.get_soul(soul_id):
         raise HTTPException(status_code=409, detail=t("api.soul_already_exists", name=soul_id))
@@ -606,8 +582,8 @@ async def soul_sources():
     from chiron.services.persona import PersonaService, get_persona_service
 
     def _persona_entry(service: PersonaService, info: Any) -> dict[str, str]:
-        # Content rides along so the wizard can preview the clone; creation
-        # still re-resolves the persona server-side (_resolve_soul_content).
+
+
         try:
             content = strip_frontmatter(service.get_detail(info.name).content)
         except Exception:
@@ -634,9 +610,6 @@ async def soul_sources():
         logger.warning("Failed to list admin personas", exc_info=True)
 
     return {"library": get_partner_manager().list_souls(), "personas": personas}
-
-
-# ── Static catalog endpoints ───────────────────────────────────
 
 
 @router.get("")
@@ -747,7 +720,7 @@ async def get_partner_consultation_session(chat_session_id: str, partner_name: s
         native_key = get_session(session_key(chat_session_id, f"partner:{partner_id}"))
         if native_key:
             matches.append({"partner_id": partner_id, "session_key": native_key})
-    # Never open a different conversation when names are ambiguous.
+
     return matches[0] if len(matches) == 1 else None
 
 
@@ -765,13 +738,7 @@ async def list_channel_schemas():
     return {"channels": all_channel_schemas()}
 
 
-# ── WeChat QR onboarding ───────────────────────────────────────
-#
 # The personal-WeChat channel authenticates by scanning a QR code, and until now
-# it only ever drew that code on the server's stdout — unreachable on any
-# container deployment (#951). These two endpoints run the same exchange for the
-# browser. The bot token is written into the partner's channel config server-side
-# and is never part of a response.
 
 
 @router.post("/{partner_id}/channels/weixin/qr", dependencies=_MANAGEABLE)
@@ -826,9 +793,6 @@ async def tool_options():
 
 def _tool_name(tool: Any) -> str:
     return str(tool.get("name") or "") if isinstance(tool, dict) else str(tool)
-
-
-# ── Create / read / update / lifecycle ─────────────────────────
 
 
 @router.post("")
@@ -1102,7 +1066,7 @@ def _apply_update(cfg: PartnerConfig, payload: UpdatePartnerRequest) -> None:
         cfg.avatar = _validate_avatar_payload(payload.avatar)
     if "llm_selection" in payload.model_fields_set:
         cfg.llm_selection = _validate_llm_selection_payload(payload.llm_selection)
-        cfg.model = None  # selection supersedes any legacy model string
+        cfg.model = None
     if "backup_llm_selection" in payload.model_fields_set:
         cfg.backup_llm_selection = _validate_llm_selection_payload(payload.backup_llm_selection)
     if "enabled_tools" in payload.model_fields_set:
@@ -1136,8 +1100,8 @@ async def update_partner(partner_id: str, payload: UpdatePartnerRequest):
                         f"({type(exc).__name__}); try stopping and starting the partner."
                     ),
                 ) from None
-        # LLM / tool changes need no reload: the runner resolves
-        # llm_selection and tool config per turn from this same config object.
+
+
         return instance.to_dict(mask_secrets=True)
 
     cfg = mgr.load_config(partner_id)
@@ -1167,9 +1131,8 @@ async def start_partner(partner_id: str):
             raise HTTPException(status_code=404, detail=t("api.partner_not_found"))
         return _stopped_partner_dict(partner_id, cfg)
     instance = await _ensure_running_partner(partner_id, allow_stopped=True)
-    # An explicit start is a persisted "run on boot" intent — so the partner
-    # comes back in this state after a Chiron restart (a manual /stop clears
-    # it; a lazy chat-driven start does NOT reach here, so it can't flip it).
+
+
     get_partner_manager().save_config(partner_id, instance.config, auto_start=True)
     return instance.to_dict(mask_secrets=True)
 
@@ -1243,14 +1206,11 @@ async def get_partner_channel_status(partner_id: str):
         for name, value in source.items()
     }
     if instance and instance.channel_manager:
-        # Merge instead of replacing so an enabled channel that could not be
-        # constructed (missing dependency, invalid allowlist, plugin absent)
-        # remains visible alongside live listeners.
+
+
         channels.update(instance.channel_manager.get_status())
 
-    # QR rendering is intentionally server-side: it keeps channel bridges and
-    # the web bundle dependency-free while ensuring their interactive output is
-    # visible on the page rather than only in a terminal.
+
     from chiron.services.partners.channel_onboarding import _qr_data_url
 
     for state in channels.values():
@@ -1329,9 +1289,6 @@ async def apply_partner_channel_onboarding(partner_id: str, session_id: str):
         ) from exc
 
 
-# ── Soul (the partner's own SOUL.md) ───────────────────────────
-
-
 @router.get("/{partner_id}/soul", dependencies=_MANAGEABLE)
 async def get_partner_soul(partner_id: str):
     return {"partner_id": partner_id, "content": read_soul(partner_id)}
@@ -1341,9 +1298,6 @@ async def get_partner_soul(partner_id: str):
 async def put_partner_soul(partner_id: str, payload: SoulUpdateBody):
     write_soul(partner_id, payload.content)
     return {"partner_id": partner_id, "saved": True}
-
-
-# ── Assets ─────────────────────────────────────────────────────
 
 
 @router.get("/{partner_id}/workspaces", dependencies=_MANAGEABLE)
@@ -1397,9 +1351,6 @@ async def delete_partner_asset(partner_id: str, asset_type: str, name: str):
     return {"partner_id": partner_id, "removed": True, "assets": list_assets(partner_id)}
 
 
-# ── Channel account links ──────────────────────────────────────
-
-
 @router.post("/{partner_id}/links/code", dependencies=_USABLE)
 async def create_partner_link_code(partner_id: str):
     """Mint a code for connecting one of your chat accounts to this partner.
@@ -1436,9 +1387,6 @@ async def delete_partner_link(partner_id: str, key: str):
     return {"partner_id": partner_id, "removed": True, "key": key}
 
 
-# ── History ────────────────────────────────────────────────────
-
-
 @router.get("/{partner_id}/history", dependencies=_USABLE)
 async def get_partner_history(
     partner_id: str,
@@ -1456,8 +1404,8 @@ async def get_partner_history(
         partner_id,
         session_key=session_key,
         limit=limit,
-        # Owners/admins can observe unlinked channel traffic in the Partner's
-        # shared store; assigned users still see only their own linked account.
+
+
         include_shared=not session_key and can_manage_partner(partner_id),
     )
 
@@ -1627,9 +1575,6 @@ async def partner_command_palette():
     return {"commands": partner_command_palette()}
 
 
-# ── Chat (HTTP / SSE / WebSocket) ──────────────────────────────
-
-
 def _sse(event: str, payload: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n"
 
@@ -1651,9 +1596,6 @@ def _assert_selected_web_session(partner_id: str, account_id: str, session_key: 
         raise PartnerStaleSessionError(str(state["session_key"]))
 
 
-# Fallback caps when the settings layer is unavailable; the effective values
-# come from the shared chat-attachment policy (data/user/settings/system.json,
-# editable at /settings/attachments).
 _PARTNER_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 _PARTNER_UPLOAD_MAX_TOTAL_BYTES = 25 * 1024 * 1024
 
@@ -1696,8 +1638,8 @@ def _materialize_partner_attachments(
     for item in attachments:
         raw_b64 = _clean_attachment_base64(item.base64)
         if not raw_b64:
-            # Partner web chat accepts uploaded bytes only. URL-only
-            # attachments are ignored rather than fetched server-side.
+
+
             continue
         try:
             data = base64.b64decode(raw_b64, validate=False)
@@ -1728,9 +1670,8 @@ async def partner_chat_http(partner_id: str, payload: ChatMessageRequest) -> dic
     content = payload.content.strip()
     if not content and not payload.attachments:
         raise HTTPException(status_code=400, detail=t("api.content_required"))
-    # Web chat is a first-class entry point. Start the partner runtime on
-    # demand even when external channel listeners are not configured for boot;
-    # ``auto_start`` controls restart persistence, not chat access.
+
+
     await _ensure_running_partner(partner_id, allow_stopped=True)
     media_paths = _materialize_partner_attachments(partner_id, payload.attachments)
     if not content and media_paths:
@@ -1878,10 +1819,9 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
 
     mgr = get_partner_manager()
 
-    # The HTTP path dependencies can't run on a socket, so the same check is
-    # made by hand: an unknown partner and one the caller may not talk to close
+
     # identically. ``ws_require_auth`` has already bound the current user, so
-    # the token has to be released on this early exit too.
+
     if not mgr.partner_exists(partner_id) or not can_use_partner(partner_id):
         if user_token is not None:
             reset_current_user(user_token)
@@ -1919,10 +1859,7 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
         else (activity_actor_id,)
     )
 
-    # Web turns run on the partner instance (see LiveTurn), NOT tied to this
-    # socket — so a refresh reattaches and replays instead of killing the turn.
-    # The socket just drains a subscriber queue; the receive loop stays free to
-    # process stop / attach frames concurrently.
+
     drain: dict[str, asyncio.Task | None] = {"task": None}
     activity: dict[str, asyncio.Queue | None] = {"queue": None}
     activity_attached = asyncio.Event()
@@ -1970,15 +1907,13 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
                 mgr.stop_web_turn(partner_id, _resolve_key(data))
                 continue
             if action == "attach":
-                # The same attachment that follows the history request also
-                # starts the cross-channel activity feed. The feed replays a
-                # bounded recent window, and persisted activity ids let the
-                # client remove any overlap with the history snapshot.
+
+
                 if activity["queue"] is None and data.get("include_activity", True):
                     activity["queue"] = instance.activity_feed.subscribe_many(activity_actor_ids)
                     activity_attached.set()
-                # Reconnect (a page refresh) — replay an in-flight turn so the
-                # streaming answer the user was watching survives the reload.
+
+
                 turn = mgr.subscribe_web_turn(partner_id, _resolve_key(data))
                 if turn is not None:
                     await _safe_send({"type": "resuming"})
@@ -2049,9 +1984,8 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
                 if not await _safe_send({"type": "error", "content": str(exc)}):
                     break
                 continue
-            # Admission is distinct from execution: a later error can happen
-            # after the question was persisted, so clients must not restore it
-            # as a rejected draft and accidentally submit it twice.
+
+
             if not await _safe_send({"type": "accepted", "session_key": session_key}):
                 break
             _start_drain(turn.subscribe())
@@ -2097,8 +2031,8 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
         user_task.cancel()
         activity_task.cancel()
     finally:
-        # Detach from the stream only — the turn keeps running on the instance
-        # so a reconnecting client can reattach and replay it.
+
+
         d = drain["task"]
         if d is not None and not d.done():
             d.cancel()

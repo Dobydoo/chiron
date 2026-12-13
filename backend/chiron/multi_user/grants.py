@@ -83,24 +83,11 @@ def empty_grant(user_id: str) -> dict[str, Any]:
         "models": {"llm": []},
         "knowledge_bases": [],
         "skills": [],
-        # Partners an admin has lent this user. People build their own partners
-        # now, so a grant is only about someone *else's*: it lets the user talk
-        # to the named partners — never configure them — and their side of each
-        # conversation stays private to their account. Same shape as ``skills``
-        # (``[{"partner_id": ...}]``).
+
+
         "partners": [],
-        # Tool whitelists share the partner-config semantics for built-ins:
-        # ``enabled_tools=None`` means "default" (every tool in the pool),
-        # ``[]`` means none, a list is an explicit whitelist. MCP tools can
-        # proxy host-side capabilities, so non-admin runtime access treats
-        # ``mcp_tools=None`` as deny-by-default until an admin grants explicit
-        # names. ``cli_apps`` is the same posture for installed CLI apps, keyed
-        # by app id: each one is third-party code executing in the sandbox, so
-        # an absent grant is no access rather than all of them.
-        # ``exec_enabled`` is a tri-state override on top of the
-        # deployment exec policy: ``None`` follows the policy, ``False`` always
-        # denies, ``True`` is only honored where the sandbox can actually
-        # isolate users (SYSTEM isolation).
+
+
         "enabled_tools": None,
         "mcp_tools": None,
         "cli_apps": None,
@@ -134,8 +121,8 @@ def _normalize_learning_policy(value: Any) -> dict[str, Any] | None:
         if has_reading
         else ["read_aloud", "guided_learning", "vocabulary", "quiz", "translation"]
     )
-    # A policy without explicit surfaces/reading keeps the original learner
-    # behavior while persisting the complete contract for API clients.
+
+
     surfaces = _normalize_tool_list(value.get("allowed_surfaces"))
     normalized: dict[str, Any] = {
         "age_band": str(value.get("age_band") or "").strip(),
@@ -175,9 +162,8 @@ def normalize_grant(user_id: str, payload: dict[str, Any] | None) -> dict[str, A
         items = []
     base["models"]["llm"] = [dict(item) for item in items if isinstance(item, dict)]
     for key in ("knowledge_bases", "skills", "partners"):
-        # Read once, then narrow. Two separate ``.get`` calls cannot be narrowed
-        # together — nothing promises they return the same object — so the
-        # inline-conditional form left this iterating a possible ``None``.
+
+
         raw = payload.get(key)
         values = raw if isinstance(raw, list) else []
         base[key] = [dict(item) for item in values if isinstance(item, dict)]

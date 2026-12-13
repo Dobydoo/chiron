@@ -24,11 +24,7 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-# Optional ops-set allowlist of filesystem roots a linked folder must live
-# under, as an ``os.pathsep``-separated list. Unset (the default) means no
-# restriction, which is correct for the local/self-hosted single-trust-domain
-# deployments this feature targets. Shared multi-user servers should set it so a
-# non-admin cannot point a KB at another user's data or system paths.
+
 LINK_ROOTS_ENV = "CHIRON_LINKED_FOLDER_ROOTS"
 
 from chiron.services.rag.factory import (
@@ -39,14 +35,13 @@ from chiron.services.rag.factory import (
     normalize_provider_name,
 )
 
-# Engines whose index is self-contained on disk and therefore mountable. The
-# cloud-backed PageIndex is excluded — see module docstring.
+
 LINKABLE_PROVIDERS = frozenset({DEFAULT_PROVIDER, GRAPHRAG_PROVIDER, LIGHTRAG_PROVIDER})
 
 
 @dataclass
 class EmbeddingCompat:
-    # True/False once both signatures are known; None when it can't be verified.
+
     compatible: Optional[bool] = None
     index_model: Optional[str] = None
     current_model: Optional[str] = None
@@ -163,7 +158,7 @@ def probe_linked_folder(folder_path: str, provider: str) -> ProbeResult:
         )
         return result
 
-    latest = ready[0]  # inspect_kb_versions preserves newest-first ordering.
+    latest = ready[0]
     result.version = str(latest.get("version") or "")
     _check_embedding(provider, latest, result)
     doc_count = latest.get("doc_count")
@@ -182,8 +177,7 @@ def _check_embedding(provider: str, version: dict, result: ProbeResult) -> None:
     compat = result.embedding
     compat.current_model = current.model if current else None
 
-    # LlamaIndex stores the embedding hash in the version signature; the graph
-    # engines stamp it separately (see embedding_meta_fields).
+
     if provider == DEFAULT_PROVIDER:
         index_hash = str(version.get("signature") or "")
     else:

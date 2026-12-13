@@ -136,8 +136,8 @@ class WhiteboardMemory:
             f"{entry.get('author_name') or 'User'}: {entry.get('content') or ''}"
             for entry in self.entries(limit=max_entries)
         ]
-        # A future memory implementation may re-enter model context. Keep its
-        # newest entry, then admit older entries newest-first under a hard cap.
+
+
         return render_recent_lines(rendered, max_chars=max_chars, separator="\n")
 
     def _entries_unlocked(self) -> list[dict]:
@@ -152,9 +152,8 @@ class WhiteboardMemory:
                         row = json.loads(line)
                     except json.JSONDecodeError:
                         continue
-                    # Version-1 rows were automatic copies of user messages.
-                    # Leaving them on disk but excluding them keeps migration
-                    # lossless while preventing old noise from entering the UI.
+
+
                     if not isinstance(row, dict) or row.get("schema_version") != 2:
                         continue
                     event_id = str(row.get("event_id") or "")

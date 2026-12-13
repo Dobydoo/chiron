@@ -1,21 +1,7 @@
-// Notification system: one global toast channel, a persistent
-// Notification Center store, and the Calendar reminder engine.
-//
-// - toast() is the single entry point for transient messages anywhere
-//   in the app. Toasts render as a stack at the top-center of the
+
+
 //   workspace, each with a countdown progress bar. Warning/error
-//   toasts are also recorded in the Notification Center.
-// - The Notification Center (opened from the date in the page bar)
-//   keeps the last ±50 records per user in localStorage.
-// - The reminder engine lives in the shell (mounted by wm.tsx), NOT
-//   inside the Calendar window, so reminders fire while the app is
-//   open even when the Calendar window is closed. It polls the same
-//   occurrences API Calendar uses; the server computes each
-//   occurrence's absolute reminder_times. Firing is once per
-//   occurrence+reminder (tracked per user in localStorage), reminders
-//   show as a centered dialog, and every fired reminder is recorded
-//   in the Notification Center. There is no server push: reminders
-//   only fire while Chiron is open in the browser.
+
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { listOccurrences, type CalOccurrence } from './api'
@@ -24,8 +10,6 @@ import { useT, type Lang } from './i18n'
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-// ---------- Notification Center store ----------
-
 export type NotifKind = 'reminder' | 'success' | 'info' | 'warning' | 'error'
 
 export interface NotifItem {
@@ -33,9 +17,9 @@ export interface NotifItem {
   kind: NotifKind
   title: string
   body: string
-  at: number // epoch ms
+  at: number
   read: boolean
-  eventId?: string // calendar event, for click-through
+  eventId?: string
 }
 
 const MAX_NOTIFS = 50
@@ -65,7 +49,7 @@ class NotifStore {
 
   private emit(): void {
     if (this.user) {
-      try { localStorage.setItem(`chiron-notifications:${this.user}`, JSON.stringify(this.items)) } catch { /* ignore */ }
+      try { localStorage.setItem(`chiron-notifications:${this.user}`, JSON.stringify(this.items)) } catch {  }
     }
     this.listeners.forEach((fn) => fn())
   }
@@ -82,9 +66,9 @@ class NotifStore {
     }
     this.items = [item, ...this.items].slice(0, MAX_NOTIFS)
     this.emit()
-    // Audible cue for fresh attention-worthy records only: reminders
+
     // and warning/error records. Silent backfills (old reminder_times
-    // recorded read on startup) never beep.
+
     const fresh = Date.now() - item.at < 5000
     if (fresh && (item.kind === 'reminder' || item.kind === 'warning' || item.kind === 'error')) {
       playNotifSound()
@@ -110,11 +94,6 @@ export function useNotifications(): NotifItem[] {
   return useSyncExternalStore(notifStore.subscribe, notifStore.getSnapshot, notifStore.getSnapshot)
 }
 
-// ---------- Notification sounds ----------
-// Five short synthesized WAVs shipped in /sounds/ (no external files)
-// plus a silent option. The choice is a per-user preference in
-// localStorage; playback goes through one shared Audio element.
-
 export type NotifSoundId = 'lembut' | 'klasik' | 'ceria' | 'minimal' | 'lonceng' | 'none'
 
 export const NOTIF_SOUND_IDS: NotifSoundId[] = ['lembut', 'klasik', 'ceria', 'minimal', 'lonceng', 'none']
@@ -122,20 +101,18 @@ export const NOTIF_SOUND_IDS: NotifSoundId[] = ['lembut', 'klasik', 'ceria', 'mi
 const DEFAULT_SOUND: NotifSoundId = 'lembut'
 const soundPrefKey = (user: string) => `chiron-notif-sound:${user}`
 
-// Set by notifStore.init so add() can resolve the current user's
-// preference without threading the username through every call site.
 let soundUser: string | null = null
 
 export function getNotifSound(user: string): NotifSoundId {
   try {
     const v = localStorage.getItem(soundPrefKey(user)) as NotifSoundId | null
     if (v && NOTIF_SOUND_IDS.includes(v)) return v
-  } catch { /* ignore */ }
+  } catch {  }
   return DEFAULT_SOUND
 }
 
 export function setNotifSound(user: string, id: NotifSoundId): void {
-  try { localStorage.setItem(soundPrefKey(user), id) } catch { /* ignore */ }
+  try { localStorage.setItem(soundPrefKey(user), id) } catch {  }
   if (soundUser === user) previewNotifSound(id)
 }
 
@@ -147,30 +124,23 @@ function playSoundFile(id: NotifSoundId): void {
     soundAudio ??= new Audio()
     soundAudio.src = `/sounds/${id}.wav`
     soundAudio.currentTime = 0
-    void soundAudio.play().catch(() => { /* autoplay policy: ignore */ })
-  } catch { /* no audio available */ }
+    void soundAudio.play().catch(() => {  })
+  } catch {  }
 }
 
-/** Play the current user's chosen notification sound. */
 export function playNotifSound(): void {
   if (soundUser) playSoundFile(getNotifSound(soundUser))
 }
 
-/** Play a specific sound (the Settings preview buttons). */
 export function previewNotifSound(id: NotifSoundId): void {
   playSoundFile(id)
 }
 
-/** Fire a real test notification end to end: a Notification Center
- *  record, a toast, and the chosen sound. Used by the admin test
- *  tools in Settings. */
 export function fireTestNotification(title: string, body: string): void {
   notifStore.add({ kind: 'info', title, body })
   toast({ kind: 'info', title, body })
   playNotifSound()
 }
-
-// ---------- Global toasts ----------
 
 export type ToastKind = 'success' | 'info' | 'warning' | 'error'
 
@@ -181,7 +151,7 @@ export interface ToastInput {
   title?: string
   body: string
   action?: ToastAction
-  duration?: number // ms; defaults per kind below
+  duration?: number
 }
 
 interface ToastItem {
@@ -271,10 +241,6 @@ function ToastCard({ item, closeLabel, onDone }: { item: ToastItem; closeLabel: 
   )
 }
 
-/** Toast stack, top-center of the workspace (below the page bar). The
- *  horizontal center is measured from the workspace canvas element so
- *  the stack centers on the workspace, not the whole window (the
- *  sidebar would otherwise pull it off-center). */
 export function Toaster({ anchorRef }: { anchorRef: RefObject<HTMLElement | null> }) {
   const { t } = useT()
   const [items, setItems] = useState<ToastItem[]>([])
@@ -313,8 +279,6 @@ export function Toaster({ anchorRef }: { anchorRef: RefObject<HTMLElement | null
   )
 }
 
-// ---------- Calendar reminder engine ----------
-
 interface QueuedReminder { occ: CalOccurrence; reminderAt: string; key: string }
 
 interface SnoozeEntry { at: number; occ: CalOccurrence; reminderAt: string }
@@ -330,7 +294,7 @@ function loadFired(user: string): Set<string> {
 }
 
 function saveFired(user: string, fired: Set<string>): void {
-  try { localStorage.setItem(firedStorageKey(user), JSON.stringify([...fired].slice(-500))) } catch { /* ignore */ }
+  try { localStorage.setItem(firedStorageKey(user), JSON.stringify([...fired].slice(-500))) } catch {  }
 }
 
 function loadSnoozes(user: string): Record<string, SnoozeEntry> {
@@ -341,7 +305,7 @@ function loadSnoozes(user: string): Record<string, SnoozeEntry> {
 }
 
 function saveSnoozes(user: string, snoozes: Record<string, SnoozeEntry>): void {
-  try { localStorage.setItem(snoozeStorageKey(user), JSON.stringify(snoozes)) } catch { /* ignore */ }
+  try { localStorage.setItem(snoozeStorageKey(user), JSON.stringify(snoozes)) } catch {  }
 }
 
 const localeOf = (lang: Lang) => (lang === 'en' ? 'en-US' : 'id-ID')
@@ -358,15 +322,6 @@ export function fmtOccStart(occ: CalOccurrence, lang: Lang): string {
   })
 }
 
-/**
- * Shell-level reminder engine + dialog queue. Polls occurrences every
- * ±30s; a reminder fires when its server-computed reminder_time passes.
- * Fires exactly once per occurrence+reminder (fired set in
- * localStorage), except snoozed reminders which fire again after
- * 10 minutes. Reminders that came due while the app was closed fire
- * as a dialog only if they are ≤15 minutes stale; older ones (up to
- * 24h) are recorded silently in the Notification Center, already read.
- */
 export function ReminderEngine({ username, openApp }: { username: string; openApp: (appId: string) => void }) {
   const { t, lang } = useT(username)
   const [queue, setQueue] = useState<QueuedReminder[]>([])
@@ -395,7 +350,7 @@ export function ReminderEngine({ username, openApp }: { username: string; openAp
 
     const check = async () => {
       const now = Date.now()
-      // Snoozed reminders whose time has come fire again.
+
       const snoozes = loadSnoozes(username)
       let snoozeChanged = false
       for (const [key, s] of Object.entries(snoozes)) {
@@ -414,7 +369,7 @@ export function ReminderEngine({ username, openApp }: { username: string; openAp
           new Date(now + 7 * 24 * 3600 * 1000).toISOString(),
           TZ,
         )
-      } catch { return /* calendar unreachable; the next tick retries */ }
+      } catch { return  }
       if (!alive) return
       const fired = loadFired(username)
       let firedChanged = false
@@ -489,18 +444,11 @@ export function ReminderEngine({ username, openApp }: { username: string; openAp
   )
 }
 
-// Re-exported so wm.tsx can format record times without importing
-// translate directly for this one helper.
 export function notifTimeLabel(at: number, lang: Lang): string {
   return new Date(at).toLocaleString(localeOf(lang), {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   })
 }
-
-// ---------- Notification Center calendar helpers ----------
-// Shared by the Notification Center panel in wm.tsx: local date keys,
-// occurrence-to-day mapping (same rule the Calendar window uses), and
-// the quick-add text parser.
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
@@ -514,8 +462,6 @@ export function ncAddDaysKey(k: string, n: number): string {
   return ncDayKey(dt)
 }
 
-/** Local day keys an occurrence covers (all-day spans expand; timed
- *  occurrences belong to their local start day). */
 export function ncOccDayKeys(o: CalOccurrence): string[] {
   if (o.all_day) {
     const keys: string[] = []
@@ -525,17 +471,10 @@ export function ncOccDayKeys(o: CalOccurrence): string[] {
   return [ncDayKey(new Date(o.start))]
 }
 
-/**
- * Parse a quick-add line like "Makan malam 19:00", "Dinner 7 PM" or
- * "Belanja 19.00": an optional clock time is lifted out of the text and
- * the rest becomes the title. No time found -> time is null (the caller
- * files the event as all-day on the selected date).
- */
 export function parseQuickAdd(text: string): { title: string; time: { h: number; m: number } | null } {
   let time: { h: number; m: number } | null = null
   let rest = text
-  // An explicit AM/PM marker wins over the plain HH:MM pattern, so
-  // "Call 9:30 AM" does not leave a stray "AM" in the title.
+
   const ap = text.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i)
   if (ap) {
     let h = Number(ap[1]); const m = ap[2] ? Number(ap[2]) : 0

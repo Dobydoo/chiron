@@ -20,16 +20,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-# Defaults tuned for "agent reasoning is the signal, tool dumps are the
-# noise". Ten lines is enough to recognise the result; long single lines
-# (a giant JSON blob, a binary blob) get a hard character cap so the head
-# never blows past one screen.
+
 DEFAULT_HEAD_LINES = 10
 DEFAULT_LINE_HARD_CAP = 240
-# Cap how many recent tool results we hold onto so a long REPL session
-# doesn't keep every tool dump in memory forever. The /show command only
-# needs the recent ones; older results stay in the session DB if anyone
-# wants the full archive.
+
+
 DEFAULT_RING_CAPACITY = 32
 
 
@@ -71,8 +66,8 @@ def _line_count(body: str) -> int:
 def _clip_long_line(line: str, line_hard_cap: int) -> str:
     if line_hard_cap <= 0 or len(line) <= line_hard_cap:
         return line
-    # Keep most of the line, append a marker so the reader knows the line
-    # itself was clipped (independent of the line-count hidden marker).
+
+
     return line[: line_hard_cap - 1] + "…"
 
 
@@ -80,9 +75,9 @@ def _clip_long_line(line: str, line_hard_cap: int) -> str:
 class ToolResultEntry:
     """One captured tool result that can later be expanded by ``/show``."""
 
-    index: int  # 1-based, monotonically increasing per REPL session
-    label: str  # tool name as reported by the stream
-    body: str  # untruncated text
+    index: int
+    label: str
+    body: str
 
 
 @dataclass(slots=True)
@@ -104,9 +99,8 @@ class ToolResultBuffer:
         self._next_index += 1
         self._entries.append(entry)
         if len(self._entries) > self.capacity:
-            # Drop oldest; preserve indices so ``/show 7`` keeps meaning
-            # "the seventh tool result of this session" even after older
-            # entries fall out of the ring.
+
+
             del self._entries[: len(self._entries) - self.capacity]
         return entry
 

@@ -22,8 +22,7 @@ from typing import Any
 from chiron.capabilities.solve.session import get_session
 from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
 
-# Tool names the pipeline mounts together when a solve turn is active. Kept
-# here so the mount policy and the registration list can't disagree.
+
 SOLVE_TOOL_NAMES: tuple[str, ...] = (
     "solve_plan",
     "solve_finish_step",
@@ -120,7 +119,7 @@ class SolvePlanTool(BaseTool):
         analysis = str(kwargs.get("analysis") or "").strip()
         session = get_session(session_id)
         if session.steps:
-            # A second solve_plan would wipe progress and skip the replan budget.
+
             return ToolResult(
                 content=json.dumps(
                     {
@@ -211,10 +210,8 @@ class SolveFinishStepTool(BaseTool):
                 else "Work the next step, then call solve_finish_step again."
             ),
         }
-        # The checkpoint summary persists this step's outcome while the loop
-        # folds its intermediate tool messages away (see AgentLoop). The fold
-        # also drops this result and the solve_plan one, so the plan rides
-        # along as checkpoint state: the loop keeps only its latest copy.
+
+
         checkpoint = f"[{step.id}] {step.goal} — done. {summary}".strip()
         return _json_result(
             payload,

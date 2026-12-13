@@ -28,7 +28,7 @@ class ChatPageCustomization(BaseModel):
     model_config = ConfigDict(extra="forbid")
     hidden_modes: list[ShortText] = Field(default_factory=list, max_length=64)
     controls: ComposerControls = Field(default_factory=ComposerControls)
-    # Missing group follows translated defaults; [] deliberately removes all its prompts.
+
     starters: dict[Guide, Annotated[list[StarterPrompt], Field(max_length=20)]] = Field(
         default_factory=dict
     )

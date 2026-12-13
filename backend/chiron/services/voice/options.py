@@ -88,7 +88,7 @@ def _tts_models(provider: str) -> tuple[list[dict], str]:
     if provider == "openrouter":
         for model in openai:
             model["id"] = model["label"] = "openai/" + model["id"]
-        # Additional gateway model IDs can still be entered manually.
+
         return openai + [
             preset(m, formats=["wav", "mp3", "pcm"])
             for m in [

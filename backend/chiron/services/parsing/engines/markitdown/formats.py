@@ -10,9 +10,7 @@ from .._versions import package_version, version_at_least
 
 MIN_MARKITDOWN_VERSION = "0.1.7"
 
-# Built-in local converters shipped by MarkItDown 0.1.7. Azure Content
-# Understanding formats are intentionally excluded because Chiron's local
-# adapter does not configure that billable cloud service.
+
 MARKITDOWN_0_1_7_FORMATS = frozenset(
     {
         ".atom",

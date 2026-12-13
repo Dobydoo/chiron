@@ -36,25 +36,20 @@ from .config import ImaNotConfiguredError, resolve_kb_config
 
 logger = logging.getLogger(__name__)
 
-# Requests one traversal may spend. With IMA's 50-item pages this covers the
-# first few hundred documents, including a level or two of folders.
+
 MAX_REQUESTS = 8
 
 PAGE_SIZE = 50
 
 CACHE_TTL_SECONDS = 60.0
 
-# Failures are cached too, briefly. Without this, an unreachable library would be
-# retried on every single turn's prompt assembly — paying the timeout each time.
+
 FAILURE_TTL_SECONDS = 30.0
 
-# This runs while a turn's system prompt is being assembled, so it must never be
-# what makes a turn feel slow: a stalled IMA gives up quickly rather than holding
-# the default 30 s.
+
 TIMEOUT_SECONDS = 6.0
 
-# Folder nesting to descend. Deep trees are truncated rather than walked
-# exhaustively — the inventory is an overview, not a mirror.
+
 MAX_DEPTH = 3
 
 
@@ -67,12 +62,10 @@ class ImaInventory:
     """False when the request budget ran out — ``documents`` is then a prefix."""
 
 
-# key -> (expires_at, inventory or None). ``None`` is a cached *failure*.
 _CACHE: dict[str, tuple[float, Optional[ImaInventory]]] = {}
 _CACHE_LOCK = threading.Lock()
 
-# Distinguishes "nothing cached" from "a cached failure", which is itself a
-# ``None`` result worth honouring.
+
 _MISS = object()
 
 
@@ -140,7 +133,7 @@ def _traverse(client, root_id: str) -> ImaInventory:
     """
     documents: list[str] = []
     seen_folders: set[str] = set()
-    # (folder_id, path prefix, depth); the root folder's id is the library id.
+
     queue: deque[tuple[str, str, int]] = deque([(root_id, "", 0)])
     requests = 0
     truncated = False

@@ -45,21 +45,14 @@ from chiron.services.subagent.types import (
 logger = logging.getLogger(__name__)
 
 
-# Sandbox values that mean "turn the sandbox off entirely" — mapped to the
-# explicit Codex flag instead of a ``sandbox_mode`` config override.
 _BYPASS_SANDBOX = frozenset(
     {"bypass", "danger-full-access-bypass", "dangerously-bypass-approvals-and-sandbox"}
 )
 
-# Item types whose start/finish render to ONE evolving row (placeholder on
-# start, content filled on completion) — tagged with the item id so the UI
-# merges both phases. (command_execution is intentionally NOT here: its command
-# and output are two distinct rows.)
+
 _FILL_IN_ITEMS = frozenset({"web_search"})
 
-# Item types that stream their text incrementally ("*.updated" frames): the
-# answer and its reasoning. They share one merge id across the updates and the
-# completion so the row types out live and finalizes in place.
+
 _STREAM_TEXT_ITEMS = frozenset({"agent_message", "assistant_message", "reasoning"})
 
 
@@ -90,8 +83,8 @@ class CodexBackend(SubagentBackend):
         if session_id:
             cmd += ["resume", session_id]
         cmd += ["--json", "--skip-git-repo-check"]
-        # ``--ephemeral`` (don't persist the session) only makes sense for a
-        # fresh run, not when resuming an existing session.
+
+
         if config.ephemeral and not session_id:
             cmd.append("--ephemeral")
         sandbox = (config.sandbox or "workspace-write").strip()
@@ -99,8 +92,8 @@ class CodexBackend(SubagentBackend):
         if bypass:
             cmd.append("--dangerously-bypass-approvals-and-sandbox")
         elif sandbox:
-            # ``-c`` works on both ``exec`` and ``exec resume`` (resume has no
-            # ``-s`` flag). Approval policy + network access are config keys too.
+
+
             cmd += ["-c", f'sandbox_mode="{sandbox}"']
             if config.approval:
                 cmd += ["-c", f'approval_policy="{config.approval}"']
@@ -110,9 +103,8 @@ class CodexBackend(SubagentBackend):
             cmd += ["-m", config.model]
         if config.effort:
             cmd += ["-c", f'model_reasoning_effort="{config.effort}"']
-        # Forwarded images attach natively (``-i`` works on both ``exec`` and
-        # ``exec resume``). Repeat the flag per file so the variadic form never
-        # swallows the trailing prompt positional.
+
+
         for path in images or []:
             cmd += ["-i", path]
         cmd += list(config.extra_args)
@@ -178,15 +170,11 @@ class CodexBackend(SubagentBackend):
             await emit(EVENT_ERROR, message, event)
             return
         if etype == "turn.completed":
-            return  # the agent_message item already carried the answer text
+            return
 
         item = event.get("item") if isinstance(event.get("item"), dict) else None
 
-        # Token-level streaming: interim "*.updated" frames carry the item's
-        # growing text. For streaming-text items (the answer + its reasoning) emit
-        # the running text under a stable merge id so the row types out live; the
-        # ".completed" frame finalizes the same row. Other item types carry
-        # nothing useful mid-flight, so they're ignored until they complete.
+
         if item is not None and etype.endswith(".updated"):
             itype = _item_type(item)
             mid = _item_id(item)
@@ -200,12 +188,8 @@ class CodexBackend(SubagentBackend):
         if item is not None and (etype.endswith(".completed") or etype.endswith(".started")):
             itype = _item_type(item)
             started = etype.endswith(".started")
-            # ``_FILL_IN_ITEMS`` (web_search …) show a placeholder on start that
-            # fills in on completion. Streaming-text items finalize, on completion,
-            # the row they streamed under their item id — both correlate the two
-            # phases by a merge id. ``command_execution`` shows command on start +
-            # output on completion (two distinct rows). Everything else renders
-            # once, on completion.
+
+
             merge_id = ""
             if itype in _FILL_IN_ITEMS or (itype in _STREAM_TEXT_ITEMS and not started):
                 merge_id = _item_id(item)
@@ -217,8 +201,7 @@ class CodexBackend(SubagentBackend):
                 await emit(kind, text, item, {"merge_id": merge_id} if merge_id else None)
             return
 
-        # No recognised item — keep raw events visible unless they are pure
-        # lifecycle markers we already handle.
+
         if etype and not etype.startswith(("item.", "turn.")):
             await emit(EVENT_LOG, _compact(event), event)
 
@@ -262,9 +245,8 @@ def _item_text(item: dict[str, Any]) -> str:
 def _render_item(item: dict[str, Any], etype: str) -> tuple[str, str]:
     itype = _item_type(item)
     if itype in ("agent_message", "assistant_message"):
-        # The answer renders as the terminal text of the run (its updates + this
-        # completion collapse to one merged row); ConsultResult.final_text carries
-        # it back to the chat model separately.
+
+
         return EVENT_TEXT, _item_text(item)
     if itype == "reasoning":
         return EVENT_REASONING, _item_text(item)
@@ -287,7 +269,7 @@ def _render_item(item: dict[str, Any], etype: str) -> tuple[str, str]:
         )
     if itype == "web_search":
         query = str(item.get("query") or item.get("action") or "").strip()
-        # Start (or no query yet) → placeholder; completion → fill in the query.
+
         if etype.endswith(".started") or not query:
             return EVENT_TOOL, "web search"
         return EVENT_TOOL, truncate_field(f"web search · {query}")

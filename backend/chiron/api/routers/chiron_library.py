@@ -55,8 +55,6 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-# ── library meta (folders) ────────────────────────────────────────────────
-
 class LibraryMeta(BaseModel):
     folders: list[str] = []
     assignments: dict[str, str] = {}
@@ -77,8 +75,6 @@ async def library_meta_put(body: LibraryMeta, payload: TokenPayload = Depends(re
                 {"folders": folders, "assignments": assignments})
     return {"folders": folders, "assignments": assignments}
 
-
-# ── reading positions ─────────────────────────────────────────────────────
 
 class ReadingPosition(BaseModel):
     page: int | None = None
@@ -148,31 +144,6 @@ def ensure_library_kb_all_users() -> None:
     except Exception:
         pass
 
-
-# ── library trash (soft delete wired to the knowledge base) ──────────────
-#
-# The upstream file-library store already soft-deletes, but the plain
-# DELETE /files/library/{id} endpoint leaves the mirrored copy inside
-# the 'library' knowledge base untouched, so a "deleted" document kept
-# grounding Chat answers. These fork endpoints are the delete path the
-# Chiron UI uses instead:
-#
-# - DELETE /api/chiron/library/{id}         move to trash: soft-delete
-#   the entry AND remove its document from the KB (raw file + hash
-#   record via the knowledge router's own delete path, then drop the
-#   KB's stored index versions — the only way its vectors actually
-#   stop being retrievable; see _kb_after_doc_removed). Whether the
-#   file was a KB member is remembered in library-trash.json so
-#   restore can mirror it back.
-# - POST   /api/chiron/library/{id}/restore undo the above.
-# - DELETE /api/chiron/library/{id}/purge   permanent: hard-delete the
-#   entry + file on disk, drop any KB remnant, the folder assignment,
-#   and the saved reading position for the file.
-# - GET    /api/chiron/library/trash        soft-deleted entries.
-#
-# KB operations are best effort: a KB problem must never block the
-# library operation itself, so every helper swallows its errors and the
-# endpoints report what happened in their response payload.
 
 KB_NAME = "library"
 
@@ -272,10 +243,8 @@ def _kb_schedule_reindex() -> None:
             from chiron.api.routers.knowledge import reindex_knowledge_base
 
             bg = BackgroundTasks()
-            # Direct call: the Form() defaults are marker objects, not
-            # empty strings — a truthy marker makes the endpoint reject
-            # the request as a per-KB LightRAG override. Pass real
-            # empty values explicitly.
+
+
             await reindex_knowledge_base(
                 KB_NAME, bg, indexing_llm="", config_fingerprint="", embedding_model=""
             )
@@ -322,9 +291,8 @@ async def _kb_add_doc(entry: dict[str, Any], user_id: str) -> bool:
                 }),
             )
             bg = BackgroundTasks()
-            # Direct call: pass the Form() parameters explicitly —
-            # their defaults are marker objects, and a non-None marker
-            # rag_provider crashes provider validation.
+
+
             await upload_files(
                 KB_NAME, bg, files=[upload],
                 rag_provider=None, rel_paths=None, dest_subdir=None,
@@ -412,12 +380,12 @@ async def library_trash_purge(file_id: str, payload: TokenPayload = Depends(requ
     if not entry.get("is_deleted"):
         raise HTTPException(status_code=409, detail="File is not in the trash")
 
-    # KB remnant first (the filename is all the KB side knows).
+
     kb_removed, _was_indexed = await _kb_remove_doc(entry["filename"])
     if kb_removed:
         _kb_after_doc_removed()
 
-    # Folder assignment + saved reading position die with the file.
+
     user_dir = _user_dir(payload.user_id)
     meta = _read_json(user_dir / "library-meta.json", {"folders": [], "assignments": {}})
     if isinstance(meta.get("assignments"), dict) and file_id in meta["assignments"]:
@@ -433,8 +401,7 @@ async def library_trash_purge(file_id: str, payload: TokenPayload = Depends(requ
         del sidecar[file_id]
         _trash_sidecar_write(payload.user_id, sidecar)
 
-    # R2-placed documents: drop the bucket object with the entry
-    # (best effort — the registry entry goes either way).
+
     try:
         from chiron.api.routers.chiron_storage import delete_library_doc_object
 
@@ -446,17 +413,6 @@ async def library_trash_purge(file_id: str, payload: TokenPayload = Depends(requ
     await store.hard_delete_file(file_id)
     return {"id": file_id, "purged": True, "kb_removed": kb_removed}
 
-
-# ── ingest + content through the shared storage layer ────────────────
-#
-# Manual uploads join OpenAlex downloads on ONE ingest path: bytes
-# enter the file-library store, the storage layer decides where the
-# durable copy lives (the user's R2 bucket when configured and
-# healthy, local disk otherwise), and the document mirrors into the
-# 'library' KB. Reads go through /library/{id}/content, which serves
-# local files directly (FileResponse, Range-capable) and relays R2
-# objects as a Range stream — pre-layer local documents are
-# unaffected (dual location, no forced migration).
 
 @router.post("/library/upload")
 async def library_upload(
@@ -530,19 +486,6 @@ async def library_content(
     )
 
 
-# ── library covers ────────────────────────────────────────────────────────
-#
-# Every Library item can show a cover. Sourced downloads (Cari Buku)
-# store the source's cover_url in the refs sidecar; journal papers and
-# uploads without a source cover get a locally rendered thumbnail
-# (first PDF page, or the EPUB's embedded cover image) generated ONCE
-# at ingest and cached on disk under chiron/library-covers/. Items
-# downloaded before covers existed are backfilled lazily: the refs
-# read derives a source cover from the stored book_key (no book
-# re-download), and GET /library/{id}/cover renders + caches the
-# thumbnail on first request for PDFs/EPUBs that still have none.
-# A failed render writes a 24 h "miss" marker so opening the Library
-# never re-renders a broken file on every visit; the client falls
 # back to a generated title/author cover on any 404.
 
 _COVER_MAX_SOURCE_BYTES = 96 * 1024 * 1024

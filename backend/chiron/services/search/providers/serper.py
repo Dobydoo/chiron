@@ -40,11 +40,11 @@ class SerperProvider(BaseSearchProvider):
     def search(
         self,
         query: str,
-        mode: str = "search",  # search, scholar
+        mode: str = "search",
         num: int = 10,
         max_results: int | None = None,
-        gl: str = "us",  # Country code
-        hl: str = "en",  # Language code
+        gl: str = "us",
+        hl: str = "en",
         page: int = 1,
         autocorrect: bool = True,
         timeout: int = 30,
@@ -106,44 +106,44 @@ class SerperProvider(BaseSearchProvider):
         data = response.json()
         self.logger.debug(f"Serper returned {len(data.get('organic', []))} results")
 
-        # Extract search results
+
         citations: list[Citation] = []
         search_results: list[SearchResult] = []
 
-        # Both search and scholar return results in "organic" key
+
         results_key = "organic"
 
         for i, result in enumerate(data.get(results_key, []), 1):
-            # Handle different result formats
+
             title = result.get("title", "")
             url_val = result.get("link", result.get("url", ""))
             snippet = result.get("snippet", result.get("description", ""))
             date = result.get("date", "")
 
-            # Extract sitelinks if available
+
             sitelinks = []
             if result.get("sitelinks"):
                 for sl in result["sitelinks"]:
                     sitelinks.append({"title": sl.get("title", ""), "link": sl.get("link", "")})
 
-            # Build attributes dict with scholar-specific fields
+
             attributes: dict[str, Any] = result.get("attributes", {})
 
-            # Scholar mode: extract publication info, citations, PDF URL, year
+
             if mode == "scholar":
-                # publicationInfo is a string like "A Vaswani, N Shazeer... - Advances in neural..., 2017"
+
                 if result.get("publicationInfo"):
                     attributes["publicationInfo"] = result["publicationInfo"]
-                # citedBy is a number
+
                 if result.get("citedBy") is not None:
                     attributes["citedBy"] = result["citedBy"]
-                # pdfUrl is a direct link to PDF
+
                 if result.get("pdfUrl"):
                     attributes["pdfUrl"] = result["pdfUrl"]
-                # year is a number
+
                 if result.get("year") is not None:
                     attributes["year"] = result["year"]
-                # paper ID
+
                 if result.get("id"):
                     attributes["paperId"] = result["id"]
 
@@ -170,30 +170,30 @@ class SerperProvider(BaseSearchProvider):
                 )
             )
 
-        # Build metadata with rich SERP data
+
         metadata: dict[str, Any] = {
             "finish_reason": "stop",
             "mode": mode,
             "searchParameters": data.get("searchParameters", {}),
         }
 
-        # Include knowledge graph if available
+
         if data.get("knowledgeGraph"):
             metadata["knowledgeGraph"] = data["knowledgeGraph"]
 
-        # Include answer box if available
+
         if data.get("answerBox"):
             metadata["answerBox"] = data["answerBox"]
 
-        # Include People Also Ask
+
         if data.get("peopleAlsoAsk"):
             metadata["peopleAlsoAsk"] = data["peopleAlsoAsk"]
 
-        # Include related searches
+
         if data.get("relatedSearches"):
             metadata["relatedSearches"] = data["relatedSearches"]
 
-        # Build answer from answer box or knowledge graph if available
+
         answer = ""
         if data.get("answerBox"):
             ab = data["answerBox"]

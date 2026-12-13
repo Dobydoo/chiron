@@ -30,10 +30,7 @@ logger = logging.getLogger(__name__)
 
 TokenCounter = Callable[[str], int]
 
-#: ``PromptBlock.name`` -> segment key. The general/runtime_policy/loop trio is
-#: the loop's fixed preamble and reads as one line to a user; every other named
-#: block earns its own. Names absent here are capability playbooks, which are
-#: summed under ``capability``.
+
 _BLOCK_SEGMENTS: dict[str, str] = {
     "general": "system_prompt",
     "runtime_policy": "system_prompt",
@@ -117,9 +114,8 @@ def detect_counter_name() -> str:
     failed. Probing that way can neither start the no-timeout CDN download
     nor block the loop (#2522).
     """
-    # Imported lazily, like ``_default_counter`` below: the session package
-    # pulls in the agent base classes, so a module-level import would close a
-    # cycle.
+
+
     from chiron.services.session.token_encoding import ENCODING_NAME, get_local_encoding
 
     return ENCODING_NAME if get_local_encoding() is not None else "heuristic"
@@ -212,9 +208,7 @@ def _build(
         {"messages": max(0, count_conversation_tokens(request.messages, counter) - dynamic_tokens)},
     )
 
-    # Rank once, then derive both the emitted segments and the total from it,
-    # so ``used_tokens == sum(segments[].tokens)`` holds by construction rather
-    # than by re-reading the dicts that were just built.
+
     ranked = [
         (key, tokens)
         for key, tokens in sorted(totals.items(), key=lambda item: (-item[1], item[0]))
@@ -233,9 +227,8 @@ def _build(
         "used_tokens": used,
         "free_tokens": max(0, window.window - used),
         "model": model,
-        # Probed, not derived from ``counter``: the parameter exists so tests can
-        # inject a deterministic stand-in, and production always takes the
-        # default, so the probe and the counter in use are the same thing there.
+
+
         "counter": detect_counter_name(),
         "deferred_tool_count": max(0, int(deferred_tool_count)),
         "segments": segments,
@@ -250,9 +243,9 @@ def _prompt_block_tokens(
     for block in blocks:
         content = (block.content or "").strip()
         if not content:
-            continue  # the assembler's join drops empty blocks too
+            continue
         key = _BLOCK_SEGMENTS.get(block.name, _CAPABILITY_SEGMENT)
-        # Measure the rendered form: the "## name" heading ships with the block.
+
         totals[key] = totals.get(key, 0) + counter(f"## {block.name}\n{content}")
     return totals
 
@@ -303,15 +296,15 @@ def _message_tokens(message: dict[str, Any], counter: TokenCounter) -> int:
     if isinstance(content, str):
         total += counter(content)
     elif isinstance(content, list):
-        # Multimodal parts: only text is countable here — image parts are billed
-        # by the provider in units this counter cannot see.
+
+
         for part in content:
             if isinstance(part, dict) and part.get("type") == "text":
                 total += counter(str(part.get("text") or ""))
     tool_calls = message.get("tool_calls")
     if isinstance(tool_calls, list) and tool_calls:
-        # Requested tool calls stay in-conversation for the rest of the turn,
-        # so their arguments occupy the window just like message text.
+
+
         total += counter(_dumps(tool_calls))
     return total
 
@@ -333,8 +326,8 @@ def _dumps(value: Any) -> str:
 
 
 def _default_counter() -> TokenCounter:
-    # Imported lazily: ``context_builder`` pulls in the agent base classes, and
-    # a module-level import from an agents module would close a cycle.
+
+
     from chiron.services.session.context_builder import count_tokens
 
     return count_tokens

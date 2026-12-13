@@ -93,24 +93,16 @@ if TYPE_CHECKING:  # pragma: no cover
 
 logger = logging.getLogger(__name__)
 
-# The loop runs over a single conversation. Its configured round budget covers
-# exploration; bounded settlement and the emergency hard finish are separate.
+
 LOOP_STAGE = "responding"
-# Settlement is deliberately small but large enough for the longest built-in
-# interaction boundary: register state -> ask/resume -> record result -> reply.
-# A single additional tool-less hard finish follows if all of these rounds
-# still request tools. A receipt-backed capability delivery can use that final
-# round instead, with a restricted tool surface: the bound stays exploration + 4.
+
+
 MAX_SETTLEMENT_ROUNDS = 3
-# Reasoning-only completions can recur when a model rewrites its plan instead
-# of acting. Give it a stronger directive on the second miss, then use the
-# forced tool-less finish instead of spending the full exploration budget on
-# the same failure.
+
+
 MAX_REASONING_ONLY_RECOVERIES = 2
-# The SDK already retries failures that happen before response headers. These
-# short outer retries also cover SSE connections that fail before yielding any
-# user-visible output. Once output is visible, replay is unsafe because it can
-# duplicate prose or tool calls.
+
+
 _PROVIDER_RETRY_DELAYS = (0.5, 1.5)
 _STREAM_IDLE_TIMEOUT_SECONDS = 90.0
 
@@ -189,14 +181,13 @@ class AgentLoop:
         self.client = client
         self.enabled_tools = enabled_tools
         self.tool_schemas = tool_schemas
-        # Keep the schema catalog even if a provider rejects native ``tools``
-        # and subsequent calls switch to DSML fallback. The parser still needs
-        # the declared parameter types to decode string-marked containers.
+
+
         self._tool_schema_catalog = tool_schemas
         self._last_request: LLMRequestSnapshot | None = None
         self._request_tools: list[dict[str, Any]] | None = tool_schemas
-        # #1611: retrieved pixels belong to this turn's requests, never to
-        # durable history. Both loop engines share the same ordering/budget.
+
+
         self._transient_model_messages: list[dict[str, Any]] = []
         context.extension("source_visual_evidence")["image_hashes"] = []
         self._request_fingerprint = (context.runtime.previous_model_turn or {}).get(
@@ -207,9 +198,8 @@ class AgentLoop:
 
     async def run(self) -> dict[str, Any]:
         state = AgentLoopState()
-        # Optional async pre-pass briefings (e.g. explore_context) run BEFORE
-        # the answer stage so they form their own preceding activity group and
-        # their grounding can ride in the loop's user-message seed.
+
+
         capability_briefing = await self.pipeline._capability_pre_loop_briefings(
             self.context, self.stream
         )
@@ -234,7 +224,7 @@ class AgentLoop:
             try:
                 engine = os.getenv("CHIRON_CHAT_ENGINE", "python").strip().lower()
                 if engine == "typescript-native":
-                    engine = "typescript"  # Provider admitted to the compatibility path.
+                    engine = "typescript"
                 if engine not in {"python", "typescript"}:
                     raise ValueError("CHIRON_CHAT_ENGINE must be python or typescript")
                 outcome = await self._run_loop(
@@ -246,8 +236,8 @@ class AgentLoop:
                 if outcome.final_text and (
                     messages[-1].get("role") != "assistant" or not messages[-1].get("content")
                 ):
-                    # Terminator tools and capability overrides can produce the
-                    # visible answer without a final model message.
+
+
                     messages.append({"role": "assistant", "content": outcome.final_text})
             finally:
                 from chiron.services.session.model_history import (
@@ -255,8 +245,7 @@ class AgentLoop:
                     normalize_model_turn,
                 )
 
-                # Keep the prepared input (including attachments and briefings)
-                # and every model/tool message, independently of display repair.
+
                 self.context.runtime.model_turn = normalize_model_turn(
                     {
                         "version": 1,
@@ -307,7 +296,6 @@ class AgentLoop:
     def _clean(self, text: str) -> str:
         return clean_thinking_tags(text, self.pipeline.binding, self.pipeline.model).strip()
 
-    # ---- agent loop --------------------------------------------------------
 
     async def _run_loop(
         self,
@@ -383,8 +371,8 @@ class AgentLoop:
         )
         boundary = len(prefix)
         if state:
-            # State sits past the boundary, so the next fold replaces it rather
-            # than leaving a stale copy beside every summary.
+
+
             prefix.append({"role": "system", "content": state})
         messages[:] = prefix
         return boundary
@@ -416,17 +404,15 @@ class AgentLoop:
         max_tokens: int | None = None,
     ) -> LoopOutcome:
         output_budget = max_tokens or self.pipeline.loop_max_tokens
-        # A tool-free salvage reply cannot satisfy an outstanding interaction.
-        # Empty text asks capabilities about state, without inventing prose to
-        # validate or giving the model another chance to claim completion.
+
+
         if self.pipeline._capability_finish_instruction(self.context, ""):
             outcome = await self._reject_capability_finish()
             outcome.final_text = _join_answer_parts(continued_answer_parts or [], "")
             return outcome
         if reason == "error":
-            # The caller has the exception and logs it; without it here the
-            # reader is told a step failed and never which one or why — the
-            # same silence ``tool_error_message_factory`` was built to end.
+
+
             notice = self.pipeline._t(
                 "notices.loop_error_finish",
                 error=error,
@@ -453,34 +439,27 @@ class AgentLoop:
                 call_kind="llm_final_response",
                 trace_role="response",
                 max_tokens=output_budget,
-                tool_schemas=None,  # tools disabled so the model must finish
+                tool_schemas=None,
             )
         except LLMProviderTransportError:
-            # Preserve the structured retryable error. Treating an unavailable
-            # provider as a successful empty answer hides the real failure and
-            # prevents callers from offering an accurate retry action.
+
+
             raise
         except Exception as exc:
             from chiron.core.capability_protocol import CapabilityPrerequisiteError
 
             if isinstance(exc, CapabilityPrerequisiteError):
                 raise
-            # The salvage call itself failed (e.g. the provider is still
-            # returning unusable data). Don't bubble up and lose the turn —
-            # emit the graceful fallback answer instead.
+
+
             logger.warning("forced-finish LLM call failed: %s", exc)
             return await self._finalize_finish(
                 "",
                 continued_answer_parts=continued_answer_parts,
             )
         state.rounds += 1
-        # Two readings of one scene, at different precisions. The budget
-        # check fires only when this round demonstrably hit its cap — that is
-        # a configuration the user can act on (lower the effort, split the
-        # task), so it is worth failing the turn with the counters that prove
-        # it. Everything else that reasoned without answering is a softer
-        # miss: the turn still ends, but it says which kind of empty it was
-        # rather than reporting an opaque model failure.
+
+
         if _reasoning_budget_exhausted(result, output_budget):
             message = self.pipeline._t(
                 "notices.reasoning_budget_exhausted",
@@ -535,8 +514,8 @@ class AgentLoop:
         else:
             final_text = cleaned_text
         if not final_text and not allow_empty:
-            # The finish round produced no usable text; nothing streamed to
-            # the user, so emit a fallback answer here.
+
+
             if empty_response_kind == "reasoning_only":
                 final_text = self.pipeline._t(
                     "notices.reasoning_only_final_response",
@@ -588,7 +567,6 @@ class AgentLoop:
         result.deferred_chunk_metadata = None
         result.deferred_completion_metadata = None
 
-    # ---- LLM call ----------------------------------------------------------
 
     def _apply_prompt_caching(self, kwargs: dict[str, Any]) -> None:
         """Attach Anthropic-style ``cache_control`` breakpoints to the request.
@@ -652,8 +630,8 @@ class AgentLoop:
         prepare = getattr(self.pipeline, "prepare_model_request", None)
         lesson_messages = await prepare(self.context, self.stream, messages) if prepare else []
         request_messages = with_transient_model_messages(messages, self._transient_model_messages)
-        # Current tool pixels take precedence over cached lesson pages. Neither
-        # belongs in the durable dialogue; the hook runs again on forced finish.
+
+
         if lesson_messages and not has_image_parts(self._transient_model_messages):
             request_messages = [*request_messages, *lesson_messages]
         project = getattr(self.pipeline, "project_model_request", None)
@@ -674,8 +652,8 @@ class AgentLoop:
         )
         stage = self.stage
         call_id = new_call_id(f"{self.source}-{stage}")
-        # Runtime-only invocation identity: reviewed mutations can require a
-        # subsequent model call, rather than trust an LLM-supplied argument.
+
+
         self.context.extension("agent_loop")["model_call_id"] = call_id
         trace_meta = build_trace_metadata(
             call_id=call_id,
@@ -738,16 +716,8 @@ class AgentLoop:
         request_cache = compare_requests(self._request_fingerprint, fingerprint)
         self._request_fingerprint = fingerprint
         trace_meta = merge_trace_metadata(trace_meta, {"request_cache": request_cache})
-        # What this request actually carried, pinned now: the loop keeps
-        # appending to ``messages`` and the deferred loader keeps appending to
-        # ``tool_schemas``, so the turn's context budget is read off the last
-        # snapshot rather than off the lists' end state.
-        #
-        # The forced-finish round deliberately ships no ``tools`` so the model
-        # must answer. That absence is a loop mechanic, not a turn that ran
-        # without tools, so the last non-empty schema list stands — otherwise a
-        # turn that spent eight rounds calling tools would report zero tokens
-        # for the schemas that sat in its window the whole time.
+
+
         carried = list(tool_schemas or [])
         if not carried and self._last_request is not None:
             carried = self._last_request.tool_schemas
@@ -760,19 +730,16 @@ class AgentLoop:
         chunk_meta = merge_trace_metadata(trace_meta, {"trace_kind": "llm_chunk"})
 
         for attempt in range(len(_PROVIDER_RETRY_DELAYS) + 1):
-            # Providers (esp. Gemini OpenAI-compat) may attach ``usage`` to
-            # more than one stream chunk. Keep the latest frame and record it
-            # once, only after a successful attempt.
+
+
             usage_seen: Any = None
             text_parts: list[str] = []
             reasoning_parts: list[str] = []
             response_output_items: list[dict[str, Any]] = []
             thinking_blocks: list[dict[str, Any]] = []
             tool_acc = ToolCallAccumulator()
-            # ``ask_user``'s arguments are the card the reader is waiting on,
-            # so they are previewed as they stream. Deferred rounds are the
-            # one exception: their whole output is withheld until the
-            # capability has ruled on it, and a card is output.
+
+
             ask_user_drafts = (
                 None
                 if defer_visible_output
@@ -793,8 +760,8 @@ class AgentLoop:
             finish_reason = ""
             reasoning_progress_task: asyncio.Task[None] | None = None
             think_filter = InlineThinkFilter()
-            # DeepSeek's Anthropic-compatible endpoint can interleave
-            # user-facing prose and DSML calls in one content stream.
+
+
             dsml_filter = DSMLStreamFilter()
             visible_text_parts: list[str] = []
             output_emitted = False
@@ -804,10 +771,8 @@ class AgentLoop:
                 nonlocal reasoning_chars
                 for kind, segment in segments:
                     if kind == "thinking":
-                        # Reasoning goes to the trace on every round shape.
-                        # A forced tool round used to skip this whole function,
-                        # which discarded the model's own inline ``<think>``
-                        # block along with the prose it was written around.
+
+
                         reasoning_chars += len(segment)
                         output_emitted = True
                         await _ensure_reasoning_progress_task()
@@ -881,23 +846,22 @@ class AgentLoop:
             try:
                 sent_content = [message.get("content") for message in kwargs["messages"]]
                 sent_had_images = has_image_parts(kwargs["messages"])
-                # The loop owns retries. Bound both connection setup and idle
-                # reads so cold-start failures cannot park a durable turn.
+
+
                 response_stream = await asyncio.wait_for(
                     self._create_response_stream(kwargs, trace_meta, stage),
                     _STREAM_IDLE_TIMEOUT_SECONDS,
                 )
-                # A declared vision capability is not evidence of delivered
-                # pixels when the provider actually falls back to text.
+
+
                 self.context.extension("source_visual_evidence")["image_hashes"] = (
                     image_content_hashes(kwargs["messages"])
                 )
-                # Retain an actual provider fallback for later rounds. The
-                # request-only image deduplication must never overwrite history.
+
+
                 if sent_had_images and not has_image_parts(kwargs["messages"]):
-                    # Degrade all canonical copies too, including duplicates
-                    # replaced only on the wire. Otherwise the next round would
-                    # retry images the provider has already rejected.
+
+
                     strip_image_parts_inplace(messages)
                     strip_image_parts_inplace(self._transient_model_messages)
                 else:
@@ -918,10 +882,8 @@ class AgentLoop:
                         finish_reason = str(choice.finish_reason)
                     provider_fields = getattr(choice, "provider_specific_fields", None)
                     if isinstance(provider_fields, dict):
-                        # A native-provider adapter reports in-flight tool
-                        # arguments here; a plain OpenAI-compatible stream
-                        # reports them as ``delta.tool_calls`` fragments,
-                        # handled below. Both end at the same emitter.
+
+
                         preview = provider_fields.get("tool_args_preview")
                         if isinstance(preview, dict) and ask_user_drafts is not None:
                             if str(preview.get("arguments") or ""):
@@ -1005,9 +967,8 @@ class AgentLoop:
                     if content:
                         output_chars += len(content)
                         text_parts.append(content)
-                        # Every round's text streams to the user; inline
-                        # <think> segments remain trace-only while DSML markup
-                        # and its argument payload never enter either channel.
+
+
                         visible_content = dsml_filter.feed(content)
                         if visible_content:
                             await _emit_segments(think_filter.feed(visible_content))
@@ -1122,12 +1083,8 @@ class AgentLoop:
                     ),
                 )
                 if not partial_response:
-                    # "Please retry" is the whole story for a cloud endpoint and
-                    # none of it for a self-hosted one, where the connection was
-                    # refused because nothing is listening — or because the
-                    # container's own ``localhost`` is not the host running
-                    # Ollama. Say which, instead of leaving the reader a bare
-                    # ``ConnectError`` in the server log.
+
+
                     hint = unreachable_endpoint_hint(self.pipeline.base_url)
                     if hint:
                         message = f"{message} {hint}"
@@ -1158,16 +1115,11 @@ class AgentLoop:
 
         tool_calls = tool_acc.collected()
         if ask_user_drafts is not None:
-            # Give the previewed card its finished text before the dispatch
-            # that replaces it (or, for a call that is never dispatched,
-            # instead of it).
+
+
             await ask_user_drafts.settle(tool_calls)
 
-        # Fallback: a DeepSeek deployment without native function calling emits
-        # its tool calls as DSML markup in the content channel instead of as
-        # structured ``tool_calls`` (issue #666). Always parse/clean the markup
-        # (even if the provider also emitted native deltas); prefer native calls
-        # when both representations are present to avoid double dispatch.
+
         dsml_calls, cleaned_text = extract_dsml_tool_calls(text, self._tool_schema_catalog)
         if dsml_calls:
             if not tool_calls:
@@ -1175,11 +1127,8 @@ class AgentLoop:
             text = cleaned_text
 
         if forced_tool_choice and tool_choice == "ask_user" and not tool_calls:
-            # A few OpenAI-compatible providers either reject tool schemas or
-            # accept ``tool_choice`` and then ignore it. Ask Questions is an
-            # explicit UI mode, so preserve its contract by turning the
-            # model's buffered question into a local ask_user card instead of
-            # silently degrading to an ordinary prose answer.
+
+
             question = clean_thinking_tags(text, self.pipeline.binding, self.pipeline.model).strip()
             if not question:
                 question = self.pipeline._t(
@@ -1206,12 +1155,8 @@ class AgentLoop:
             ]
 
         if finish_reason == "error" and not text and not tool_calls and not output_emitted:
-            # An OpenAI-compatible endpoint may report failure *in band* — a
-            # ``finish_reason`` of "error" on an otherwise well-formed stream —
-            # rather than as an HTTP status. With no text, no tool call and
-            # nothing streamed there is no round to keep, and finishing the turn
-            # on it would end it as a silent empty answer. Raising instead hands
-            # it to the retry path that every other transport failure takes.
+
+
             raise LLMProviderTransportError(
                 self.pipeline._t(
                     "notices.provider_unavailable",
@@ -1242,15 +1187,11 @@ class AgentLoop:
         completion_metadata: dict[str, Any] = {
             "trace_kind": "call_status",
             "call_state": "complete",
-            # ``call_role`` states this round's PHASE, not whether its text is
-            # shown: ``narration`` is mid-turn commentary (more work follows),
-            # ``finish`` is the terminal round. Token-truncated output is
-            # visible but not terminal, so it stays ``narration``.
+
+
             "call_role": "narration" if tool_calls or truncated_round else "finish",
-            # Every round's prose belongs to the answer, in the order it was
-            # written. Commentary written before a tool call is what the reader
-            # is told while the work happens, not an internal preamble to hide,
-            # and a capability finish check must never retract it.
+
+
             "answer_visible": True,
             "finish_reason": finish_reason or "stop",
             "requested_max_tokens": int(max_tokens),
@@ -1346,10 +1287,8 @@ class AgentLoop:
         if kwargs.get("stream") and not supports_streaming(
             self.pipeline.binding, self.pipeline.model
         ):
-            # An endpoint declared as non-streaming used to be sent
-            # ``stream: True`` anyway — the capability flag existed but nothing
-            # ever read it — so such a provider failed the turn outright
-            # instead of answering in one piece.
+
+
             return await self._single_shot_stream(kwargs)
         try:
             return await self.client.chat.completions.create(**kwargs)
@@ -1359,17 +1298,13 @@ class AgentLoop:
                 and kwargs.get("tool_choice") != "auto"
                 and is_forced_tool_choice_unsupported(exc)
             ):
-                # Some thinking models reject a forced choice while supporting
-                # the schemas themselves. Keep the tool surface and its cache.
+
+
                 retry_kwargs = {**kwargs, "tool_choice": "auto"}
                 return await self._create_response_stream(retry_kwargs, trace_meta, stage)
             if kwargs.get("tools") and is_tool_schema_unsupported(exc):
-                # Capture the provider's raw rejection body. Without it there is
-                # no way to tell *which* parameter/shape a new model family
-                # objects to — the fallback below silently strips tools and the
-                # model degrades to prose with no visible error (see #708:
-                # gpt-5.6-luna/-terra/-sol 400 on tools, root cause still
-                # unconfirmed for lack of this exact log line).
+
+
                 logger.warning(
                     "provider rejected tool schemas for model=%s; retrying without tools. error=%s",
                     kwargs.get("model"),

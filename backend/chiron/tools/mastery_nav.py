@@ -48,9 +48,7 @@ from chiron.core.tool_protocol import (
 from chiron.learning import navigation
 from chiron.tools.prompting import load_prompt_hints
 
-#: Metadata key the frontend reads a hand-off card off (see
-#: ``web/lib/mastery-handoff.ts``). One key for both hand-off tools so the
-#: reader does not have to know which one produced the card.
+
 HANDOFF_META_KEY = "mastery_handoff"
 
 MASTERY_NAV_TOOL_NAMES: tuple[str, ...] = (
@@ -158,9 +156,8 @@ def _handoff(
         "emoji": topic.get("emoji") or "",
         "session_id": str(session.get("session_id") or "") if session else "",
         "session_title": str(session.get("title") or "") if session else "",
-        # Carried so the card can say what state the conversation is in
-        # without a second round trip. "A question is waiting in there" is the
-        # difference between resuming a thread and stranding one.
+
+
         "session_messages": int(session.get("message_count") or 0) if session else 0,
         "session_updated_at": float(session.get("updated_at") or 0) if session else 0,
         "session_awaiting": bool(session.get("has_pending_question")) if session else False,
@@ -177,11 +174,6 @@ def _handoff(
     }
 
 
-#: What the model should do once a card exists. Repeated on both hand-offs
-#: because the failure it prevents is the same: a model that follows a card
-#: with "click here to continue" is describing a button the learner is already
-#: looking at, and a model that keeps tutoring in this chat teaches the topic
-#: in the one window that cannot show its map.
 _HANDOFF_INSTRUCTION = (
     "The learner now sees a card for this destination and decides whether to "
     "take it. Say in one short sentence what they will find there and why it "
@@ -382,8 +374,8 @@ class MasteryOpenSessionTool(_NavTool):
         rows = await navigation.topic_sessions(topic["path_id"])
         session = next((row for row in rows if row["session_id"] == session_id), None)
         if session is None:
-            # A conversation from another topic (or an invented id) would open
-            # a screen whose tutor knows nothing about what was promised here.
+
+
             return _failure(
                 f"{topic['name']} has no conversation {session_id!r}. Call "
                 "mastery_sessions for its conversations, or "

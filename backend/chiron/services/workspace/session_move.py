@@ -76,8 +76,8 @@ def migrate_legacy_bindings() -> int:
         backup = marker.with_name("default-adoption-backup.json")
 
         def save_original(rows):
-            # A PocketBase retry must preserve entries already normalized by
-            # the previous attempt, including their original preferences.
+
+
             previous = json.loads(read_text(backup)) if backup.exists() else []
             merged = {row["id"]: row for row in rows}
             merged.update({row["id"]: row for row in previous})

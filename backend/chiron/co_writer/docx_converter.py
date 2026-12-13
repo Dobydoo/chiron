@@ -42,7 +42,7 @@ _HEADING_STYLES = {
 }
 _QUOTE_STYLES = {"quote", "intense quote", "blockquote"}
 
-# Word numbering formats that should render as an ordered list.
+
 _ORDERED_NUM_FMTS = {
     "decimal",
     "decimalzero",
@@ -74,14 +74,14 @@ _INLINE_RE = re.compile(
     r"|__(?P<b2>[^\n]+?)__"
     r"|~~(?P<strike>[^\n]+?)~~"
     r"|\*(?P<i1>[^\n]+?)\*"
-    # ``_`` emphasis only at a word boundary (CommonMark): ``snake_case_word``
-    # is literal, not italic ``case``. ``*`` above may still emphasise intra-word.
+
+
     r"|(?<!\w)_(?!_)(?P<i2>[^\n]+?)(?<!_)_(?!\w)"
 )
-# Characters we escape when emitting markdown, and honour when parsing it.
+
 _ESCAPABLE = set("\\`*_[]~|<>#+-.!()")
 _ESCAPE_RE = re.compile(r"([\\`*_\[\]~|])")
-# A "|" not preceded by an odd number of backslashes.
+
 _UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)(?:\\\\)*\|")
 _MASK = "\x00"
 
@@ -103,11 +103,6 @@ def _docx_module() -> Any:
             "Word support is unavailable because python-docx is not installed."
         ) from exc
     return docx
-
-
-# --------------------------------------------------------------------------
-# DOCX -> Markdown
-# --------------------------------------------------------------------------
 
 
 def docx_to_markdown(data: bytes, filename: str = "document.docx") -> str:
@@ -292,7 +287,7 @@ def _list_kind(
             return "ul", level
         if fmt in _ORDERED_NUM_FMTS:
             return "ol", level
-    # Fall back to the style name when numbering.xml is absent or unreadable.
+
     if "number" in lower_style or "enum" in lower_style:
         return "ol", level
     if "bullet" in lower_style:
@@ -452,13 +447,8 @@ def _escape_md(text: str) -> str:
     return _ESCAPE_RE.sub(r"\\\1", text)
 
 
-# --------------------------------------------------------------------------
-# Markdown -> DOCX
-# --------------------------------------------------------------------------
-
-
 def markdown_to_docx(content: str, title: str = "") -> bytes:
-    del title  # any heading already lives in the markdown body
+    del title
     docx = _docx_module()
     document = docx.Document()
     content = _XML_INVALID_TEXT.sub("", content or "")
@@ -628,9 +618,8 @@ def _unmask(fragment: str, saved: deque[str]) -> str:
 
 
 def _add_inline_runs(paragraph: Any, text: str) -> None:
-    # A literal NUL in the input collides with the escape sentinel ``_MASK``
-    # and would make ``_unmask`` pop a saved char that was never stored. NUL is
-    # not valid XML text content anyway, so drop it before masking.
+
+
     text = _XML_INVALID_TEXT.sub("", text)
     masked, saved = _mask_escapes(text)
     cursor = 0

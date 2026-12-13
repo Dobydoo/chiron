@@ -148,8 +148,8 @@ def normalize_question(raw: dict) -> dict:
     kind_early = TYPES.get(raw_type_early) if raw_type_early else None
     if not question:
         raise ValueError("Question is required")
-    # Speaking is graded against a rubric, so it has no single correct
-    # answer; every other type still needs its key.
+
+
     if not answer and kind_early != "speaking":
         raise ValueError("Question and correct answer are required")
     options = fields["options"] or {}
@@ -157,7 +157,7 @@ def normalize_question(raw: dict) -> dict:
         try:
             options = json.loads(options)
         except ValueError:
-            # Plain CSV style: "Paris|Rome|Berlin" or "Paris; Rome".
+
             parts = [part.strip() for part in re.split(r"[|;]", options) if part.strip()]
             options = parts if len(parts) >= 2 else {}
     if isinstance(options, list):
@@ -187,7 +187,7 @@ def normalize_question(raw: dict) -> dict:
         "attribution": _cell(fields["attribution"])[:500],
     }
     if kind == "listening":
-        # Real recorded audio only: transcript + downloadable audio +
+
         # clear license (public domain / Creative Commons).
         if not audio_text or not audio_url or not source["license"] \
                 or not (source["name"] or source["url"]):

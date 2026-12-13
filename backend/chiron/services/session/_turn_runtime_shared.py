@@ -29,10 +29,6 @@ logger = logging.getLogger(__name__)
 MemoryReference = Literal["recent", "profile", "scope", "preferences", "summary"]
 
 
-# Content call_kinds that make up the persisted answer. The chat agent loop
-# streams every round's text as ``content`` with ``agent_loop_round``, and all
-# of it is the answer — the commentary a round wrote before calling a tool
-# included. Published content is never retracted.
 _ANSWER_CONTENT_CALL_KINDS = frozenset({"llm_final_response", "agent_loop_round"})
 _FINAL_TURN_STATUSES = frozenset({"completed", "failed", "cancelled"})
 
@@ -135,7 +131,7 @@ _INLINE_CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
 _MATH_SPAN_RE = re.compile(
     r"\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$(?!\s)(?:\\.|[^$\n])*?(?<!\s)\$"
 )
-# One left-to-right pass, so a span is never masked inside another (a `$` in code is not math).
+
 _PROTECTED_SPAN_RE = re.compile(
     "|".join(p.pattern for p in (_FENCED_CODE_BLOCK_RE, _INLINE_CODE_SPAN_RE, _MATH_SPAN_RE))
 )
@@ -237,7 +233,7 @@ def _repair_chinese_emphasis_line(line: str) -> str:
         if right_needs_space:
             insertions.add(right_after_index)
 
-        # Only mirror a required repair onto the other marker in THIS pair.
+
         if left_needs_space != right_needs_space:
             if _is_emphasis_normal_character(right_inside) and _is_emphasis_normal_character(
                 right_after
@@ -253,9 +249,6 @@ def _repair_chinese_emphasis_line(line: str) -> str:
     return line
 
 
-# Japanese and Korean set punctuation flush against the next word just as
-# Chinese does, so a closing marker after a bracket fails CommonMark's flanking
-# rule in all three. Mirrors ``CJK_EMPHASIS_LANGUAGES`` in the web client.
 _CJK_EMPHASIS_LANGUAGES = ("zh", "ja", "ko")
 
 
@@ -268,7 +261,7 @@ def _repair_chinese_emphasis_for_persistence(content: str, language: str) -> str
     """
     if not content or not str(language or "").lower().startswith(_CJK_EMPHASIS_LANGUAGES):
         return content
-    # NUL delimits the placeholders below; text that already has one is left as is.
+
     if "\x00" in content:
         return content
     protected: list[str] = []
@@ -349,18 +342,7 @@ _TITLE_PREFIXES: tuple[str, ...] = (
 _TITLE_TRAILING_PUNCT = ".。!！?？,，;；、 \t"
 _INTERRUPTED_TURN_ERROR = "Turn interrupted by server restart. Please retry your message."
 
-#: Openings that mean the title model reported a failure instead of writing one.
-#:
-#: ``llm_stream`` surfaces a provider failure as streamed *content*, not as a
-#: raised exception, so a bad key yields a perfectly well-formed short string —
-#: which the sanitizer then trims and stores as the conversation's name, where
-#: it stays forever and follows the session into every list that shows it. The
-#: fallback path below (truncate the first user message) already handles "no
-#: title"; this is what routes an error into it.
-#: Every entry carries its own punctuation or is a word no title starts with.
-#: A bare "error " would reject "Error handling in Rust", which is a perfectly
-#: good name for a conversation — the guard must be cheaper to pass than a real
-#: title is to lose.
+
 _TITLE_ERROR_PREFIXES: tuple[str, ...] = (
     "error:",
     "[error",
@@ -402,9 +384,8 @@ def _sanitize_session_title(raw: str) -> str:
     if not text:
         return ""
     text = text.splitlines()[0].strip()
-    # Iterate until the text stops shrinking — models often nest the
-    # noise (e.g. ``**Title:** "Hello"``) so a single pass leaves
-    # leftover wrappers.
+
+
     for _ in range(8):
         prev = text
         text = text.lstrip("*_#- \t").rstrip("*_ \t")
@@ -456,7 +437,7 @@ _MASTERY_AGENTIC_ACTIONS = {
     "chat",
     "ask_questions",
     "deep_solve",
-    # Backward-compatible top-level workspace capabilities.
+
     "mastery_path",
     "immersive_reading",
 }
@@ -602,15 +583,10 @@ def _mastery_action_context(
     return "\n\n".join(lines)
 
 
-# Reading material ids are content hashes or catalog-minted rm_ ids (a second
-# copy of the same content gets its own catalog row, and the store resolves
-# both to the same content directory); anything else is a client bug or an
-# injection attempt, so the shape is enforced here rather than deeper in.
 _READING_ID_RE = re.compile(r"^(?:[0-9a-f]{8,64}|rm_[0-9a-f]{12})$")
 _READING_WORKSPACE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
-# A selection is quoted back into the prompt, so it is bounded here — the
-# reader has no reason to send more, and a runaway selection must not eat the
-# turn's context budget.
+
+
 READING_SELECTION_MAX_CHARS = 2000
 _TIMED_MEDIA_ID_RE = re.compile(r"^[0-9a-f]{16,64}$")
 
@@ -668,7 +644,6 @@ def _reading_viewport(value: Any) -> dict[str, Any]:
     return viewport
 
 
-# Images attached per reading turn when the open page has embedded figures.
 READING_VIEWPORT_MAX_IMAGES = 4
 
 
@@ -775,8 +750,6 @@ def _reading_references(value: Any) -> list[dict[str, Any]]:
     return normalize_reading_references(value)
 
 
-# One reading unit's own cap, for all attached units together: up to 24 units
-# of 60k chars each would otherwise be inlined into a single message.
 READING_SECTIONS_MAX_CHARS = 60_000
 
 
@@ -876,9 +849,8 @@ def _request_snapshot_metadata(
         "enabledTools": _string_list(payload.get("tools")),
         "knowledgeBases": _string_list(payload.get("knowledge_bases")),
         "language": str(payload.get("language", "en") or "en"),
-        # Keep empty values too. A failed turn can be resent after the
-        # conversation preferences have changed; absence would otherwise
-        # cause the retry to pick up the newer tools, sources, or persona.
+
+
         "config": dict(config),
         "notebookReferences": list(notebook_references),
         "historyReferences": list(history_references),
@@ -908,7 +880,7 @@ def _request_snapshot_metadata(
     workspace_mode = _workspace_mode(payload.get("workspace_mode"), capability=capability)
     snapshot["workspaceMode"] = workspace_mode
     if payload.get("capability_once"):
-        # Kept so a regenerate runs in this mode again without adopting it.
+
         snapshot["capabilityOnce"] = True
     if attachments:
         snapshot["attachments"] = attachments
@@ -924,9 +896,8 @@ def _request_snapshot_metadata(
         value = payload.get(payload_key)
         if isinstance(value, dict) and value.get("question_id"):
             snapshot[snapshot_key] = dict(value)
-    # Persisted so a regenerate re-runs with the same document open. Without it
-    # the reading capability would be inactive on the retry and the answer would
-    # silently lose its grounding.
+
+
     reading_material_id = _reading_material_id(payload.get("reading_material_id"))
     if reading_material_id:
         snapshot["readingMaterialId"] = reading_material_id
@@ -937,9 +908,8 @@ def _request_snapshot_metadata(
             snapshot["readingMaterialRevision"] = reading_material_revision
     reading_workspace_id = _reading_workspace_id(payload.get("reading_workspace_id"))
     snapshot["readingWorkspaceId"] = reading_workspace_id
-    # The passage the question was asked about. Without it the bubble shows a
-    # bare "Explain this" with nothing to say what "this" was, and a
-    # regenerate re-asks it about no passage at all.
+
+
     viewport = _reading_viewport(payload.get("reading_viewport"))
     if reading_material_id and viewport.get("selection"):
         snapshot["readingSelection"] = {
@@ -949,8 +919,8 @@ def _request_snapshot_metadata(
     timed_media_id = _timed_media_id(payload.get("timed_media_id"))
     if timed_media_id:
         snapshot["timedMediaId"] = timed_media_id
-    # A note companion turn is bound to its page, and a block's "Generate" to
-    # that block: a regenerate has to fill the same block on the same page.
+
+
     note_document_id = str(payload.get("note_document_id") or "")
     if note_document_id:
         snapshot["noteDocumentId"] = note_document_id
@@ -958,7 +928,7 @@ def _request_snapshot_metadata(
     if note_generation:
         snapshot["noteGeneration"] = note_generation
     # The create-mode lead chip, so a regenerate/resend keeps authoring the
-    # same kind of draft instead of silently dropping back to plain chat.
+
     create_target = str(payload.get("create_target") or "")
     if create_target:
         snapshot["createTarget"] = create_target
@@ -1144,23 +1114,15 @@ def _extract_followup_question_context(
         "knowledge_context": _clip_text(str(raw.get("knowledge_context", "") or "").strip()),
         "user_answer": str(raw.get("user_answer", "") or "").strip(),
         "is_correct": raw.get("is_correct"),
-        # Filenames of the learner's image answers, when any were attached.
-        # The bytes are sent as regular WS attachments on the first
-        # follow-up turn — we just record the filenames here so the system
-        # prompt can tell the LLM *what* those attached images actually
-        # are. Accept both the legacy single ``user_answer_image_filename``
-        # string and the new ``user_answer_image_filenames`` list.
+
+
         "user_answer_image_filenames": _normalize_filename_list(raw),
-        # Most recent AI-judge output the learner saw, if they ran the
-        # judge. Forwarded so the follow-up tutor can build on the same
-        # assessment rather than starting fresh.
+
+
         "ai_judgment": _clip_text(str(raw.get("ai_judgment", "") or "").strip()),
     }
 
 
-# A side chat reads the whole parent conversation, newest turns first, until
-# this budget is spent; each message is clipped so one long answer cannot
-# crowd out the rest.
 SIDE_CHAT_TRANSCRIPT_MAX_CHARS = 24_000
 SIDE_CHAT_MESSAGE_MAX_CHARS = 6_000
 
@@ -1224,14 +1186,14 @@ def _extract_side_chat_context(
         return None
     context: dict[str, Any] = {"parent_session_id": parent_session_id}
     leaf = _coerce_leaf_message_id(raw.get("source_message_id"))
-    # Edit branches the learner moved away from are not part of what they are
-    # asking about.
+
+
     if leaf is not None:
         context["source_message_id"] = leaf
     quoted_message_id = _coerce_quoted_message_id(raw.get("quoted_message_id"))
     if "quoted_message_id" in raw:
         # Presence is authoritative: a null quotes nothing, which clears the
-        # thread's anchor in the preference write.
+
         context["quoted_message_id"] = quoted_message_id
     source_message_role = str(raw.get("source_message_role", "") or "").strip()
     if source_message_role in {"user", "assistant"}:
@@ -1493,9 +1455,8 @@ class _TurnExecution:
     capability: str
     payload: dict[str, Any]
     task: asyncio.Task[None] | None = None
-    # True while the turn is parked inside ``ask_user`` waiting for a learner
-    # reply. Such a turn holds its resources (notably a mastery path lease)
-    # but is doing no work, so another turn may take over from it.
+
+
     awaiting_user_reply: bool = False
     subscribers: list[_LiveSubscriber] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
@@ -1511,7 +1472,6 @@ class _TurnExecution:
     shutdown_requested: bool = False
 
 
-# Compatibility for saved requests and clients using passage-based tutoring.
 SELECTION_TUTOR_MAX_CHARS = 12_000
 
 
@@ -1543,8 +1503,8 @@ def _extract_selection_tutor_context(
             "selected_text": "",
             "parent_session_id": parent_session_id,
         }
-        # The tip of the branch the learner is looking at; edit branches they
-        # moved away from are not part of what they are asking about.
+
+
         if source_message_id is not None:
             conversation["source_message_id"] = source_message_id
         if quoted_supplied:
@@ -1613,8 +1573,8 @@ def _selected_latex_body(selected: str) -> str | None:
     body = " ".join((match.group(1) or match.group(2) or "").split())
     if not body:
         return None
-    # Restrict delimiter equivalence to content that plausibly came from a
-    # rendered formula. Ordinary prose selections still require an exact match.
+
+
     if not re.search(r"\\[A-Za-z]+|[_^=+*/<>-]", body):
         return None
     return body
@@ -1664,8 +1624,8 @@ def _selection_is_grounded(source_text: str, selected_text: str) -> bool:
         return False
     if selected in source:
         return True
-    # Browser selections collapse rendered whitespace while the stored source
-    # preserves Markdown/code layout. Permit that representational difference,
+
+
     # but never accept text that is absent from the authoritative message.
     normalized_source = " ".join(source.split())
     normalized_selected = " ".join(selected.split())

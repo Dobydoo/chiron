@@ -10,8 +10,7 @@ from contextlib import asynccontextmanager
 from chiron.services.generation_http import GenerationProviderError
 from chiron.services.videogen.config import VideogenConfig
 
-# Optional async progress callback invoked during long renders. Receives a short
-# human-readable status line (the tool layer forwards it to the chat stream).
+
 ProgressFn = Callable[[str], Awaitable[None]]
 
 

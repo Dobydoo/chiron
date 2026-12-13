@@ -44,13 +44,10 @@ from chiron.learning.pending import (
 logger = logging.getLogger(__name__)
 
 
-#: Where an option object keeps its answer text. ``description`` leads because
-#: it is ``ask_user``'s own key (see :mod:`chiron.tools.ask_user`), which is
-#: where a model picks that shape up in the first place.
 _OPTION_BODY_KEYS = ("body", "description", "text", "content", "answer", "value", "option")
-#: Where it keeps the label.
+
 _OPTION_LABEL_KEYS = ("label", "key", "letter", "id")
-#: A label carrying no answer text of its own: ``"A"``, ``"A."``, ``"B)"``.
+
 _BARE_LABEL_RE = re.compile(r"^\s*([A-Za-z0-9])\s*[.、):：-]?\s*$")
 
 
@@ -124,7 +121,7 @@ def read_option_objects(raw: Any) -> tuple[list[dict[str, str]], list[Any]] | No
     (:func:`parse_options`) infers labels for as a group instead.
     """
     if isinstance(raw, Mapping):
-        # ``{"A": "first answer", …}`` — the internal map, sent as is.
+
         mapped = [
             {"label": label, "body": body}
             for label, body in (
@@ -157,9 +154,6 @@ def labelled_options(options: list[dict[str, str]]) -> list[dict[str, str]]:
     ]
 
 
-# How a restated option reads inside prose: an optional bullet, the label, a
-# separator, then the body. Built per option so the label and its own body must
-# appear together — a stem that merely reuses an option's words does not match.
 _OPTION_ECHO_TEMPLATE = r"(?:[-*+]\s*)?(?:\*\*)?{label}(?:\*\*)?\s*[.、):：）]\s*{body}"
 
 

@@ -14,8 +14,7 @@ from __future__ import annotations
 from chiron.core.context import UnifiedContext
 from chiron.knowledge.kb_types import OBSIDIAN_KB_TYPE
 
-# Cached per extension: a {"name", "path"} dict, or "" once we've looked
-# and found none. Absence of the key means "not resolved yet".
+
 _CACHE_KEY = "_obsidian_vault"
 
 

@@ -8,7 +8,7 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Supported image MIME types
+
 SUPPORTED_IMAGE_TYPES = {
     "image/jpeg": "jpeg",
     "image/jpg": "jpg",
@@ -17,10 +17,10 @@ SUPPORTED_IMAGE_TYPES = {
     "image/webp": "webp",
 }
 
-# Maximum image size (10MB)
+
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
 
-# Request timeout (seconds)
+
 REQUEST_TIMEOUT = 30
 
 
@@ -80,17 +80,17 @@ async def fetch_image_from_url(url: str) -> tuple[bytes, str]:
             response = await client.get(url)
             response.raise_for_status()
 
-            # Check Content-Type
+
             content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
 
-            # If no Content-Type, infer from URL
+
             if not content_type or content_type == "application/octet-stream":
                 content_type = guess_image_type_from_url(url)
 
             if content_type not in SUPPORTED_IMAGE_TYPES:
                 raise ImageError(f"Unsupported image format: {content_type}")
 
-            # Check size
+
             content = response.content
             if len(content) > MAX_IMAGE_SIZE:
                 raise ImageError(
@@ -130,7 +130,7 @@ def guess_image_type_from_url(url: str) -> str:
     elif ".webp" in url_lower:
         return "image/webp"
     else:
-        # Default to JPEG
+
         return "image/jpeg"
 
 
@@ -190,7 +190,7 @@ async def resolve_image_input(
         f"resolve_image_input: base64={'yes' if image_base64 else 'no'}, url={image_url or 'none'}"
     )
 
-    # Prefer base64
+
     if image_base64:
         if is_base64_image(image_base64):
             logger.debug("Using provided base64 image")
@@ -199,7 +199,7 @@ async def resolve_image_input(
             logger.error("Invalid base64 image format")
             raise ImageError("Invalid base64 image format, should be data:image/...;base64,...")
 
-    # Try to download from URL
+
     if image_url:
         logger.debug("Downloading image from URL")
         result = await url_to_base64(image_url)

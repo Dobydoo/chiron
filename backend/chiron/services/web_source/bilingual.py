@@ -12,7 +12,7 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
-# Canonical supported language codes and their common regional/script aliases.
+
 _CANONICAL_LANGUAGES: dict[str, str] = {
     "en": "en",
     "en-us": "en",
@@ -66,9 +66,7 @@ SUPPORTED_LANGUAGE_PAIRS = frozenset(
     }
 )
 
-#: Every individual language that appears in a supported pairing. Used to
-#: recognize a language-tagged URL segment whose regional variant is not listed
-#: in _CANONICAL_LANGUAGES (e.g. "fr-be" normalizes to "fr").
+
 _SUPPORTED_LANGUAGES = frozenset().union(*SUPPORTED_LANGUAGE_PAIRS)
 
 
@@ -159,7 +157,7 @@ def detect_bilingual_pairings(
     pages_by_url = {page.url: page for page in pages}
     pairings: dict[str, dict[str, Any]] = {}
 
-    # 1. Hreflang alternate links (highest confidence)
+
     for page in pages:
         p1_lang = (
             normalize_language(getattr(page, "language", ""))
@@ -205,7 +203,7 @@ def detect_bilingual_pairings(
                 "pairing_method": "hreflang",
             }
 
-    # 2. URL language stem pattern matching
+
     stem_groups: dict[str, list[tuple[Any, str]]] = {}
     for page in pages:
         url_lang, stem = extract_url_language_and_stem(page.url)
@@ -220,8 +218,7 @@ def detect_bilingual_pairings(
                 p1, l1 = group[i]
                 p2, l2 = group[j]
 
-                # If one page is unprefixed and the other has a language tag,
-                # infer default 'en' for the unprefixed base documentation page.
+
                 if not l1 and l2 and l2 != "en":
                     l1 = "en"
                 elif not l2 and l1 and l1 != "en":

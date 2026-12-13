@@ -23,7 +23,7 @@ from .request_config import MathAnimatorRequestConfig
 from .retry_manager import CodeRetryManager
 from .visual_review import VisualReviewService
 
-# Layout repair rounds checked before rendering (a dry run, seconds each).
+
 MAX_LAYOUT_ROUNDS = 3
 
 
@@ -65,8 +65,8 @@ class MathAnimatorPipeline:
             api_version=api_version,
             language=language,
         )
-        # Repairs are targeted edits to a working script; the task model does them in
-        # seconds where a reasoning chat model can take several minutes.
+
+
         self.repair_agent = (
             task_model_agent(lambda **kw: CodeGeneratorAgent(language=language, **kw))
             or self.code_agent
@@ -200,9 +200,8 @@ class MathAnimatorPipeline:
 
             review_callback = _review_callback
         elif request_config.output_mode == "video":
-            # No vision model: measure the scene's geometry instead. The dry-run check takes
-            # seconds, so it gates each render: a failing layout goes back for repair before
-            # any frame is drawn. After the rounds run out the scene renders as it stands.
+
+
             from .layout_probe import geometry_review
 
             layout_rounds = {"left": MAX_LAYOUT_ROUNDS}
@@ -226,7 +225,7 @@ class MathAnimatorPipeline:
             async def _geometry_callback(
                 current_code: str, render_result: RenderResult
             ) -> VisualReviewResult | None:
-                # Record-only: what the rendered scene still has, for the result payload.
+
                 review = await geometry_review(current_code)
                 if review is None:
                     return None

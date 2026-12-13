@@ -33,14 +33,14 @@ from chiron.partners.config.schema import DeliveryOverrides
 from chiron.partners.helpers import split_message
 
 MATTERMOST_API_PATH = "/api/v4"
-# Mattermost's default max post length is 16383 chars; stay safely under it.
+
 MAX_MESSAGE_LEN = 16000
-# Mattermost's default max file size is 50MB.
+
 MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024
-# Standard WebSocket keepalive — the lib pings, the server pongs.
+
 WS_PING_INTERVAL_S = 30.0
 WS_PING_TIMEOUT_S = 30.0
-# Posts are bounded text; bump the frame cap above the 1MB default for headroom.
+
 WS_MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 WS_RECONNECT_DELAY_S = 5.0
 
@@ -49,15 +49,15 @@ class MattermostConfig(DeliveryOverrides):
     """Mattermost channel configuration."""
 
     enabled: bool = False
-    # Base server URL, e.g. ``https://mattermost.example.com`` (scheme optional).
+
     server_url: str = ""
-    # Bot account personal access token (Integrations → Bot Accounts).
+
     bot_token: str = Field(default="", repr=False)
     allow_from: list[str] = Field(default_factory=list)
-    # In multi-user channels, respond only when @-mentioned, or to every message.
+
     group_policy: Literal["mention", "open"] = "mention"
     reply_in_thread: bool = True
-    # Self-hosted servers may use a self-signed cert; allow opting out of verify.
+
     verify_ssl: bool = True
 
 
@@ -82,7 +82,6 @@ class MattermostChannel(BaseChannel):
         self._bot_user_id: str | None = None
         self._bot_username: str = ""
 
-    # ── URL helpers (pure, testable) ──────────────────────────────────
 
     @staticmethod
     def _normalize_base_url(server_url: str) -> str:
@@ -110,7 +109,6 @@ class MattermostChannel(BaseChannel):
             ws_base = "ws://" + base[len("http://") :]
         return f"{ws_base}{MATTERMOST_API_PATH}/websocket"
 
-    # ── Lifecycle ─────────────────────────────────────────────────────
 
     async def start(self) -> None:
         """Connect to the Mattermost WebSocket, reconnecting on drop."""
@@ -138,8 +136,8 @@ class MattermostChannel(BaseChannel):
         while self._running:
             try:
                 self.set_setup_state("connecting")
-                # Resolve our own identity first — we must know it to skip our
-                # own posts (echo loop) and to detect @-mentions.
+
+
                 if not await self._ensure_bot_identity():
                     if self._running:
                         await asyncio.sleep(WS_RECONNECT_DELAY_S)
@@ -225,7 +223,6 @@ class MattermostChannel(BaseChannel):
             )
         )
 
-    # ── Inbound ───────────────────────────────────────────────────────
 
     async def _event_loop(self) -> None:
         """Read events until the socket closes; dispatch ``posted`` events."""
@@ -254,7 +251,7 @@ class MattermostChannel(BaseChannel):
         except json.JSONDecodeError:
             return
 
-        # System messages (joins, header edits, …) carry a non-empty ``type``.
+
         if post.get("type"):
             return
 
@@ -262,13 +259,13 @@ class MattermostChannel(BaseChannel):
         channel_id = str(post.get("channel_id") or "")
         if not user_id or not channel_id:
             return
-        # Never react to our own posts — that would loop forever.
+
         if self._bot_user_id and user_id == self._bot_user_id:
             return
         if not self.is_allowed(user_id):
             return
 
-        channel_type = data.get("channel_type") or ""  # D / O / P / G
+        channel_type = data.get("channel_type") or ""
         is_direct = channel_type == "D"
         message = post.get("message") or ""
 
@@ -277,7 +274,7 @@ class MattermostChannel(BaseChannel):
 
         message = self._strip_bot_mention(message)
 
-        # Threading: a reply carries ``root_id``; a root post is its own thread.
+
         reply_root = post.get("root_id") or ""
         if self.config.reply_in_thread and not reply_root:
             reply_root = str(post.get("id") or "")
@@ -287,8 +284,7 @@ class MattermostChannel(BaseChannel):
         if not message and not media_paths:
             return
 
-        # Thread-scoped session key for channel/group messages (DMs stay
-        # channel-scoped via the default key).
+
         session_key = (
             f"{self.name}:{channel_id}:{reply_root}" if reply_root and not is_direct else None
         )
@@ -312,8 +308,8 @@ class MattermostChannel(BaseChannel):
         """Apply the group-channel policy (open vs. mention-only)."""
         if self.config.group_policy == "open":
             return True
-        # "mention": the event carries a JSON-encoded list of mentioned user ids;
-        # fall back to scanning the rendered text for ``@username``.
+
+
         if self._bot_user_id:
             mentions = data.get("mentions")
             if isinstance(mentions, str):
@@ -367,7 +363,6 @@ class MattermostChannel(BaseChannel):
             logger.warning("Mattermost: failed to download attachment {}: {}", file_id, e)
             return None
 
-    # ── Outbound ──────────────────────────────────────────────────────
 
     async def send(self, msg: OutboundMessage) -> None:
         """Send a message through Mattermost, threading and uploading as needed.
@@ -382,7 +377,7 @@ class MattermostChannel(BaseChannel):
         meta = msg.metadata.get("mattermost", {}) if msg.metadata else {}
         root_id = meta.get("root_id") or ""
 
-        # Upload attachments first; the first post carries their file ids.
+
         file_ids: list[str] = []
         for media_path in msg.media or []:
             file_id = await self._upload_file(msg.chat_id, media_path)
@@ -393,7 +388,7 @@ class MattermostChannel(BaseChannel):
         if not chunks:
             if not file_ids:
                 return
-            chunks = [""]  # media-only message still needs one post to carry files
+            chunks = [""]
 
         for i, chunk in enumerate(chunks):
             await self._create_post(

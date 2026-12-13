@@ -54,26 +54,16 @@ from typing import Any, Iterator, Optional
 
 logger = logging.getLogger(__name__)
 
-# Bumped when the block mapping itself changes shape, so parse caches built
-# by an older mapping are invalidated via the parser signature.
-# v2: read Docling's list-shaped provenance (``page_no`` + per-record
-# bboxes) and split list groups per page with union bboxes — v1 caches carry
-# wrong page_idx/bbox coordinates.
-# v3: pass ``doc`` to the table exporters so tables carry real HTML with
-# merged-cell spans (v2 caches hold flattened markdown), and split list
-# groups on known/unknown page transitions (v2 caches hold merged groups
-# with cross-page bboxes).
-# v4: normalize provenance to the shared top-left 0..1000 coordinate contract.
+
 CONTENT_LIST_SCHEMA_VERSION = 4
 
 CONTENT_LIST_SUFFIX = "_content_list.json"
 IMAGES_DIRNAME = "images"
 
-# (left, right, top, bottom), normalized before any cross-record union.
+
 _Bounds = tuple[float, float, float, float]
 
-# Docling furniture labels that must never reach the block IR. Same strings
-# MinerU's LightRAG block policy filters (see block_policy.py).
+
 _CHROME_LABELS = frozenset({"page_header", "page_footer", "page_number"})
 _HEADING_LABELS = frozenset({"title", "section_header"})
 _SUPPORTED_IMAGE_EXTENSIONS = frozenset({"png", "jpg", "jpeg", "gif", "bmp", "tiff", "webp"})
@@ -327,7 +317,7 @@ def build_content_list(
             if pending_page_idx is not None:
                 block["page_idx"] = pending_page_idx
             if pending_bounds:
-                # All records are normalized before grouping, including mixed origins.
+
                 block["bbox"] = _bounds_bbox(_union_bounds(pending_bounds))
             blocks.append(block)
         pending_items = []
@@ -346,12 +336,8 @@ def build_content_list(
             if not text:
                 continue
             if pending_items and pending_page_idx != page_idx:
-                # Consecutive list items never merge across a page break or
-                # across a known/unknown provenance transition: one block
-                # per page (or per unknown run), each with its own
-                # coordinates. Comparing against ``pending_page_idx`` even
-                # when it is ``None`` is what splits a group that started
-                # with an unknown-provenance item.
+
+
                 flush_list()
             if not pending_items:
                 pending_page_idx = page_idx

@@ -12,7 +12,6 @@ from pathlib import Path
 
 from chiron.services.file_io import atomic_write_json
 
-# Use unified logging system
 
 _logger = logging.getLogger(__name__)
 
@@ -40,11 +39,11 @@ def render_message_template(template: str, params: dict[str, object]) -> str:
 class ProgressStage(Enum):
     """Initialization stage"""
 
-    INITIALIZING = "initializing"  # Initializing
-    PROCESSING_DOCUMENTS = "processing_documents"  # Processing documents
-    PROCESSING_FILE = "processing_file"  # Processing single file
-    COMPLETED = "completed"  # Completed
-    ERROR = "error"  # Error
+    INITIALIZING = "initializing"
+    PROCESSING_DOCUMENTS = "processing_documents"
+    PROCESSING_FILE = "processing_file"
+    COMPLETED = "completed"
+    ERROR = "error"
 
 
 def visible_progress(progress: dict, kb_dir: Path) -> dict:
@@ -76,8 +75,8 @@ class ProgressTracker:
         self.base_dir = base_dir
         self.kb_dir = base_dir / kb_name
         self.progress_file = self.kb_dir / ".progress.json"
-        self._callbacks: list = []  # Support multiple callbacks
-        self.task_id: str | None = None  # Task ID (for log identification)
+        self._callbacks: list = []
+        self.task_id: str | None = None
 
     def set_callback(self, callback: Callable[[dict], None]):
         """Set progress callback function (can be called multiple times to add multiple callbacks)"""
@@ -113,14 +112,14 @@ class ProgressTracker:
 
     def _save_progress(self, progress: dict):
         """Save progress to kb_config.json and local .progress.json file"""
-        # Save to kb_config.json (centralized config)
+
         stored_progress = progress
         try:
             from chiron.knowledge.manager import KnowledgeBaseManager
 
             manager = KnowledgeBaseManager(base_dir=str(self.base_dir))
 
-            # A prepared completion remains processing until its version is published.
+
             progress = visible_progress(progress, self.kb_dir)
             stage = progress.get("stage", "")
             if stage == "completed":
@@ -136,7 +135,7 @@ class ProgressTracker:
             else:
                 status = "initializing"
 
-            # Update kb_config.json with status and progress
+
             manager.update_kb_status(
                 name=self.kb_name,
                 status=status,
@@ -155,8 +154,8 @@ class ProgressTracker:
                     "indexed_count": progress.get("indexed_count"),
                     "index_changed": progress.get("index_changed"),
                     "index_action": progress.get("index_action"),
-                    # Carried alongside the rendered English so a page reload
-                    # can still translate the last line it shows.
+
+
                     "message_key": progress.get("message_key"),
                     "message_params": progress.get("message_params"),
                 },
@@ -164,8 +163,7 @@ class ProgressTracker:
         except Exception as e:
             _logger_instance().warning("Failed to save progress to kb_config.json: %s", e)
 
-        # Persist the last seen progress snapshot so websocket subscribers and
-        # page reloads can recover the live state without relying on in-memory callbacks.
+
         try:
             atomic_write_json(self.progress_file, stored_progress)
         except Exception as e:
@@ -235,7 +233,7 @@ class ProgressTracker:
         progress = visible_progress(progress, self.kb_dir)
         message = str(progress["message"])
 
-        # Output to logger (terminal and log file)
+
         try:
             logger = _logger_instance()
             prefix = f"[{self.task_id}]" if self.task_id else ""
@@ -255,7 +253,7 @@ class ProgressTracker:
             else:
                 logger.info(progress_msg)
         except Exception:
-            # If unified logging fails unexpectedly, use stdlib logger as fallback.
+
             fallback_logger = logging.getLogger("chiron.ProgressTracker")
             prefix = f"[{self.task_id}]" if self.task_id else ""
             fallback_logger.warning(

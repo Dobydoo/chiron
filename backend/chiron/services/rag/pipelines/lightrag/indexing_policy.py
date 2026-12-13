@@ -235,7 +235,7 @@ class IndexingPolicySnapshot:
     def persisted_policy(self) -> dict[str, Any]:
         """Serialize role identities while preserving an existing legacy policy."""
         if self.legacy_policy is not None:
-            # Appending must not rewrite the old fingerprint as a v2 identity.
+
             return dict(self.legacy_policy)
         return {
             "schema_version": 2,
@@ -333,8 +333,8 @@ def freeze_roles(
     ):
         value = selection_value
     else:
-        # Supported v1 settings and form producer: freeze the one known model,
-        # including its known vision capability, before constructing v2 roles.
+
+
         single = (
             freeze_snapshot(selection_value, policy=POLICY_PINNED)
             if selection_value is not None
@@ -458,8 +458,8 @@ def _target_policy_key(kb_dir: Path) -> str | None:
 
 
 def _content_revision(root: Path | None) -> str:
-    # Native document-status flushes are atomic. Track inode and nanosecond
-    # timestamps as well as size so a same-version append invalidates a queued rebuild.
+
+
     from .storage import _store_root
 
     revisions = {}
@@ -549,8 +549,8 @@ def resolve_write_snapshot(
 ) -> IndexingPolicySnapshot:
     if explicit is not None:
         return explicit
-    # Empty KBs (including old creation-time pending policies) follow defaults.
-    # Published/partial versions still require verified historical identities.
+
+
     from chiron.services.rag.index_versioning import list_kb_versions
 
     from .storage import latest_published_root

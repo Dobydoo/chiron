@@ -45,14 +45,14 @@ class InstalledApp:
     entry_point: str
     runtime: AppRuntime
     kind: InstallKind
-    #: The requirement or package that was installed, including any pin.
+
     target: str
-    #: Catalog commit at install time — what "reinstall to update" moves from.
+
     pin: str
-    #: Interpreter/platform this environment is only valid under.
+
     abi: str
     installed_at: str
-    #: Version the package reports, when it could be determined.
+
     version: str = ""
 
     def to_json(self) -> dict[str, Any]:
@@ -91,9 +91,6 @@ class InstalledApp:
             installed_at=str(row.get("installed_at") or ""),
             version=str(row.get("version") or ""),
         )
-
-
-# ── deployment: what is installed ────────────────────────────────────────
 
 
 def load_installed() -> dict[str, InstalledApp]:
@@ -141,9 +138,6 @@ def _write_installed(apps: dict[str, InstalledApp]) -> None:
         "apps": [apps[app_id].to_json() for app_id in sorted(apps)],
     }
     _write_json(path, payload)
-
-
-# ── per account: what is enabled ─────────────────────────────────────────
 
 
 def prefs_path(owner_id: str) -> Path:

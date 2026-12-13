@@ -66,11 +66,11 @@ class AsyncSingleFlightTTLCache(Generic[K, V]):
             self.inflight[key] = pending
 
             def producer_done(completed: asyncio.Future[V]) -> None:
-                # The producer, rather than a cancelled consumer, owns removal.
+
                 if self.inflight.get(key) is completed:
                     self.inflight.pop(key, None)
-                # All consumers may have gone away before a producer fails.
-                # Retrieve its exception without changing what awaiters receive.
+
+
                 if not completed.cancelled():
                     completed.exception()
 

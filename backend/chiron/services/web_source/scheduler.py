@@ -148,7 +148,7 @@ class WebSourceSyncScheduler:
 
         manager = self._manager_for_owner(LOCAL_ADMIN_ID)
         owner_ids = [LOCAL_ADMIN_ID, *(path.name for path in USERS_ROOT.glob("*") if path.is_dir())]
-        # The first manager call above also validates the configured admin path.
+
         del manager
         source_keys: set[tuple[str, str, str]] = set()
         sources: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -209,8 +209,8 @@ class WebSourceSyncScheduler:
             return
         source = self._sources.get(key)
         if source is None:
-            # A scan may have failed after this job was queued. Keep the job
-            # retryable until its owner's inventory is read successfully.
+
+
             self.repo.mark_interrupted(claimed)
             return
 

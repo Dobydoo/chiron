@@ -25,8 +25,8 @@ class TypeScriptProvider(LLMProvider):
 
     @staticmethod
     def _native_request(messages: list[dict], tools: Any, kwargs: dict) -> bool:
-        # Preserve image degradation, native tools and provider-state replay in
-        # the SDK adapter until those contracts have their own TS implementation.
+
+
         return (
             not tools
             and not kwargs.get("on_tool_args_delta")
@@ -125,7 +125,7 @@ class TypeScriptProvider(LLMProvider):
         **kwargs,
     ):
         if not self._native_request(messages, tools, kwargs):
-            # Direct chat()/chat_stream() callers receive the same preflight.
+
             from chiron.services.llm.provider_factory import _build_runtime_provider
 
             provider = _build_runtime_provider(

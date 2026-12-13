@@ -53,12 +53,9 @@ MAX_RECORDINGS = 20
 MAX_RECORDING_BYTES = 25 * 1024 * 1024
 
 
-# ── Sidecar store ────────────────────────────────────────────────────
-
-
 def _user_dir(user_id: str) -> Path:
-    # Same layout as chiron_tasks._user_dir, duplicated to avoid a
-    # circular import (the router imports this service).
+
+
     from chiron.multi_user.paths import USERS_ROOT
 
     safe = "".join(c for c in user_id if c.isalnum() or c in ("-", "_")) or "local"
@@ -108,9 +105,8 @@ def set_question_voice(
     data = read_sidecar(user_id)
     data["questions"][str(int(entry_id))] = {
         "kind": kind,
-        # For listening this is the verifiable transcript of the real
-        # recording; it is released only in review (or explicit
-        # reading fallback), never in the sanitized payload.
+
+
         "audio_text": (audio_text or "").strip()[:MAX_AUDIO_TEXT],
         "rubric": (rubric or "").strip()[:MAX_RUBRIC],
         "language": (language or "").strip()[:10],
@@ -130,9 +126,6 @@ def voice_map(user_id: str) -> dict[str, dict[str, Any]]:
         k: v for k, v in read_sidecar(user_id)["questions"].items()
         if isinstance(v, dict)
     }
-
-
-# ── Provider status (never assume voice is configured) ──────────────
 
 
 def voice_status() -> dict[str, Any]:
@@ -198,7 +191,7 @@ def register_play(
     if used >= limit:
         return used, False
     data["plays"][key] = used + 1
-    # Play counters are session-scoped; keep the sidecar small.
+
     if len(data["plays"]) > 500:
         data["plays"] = dict(list(data["plays"].items())[-250:])
     write_sidecar(user_id, data)
@@ -206,17 +199,13 @@ def register_play(
 
 
 # ── Real licensed listening audio ────────────────────────────────────
-#
+
 # Discovery searches openly licensed corpora whose transcripts are
-# exact, so questions are written from what the recording actually
-# says:
-# - LibriSpeech (CC BY 4.0): LibriVox public-domain audiobooks,
-#   segmented and aligned to Project Gutenberg texts.
-# - Mozilla Common Voice (CC0): crowd-recorded sentences in many
-#   languages, including Indonesian and English.
+
+
 # Both are read through the Hugging Face datasets-server search API.
-# The chat agent may also supply its own researched source (LibriVox,
-# Wikimedia Commons, ...) through save_practice_task / import, which
+
+
 # must carry source + license + transcript and passes the same
 # download guard. Anything without a clear license is refused.
 
@@ -238,7 +227,7 @@ _LICENSED_DATASETS = [
     },
     {
         "dataset": "fsicoli/common_voice_22_0",
-        "config": None,  # per-language config: "en", "id", ...
+        "config": None,
         "split": "test",
         "languages": {"en", "id"},
         "text_field": "sentence",
@@ -250,10 +239,7 @@ _LICENSED_DATASETS = [
     },
 ]
 
-# Hosts the downloader may fetch audio from. Agent/import-supplied
-# URLs outside this list still pass the generic guard below (https,
-# public address, size cap, audio magic bytes), but catalog discovery
-# only ever produces these.
+
 _AUDIO_HOSTS = {
     "datasets-server.huggingface.co", "huggingface.co",
     "archive.org", "librivox.org", "upload.wikimedia.org",
@@ -480,8 +466,8 @@ async def discover_listening(
     general = not keywords or bool(
         re.search(r"ielts|toefl|english|listening|menyimak", f"{topic} {goal_text}", re.I)
     )
-    # Listening audio language: English for language goals, otherwise
-    # the set language (Common Voice carries Indonesian).
+
+
     audio_lang = "en" if general or language.startswith("en") else "id"
     queries = keywords or ["the"]
     if general and keywords:
@@ -548,7 +534,7 @@ async def discover_listening(
                     })
                     if len(candidates) >= count * 3:
                         break
-    # Prefer topic-matching, mid-length transcripts.
+
     def rank(c: dict[str, Any]) -> tuple[int, int]:
         lowered = c["transcript"].lower()
         hits = sum(1 for k in keywords if k in lowered)
@@ -557,8 +543,6 @@ async def discover_listening(
     candidates.sort(key=rank)
     return candidates[:count]
 
-
-# ── Speaking attempts + rubric grading ───────────────────────────────
 
 _FILLERS = {"um", "uh", "erm", "eh", "hmm", "like", "you know", "anu", "ehm", "emm"}
 
@@ -577,7 +561,7 @@ def _fallback_grade(transcript: str, duration_seconds: float, language: str) -> 
     fillers = sum(1 for w in words if w in _FILLERS)
     wpm = round(n / (duration_seconds / 60)) if duration_seconds > 3 and n else None
 
-    content = 0 if n == 0 else min(100, 30 + n)  # ~70 words reaches 100
+    content = 0 if n == 0 else min(100, 30 + n)
     fluency = 50
     if wpm is not None:
         fluency = 90 if 110 <= wpm <= 170 else 70 if 80 <= wpm <= 200 else 45
@@ -743,7 +727,7 @@ def record_attempt(
         "id": attempt_id,
         "entry_id": int(entry_id),
         "at": time.time(),
-        "mode": mode,  # voice | typed
+        "mode": mode,
         "transcript": transcript[:6000],
         "duration_seconds": round(duration_seconds, 1),
         "score": grade.get("score"),
@@ -786,9 +770,6 @@ def speaking_summary(user_id: str) -> dict[str, Any]:
     }
 
 
-# ── Streak (real activity, learner timezone, plan-aware) ────────────
-
-
 def compute_streak(
     timestamps: list[float],
     timezone_name: str,
@@ -823,15 +804,15 @@ def compute_streak(
 
     current = 0
     day = today
-    # Walk back at most ~2 years.
+
     for _ in range(730):
         if day in active:
             current += 1
         elif day == today:
-            pass  # today is still open
+            pass
         elif counts(day):
             break
-        # unscheduled rest day: skip without breaking
+
         day -= timedelta(days=1)
         if scheduled is not None and not active:
             break
@@ -863,24 +844,11 @@ def compute_streak(
     }
 
 
-# ── Import parsing (text / markdown / CSV / JSON) ───────────────────
-#
-# Markdown/text format (shown in the UI):
-#   ## Question text
 #   type: listening            (optional; multiple_choice/short_answer/
-#                               essay/listening/speaking)
-#   audio_url: https://.../recording.mp3   (real recording)
-#   audio: The recording's transcript.
-#   source: LibriVox
+
+
 #   license: Public domain
-#   A. first option
-#   B. second option
-#   answer: A
-#   explanation: Why.
-#   rubric: Speaking criteria.  (speaking only)
-# Blocks are separated by a line with only --- or the next ## heading.
-# Plain text without headings: one question per block separated by a
-# blank line, with the same key: lines.
+
 
 _IMPORT_KEYS = {
     "type", "tipe", "audio", "transcript", "transkrip", "script",
@@ -1005,9 +973,6 @@ def parse_import(content: str, filename: str = "", fmt: str = "auto") -> dict[st
         except (ValueError, TypeError) as exc:
             errors.append({"row": number, "message": str(exc)})
     return {"questions": questions, "errors": errors, "format": kind}
-
-
-# ── Export (Report + session history, own data only) ────────────────
 
 
 def _fmt_ts(ts: Any, zone: ZoneInfo) -> str:

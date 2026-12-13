@@ -227,10 +227,7 @@ async def apply_setting(key: str, value: str) -> ApplyOutcome:
         )
     side_effects = _diff_neighbours(neighbours_before, _neighbour_values(spec))
 
-    # Read back rather than trusting the write: a row's writer normalises what
-    # it stores (the catalog rewrites ids, the parsing settings coerce shapes),
-    # so this is where a value that was silently adjusted becomes visible
-    # instead of being reported to the user as an exact match.
+
     stored = spec.read()
     return ApplyOutcome(
         ok=True,

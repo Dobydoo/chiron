@@ -70,27 +70,22 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX platforms (e.g. Windows)
     resource = None  # type: ignore[assignment]
 
-# Port to listen on inside the container; overridable for local testing.
+
 DEFAULT_PORT = 8900
 
-# Hard cap on the request body we are willing to read, to avoid a hostile or
-# buggy caller exhausting memory before we even parse the command.
+
 _MAX_REQUEST_BYTES = 4 * 1024 * 1024
 
-# Fallback ceilings used when the caller omits a limit (mirrors
-# ResourceLimits defaults in spec.py).
+
 _DEFAULT_TIMEOUT_S = 30
 _DEFAULT_MEMORY_MB = 512
 _DEFAULT_CPU_SECONDS = 30
 _DEFAULT_MAX_OUTPUT_CHARS = 10_000
 
-# Generous file-descriptor ceiling: high enough for normal tooling (git, build
-# steps), low enough to bound a runaway fd leak.
+
 _RLIMIT_NOFILE = 4096
 
-# POSIX-only: setrlimit / preexec_fn are not available on Windows. The runner
-# always ships in a Linux container, but guard so the module stays importable
-# (e.g. for syntax checks / unit tests) on any platform.
+
 _POSIX = os.name == "posix"
 
 
@@ -128,20 +123,20 @@ def _build_preexec_fn(memory_mb: int, cpu_seconds: int):
         return None
 
     def _apply() -> None:
-        # Address space (bytes). Cap virtual memory as a secondary guard.
+
         if memory_mb > 0 and resource is not None:
             mem_bytes = memory_mb * 1024 * 1024
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))  # type: ignore[attr-defined]
             except (ValueError, OSError):
                 pass
-        # CPU time (seconds). SIGXCPU/SIGKILL the child if it burns this much CPU.
+
         if cpu_seconds > 0 and resource is not None:
             try:
                 resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))  # type: ignore[attr-defined]
             except (ValueError, OSError):
                 pass
-        # Open file descriptors.
+
         if resource is not None:
             try:
                 resource.setrlimit(resource.RLIMIT_NOFILE, (_RLIMIT_NOFILE, _RLIMIT_NOFILE))  # type: ignore[attr-defined]
@@ -151,9 +146,6 @@ def _build_preexec_fn(memory_mb: int, cpu_seconds: int):
     return _apply
 
 
-# Workdirs must stay inside the workspace's writable outputs tree (defence in
-# depth: the app only sends turn-output paths; anything else means a bug or a
-# forged request). Colon-separated, overridable per deployment.
 _ALLOWED_WORKDIR_ROOTS = [
     root
     for root in os.environ.get(
@@ -202,9 +194,7 @@ def execute(payload: dict[str, Any]) -> dict[str, Any]:
         if reason:
             return _error_result(reason)
 
-    # Build the child environment. The caller's env fully replaces ours except
-    # for PATH, which we always provide so basic tooling resolves even if the
-    # caller sends an empty env.
+
     raw_env = payload.get("env") or {}
     if not isinstance(raw_env, dict):
         return _error_result("'env' must be an object")
@@ -212,9 +202,7 @@ def execute(payload: dict[str, Any]) -> dict[str, Any]:
     for key, value in raw_env.items():
         env[str(key)] = str(value)
 
-    # Mounts are informational here — the compose volume layout does the real
-    # work (see module docstring). We only validate the shape so a malformed
-    # request fails loudly rather than silently.
+
     mounts = payload.get("mounts") or []
     if not isinstance(mounts, list):
         return _error_result("'mounts' must be a list")
@@ -232,29 +220,29 @@ def execute(payload: dict[str, Any]) -> dict[str, Any]:
     try:
         completed = subprocess.run(  # noqa: S602 - shell=True is the contract
             argv or command,
-            # An argv request is exec'd directly; only the shell-string form gets
-            # a shell. See the "Argv note" in the module docstring.
-            shell=not argv,  # nosec B602 — the runner exists to execute shell commands in-sandbox
+
+
+            shell=not argv,
             cwd=workdir,
             env=env,
             timeout=timeout_s,
             capture_output=True,
             text=True,
-            preexec_fn=preexec_fn,  # POSIX-only; None elsewhere
+            preexec_fn=preexec_fn,
         )
     except subprocess.TimeoutExpired as exc:
-        # Surface whatever was captured before the kill, head+tail capped.
+
         stdout = _decode(exc.stdout)
         stderr = _decode(exc.stderr)
         return {
             "stdout": _truncate_head_tail(stdout, max_output_chars),
             "stderr": _truncate_head_tail(stderr, max_output_chars),
-            "exit_code": 124,  # conventional "timed out" exit status
+            "exit_code": 124,
             "timed_out": True,
             "error": "",
         }
     except (OSError, ValueError) as exc:
-        # Spawn failure (bad cwd, exec error, ...) — a runner-level problem.
+
         return _error_result(f"{type(exc).__name__}: {exc}")
 
     return {
@@ -298,8 +286,7 @@ def _error_result(message: str) -> dict[str, Any]:
 class _Handler(BaseHTTPRequestHandler):
     """Minimal request router for ``GET /health`` and ``POST /exec``."""
 
-    # Quiet the default per-request stderr logging; keep it terse and on stdout
-    # so container logs stay readable.
+
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         sys.stdout.write("runner: " + (format % args) + "\n")
 
@@ -346,8 +333,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             result = execute(payload)
         except Exception as exc:  # noqa: BLE001 - last-resort guard
-            # Any unexpected runner crash becomes a clean error response rather
-            # than a dropped connection, so the client degrades gracefully.
+
+
             traceback.print_exc()
             result = _error_result(f"runner crashed: {type(exc).__name__}: {exc}")
         self._send_json(200, result)

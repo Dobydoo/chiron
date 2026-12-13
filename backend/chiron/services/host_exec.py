@@ -54,11 +54,7 @@ import uuid
 
 logger = logging.getLogger(__name__)
 
-# --------------------------------------------------------------------------
-# Context + classification result
-# --------------------------------------------------------------------------
 
-#: Directories whose outright destruction is treated as catastrophic.
 SYSTEM_DIRS: tuple[str, ...] = (
     "/",
     "/etc",
@@ -98,11 +94,6 @@ _MAX_EXCERPT_LINES = 40
 _MAX_DEPTH = 3
 
 
-# --------------------------------------------------------------------------
-# Host level detection (single source of truth)
-# --------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class HostLevel:
     """Effective OS identity of the backend process — Chiron's host level.
@@ -116,7 +107,7 @@ class HostLevel:
     directory, and the audit/card labels derive from this.
     """
 
-    level: str  # "root" | "user"
+    level: str
     username: str
     euid: int
     home: Path
@@ -174,7 +165,7 @@ def detect_host_level() -> HostLevel:
 class HostExecContext:
     """Trusted, server-injected facts the classifier judges against."""
 
-    workspace_root: Path  # scope root; backend/data for the admin
+    workspace_root: Path
     cwd: Path
     home: Path
     user_id: str
@@ -185,7 +176,7 @@ class HostExecContext:
         return self.workspace_root / "users"
 
     def protected_paths(self) -> tuple[Path, ...]:
-        pkg = Path(__file__).resolve().parent.parent  # chiron/
+        pkg = Path(__file__).resolve().parent.parent
         return (
             Path(__file__).resolve(),
             (pkg / "tools" / "exec_tool.py").resolve(),
@@ -205,7 +196,7 @@ class HostExecContext:
 
 @dataclass
 class Classification:
-    level: str = "free"  # free | approval | blocked
+    level: str = "free"
     reasons: list[str] = field(default_factory=list)
     blocked_reasons: list[str] = field(default_factory=list)
     excerpts: list[dict[str, str]] = field(default_factory=list)
@@ -242,11 +233,6 @@ class Classification:
                 self.download_urls.append(url)
 
 
-# --------------------------------------------------------------------------
-# Path helpers
-# --------------------------------------------------------------------------
-
-
 def resolve_target(token: str, *, cwd: Path, home: Path) -> Path | None:
     """Resolve one shell path token to an absolute normalized path.
 
@@ -265,7 +251,7 @@ def resolve_target(token: str, *, cwd: Path, home: Path) -> Path | None:
     if text == "~" or text.startswith("~/"):
         text = str(home) + text[1:]
     elif text.startswith("~"):
-        # ~user — only ~root is meaningful on this deployment.
+
         name, _, rest = text[1:].partition("/")
         if name != "root":
             return None
@@ -273,8 +259,8 @@ def resolve_target(token: str, *, cwd: Path, home: Path) -> Path | None:
     path = Path(text)
     if not path.is_absolute():
         path = cwd / path
-    # A trailing pure-glob component (`/*`, `/etc/*`) means "everything in
-    # the parent" — judge the parent directory itself.
+
+
     if path.name and set(path.name) == {"*"}:
         path = path.parent
     try:
@@ -300,11 +286,6 @@ def _other_user_of(path: Path, ctx: HostExecContext) -> str | None:
         return None
     owner = rel.parts[0]
     return owner if owner != ctx.user_id else None
-
-
-# --------------------------------------------------------------------------
-# Verdict rules shared by shell + script classification
-# --------------------------------------------------------------------------
 
 
 def _judge_destructive_target(
@@ -353,7 +334,7 @@ def _judge_write_target(
 ) -> None:
     """Judge one write destination (redirect, tee, cp/mv dest, open('w'))."""
     if resolved is None:
-        return  # unverifiable writes are not gated; deletions are
+        return
     text = str(resolved)
     if _BLOCK_DEVICE_RE.match(text):
         out.block(f"{verb}: target adalah block device ({text})")
@@ -377,11 +358,6 @@ def _judge_write_target(
         return
     if _is_within(resolved, ctx.workspace_root / "system"):
         out.approve(f"{verb}: target adalah data sistem Chiron ({text})")
-
-
-# --------------------------------------------------------------------------
-# Shell text splitting
-# --------------------------------------------------------------------------
 
 
 def _extract_heredocs(text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -523,8 +499,8 @@ def _strip_wrappers(
         if base == "su":
             escalated = True
             out.approve("Menggunakan su (eskalasi privilese)")
-            # `su -c <cmd> user` / `su user -c <cmd>`: hand the payload back
-            # via a marker argv so the caller classifies it as shell text.
+
+
             if "-c" in argv:
                 idx = argv.index("-c")
                 payload = argv[idx + 1] if idx + 1 < len(argv) else ""
@@ -546,10 +522,6 @@ def _strip_wrappers(
             continue
     return argv, escalated
 
-
-# --------------------------------------------------------------------------
-# Shell classification
-# --------------------------------------------------------------------------
 
 _FORK_BOMB_RES = (
     re.compile(r":\(\)\s*\{.*\};\s*:"),
@@ -670,7 +642,7 @@ def _classify_pipeline(
             _classify_segment(argv, segment, ctx, out, depth=depth, heredoc_files=heredoc_files)
 
     bases = [Path(a[0]).name if a else "" for a in argvs]
-    # Download-then-execute through a pipe: curl/wget ... | interpreter
+
     for idx, base in enumerate(bases):
         if base in {"curl", "wget"}:
             urls = [t for t in argvs[idx] if t.startswith(("http://", "https://"))]
@@ -686,7 +658,7 @@ def _classify_pipeline(
                 for url in urls:
                     if url not in out.download_urls:
                         out.download_urls.append(url)
-    # base64 -d | interpreter: decode and scan the payload too.
+
     for idx, base in enumerate(bases):
         if base == "base64" and any(
             t in {"-d", "--decode", "-D"} for t in argvs[idx]
@@ -744,10 +716,6 @@ def _try_b64decode(blob: str) -> str | None:
     text = raw.decode("utf-8", errors="ignore").strip()
     return text or None
 
-
-# --------------------------------------------------------------------------
-# Per-segment shell classification
-# --------------------------------------------------------------------------
 
 _DELETION_BINS = {"rm", "unlink", "rmdir", "shred"}
 _WRITE_BINS = {"tee"}
@@ -831,7 +799,7 @@ def _classify_segment(
 
     if base == "sed" and any(t == "-i" or t.startswith("-i") for t in rest):
         targets = _targets_after_flags(argv)
-        for raw in targets[1:]:  # first non-flag token is the sed script
+        for raw in targets[1:]:
             _judge_write_target(
                 out, resolve_target(raw, cwd=ctx.cwd, home=ctx.home), raw, ctx
             )
@@ -934,9 +902,8 @@ def _classify_find(argv: list[str], ctx: HostExecContext, out: Classification) -
         return
     resolved = resolve_target(base_raw, cwd=ctx.cwd, home=ctx.home)
     if resolved is not None and resolved == ctx.workspace_root:
-        # Filtered cleanup (find . -name '*.tmp' -delete) inside one's own
-        # workspace is routine; an unfiltered mass delete from the root is
-        # destructive enough to confirm.
+
+
         filters = {"-name", "-iname", "-path", "-ipath", "-regex", "-iregex",
                    "-type", "-mtime", "-mmin", "-size"}
         if not filters & set(rest):
@@ -975,7 +942,7 @@ def _classify_interpreter_call(
 ) -> None:
     kind = _INTERPRETERS[base]
     if not rest:
-        return  # reads program from stdin/heredoc — heredocs handled by caller
+        return
     head = rest[0]
     if head in {"-c", "-e", "-r", "--eval"} and len(rest) > 1:
         payload = rest[1]
@@ -994,7 +961,7 @@ def _classify_interpreter_call(
         return
     if head.startswith("-"):
         return
-    # Interpreter over a file.
+
     resolved = resolve_target(head, cwd=ctx.cwd, home=ctx.home)
     if resolved is not None and str(resolved) in heredoc_files:
         body = heredoc_files[str(resolved)]
@@ -1037,10 +1004,6 @@ def _classify_script_file(
     )
     out.merge(sub)
 
-
-# --------------------------------------------------------------------------
-# Script-content classification (Python deeply, others generically)
-# --------------------------------------------------------------------------
 
 _STRING_RE = re.compile(
     r"'''(?P<t1>.*?)'''|\"\"\"(?P<t2>.*?)\"\"\"|'(?P<s1>[^'\\\n]*(?:\\.[^'\\\n]*)*)'"
@@ -1140,7 +1103,7 @@ def _classify_python(
     *,
     depth: int,
 ) -> None:
-    # Deletion / rename APIs: os.remove, shutil.rmtree, os.rename, ...
+
     for match in _PY_DELETION_RES[0].finditer(content):
         lines_hit.add(_line_index(content, match.start()))
         api = match.group(1)
@@ -1157,7 +1120,7 @@ def _classify_python(
         else:
             _judge_destructive_target(out, resolved, literal, ctx, verb=verb)
 
-    # Path(<expr>).unlink() / .rmdir()
+
     for match in _PY_DELETION_RES[1].finditer(content):
         lines_hit.add(_line_index(content, match.start()))
         literal = _literal_in(match.group(1))
@@ -1172,7 +1135,7 @@ def _classify_python(
             verb="Skrip menghapus",
         )
 
-    # Shell execution from Python.
+
     for pattern in _PY_SHELL_RES:
         for match in pattern.finditer(content):
             lines_hit.add(_line_index(content, match.start()))
@@ -1191,7 +1154,7 @@ def _classify_python(
                                             source_label="perintah dari skrip")
                     )
 
-    # open(...) writes + Path.write_text/write_bytes.
+
     for match in _PY_OPEN_RE.finditer(content):
         path_expr, mode_expr = match.group(1), match.group(2) or ""
         literal = _literal_in(path_expr)
@@ -1217,7 +1180,7 @@ def _classify_python(
                 verb="Skrip menulis",
             )
 
-    # eval / exec of literal code.
+
     for match in re.finditer(r"\b(?:eval|exec)\s*\(\s*", content):
         literal = _literal_in(content[match.end():match.end() + 400])
         if literal and depth < _MAX_DEPTH:
@@ -1227,7 +1190,7 @@ def _classify_python(
                                         source_label="kode eval/exec", depth=depth + 1)
             )
 
-    # base64.b64decode of a literal blob.
+
     for match in _PY_B64_RE.finditer(content):
         lines_hit.add(_line_index(content, match.start()))
         decoded = _try_b64decode(re.sub(r"\s+", "", match.group(1)))
@@ -1237,17 +1200,17 @@ def _classify_python(
             out.merge(classify_shell_text(decoded, ctx, depth=depth + 1,
                                           source_label="payload base64"))
 
-    # kill PID 1.
+
     if _PY_KILL1_RE.search(content):
         out.block("Skrip mengirim sinyal ke PID 1 (os.kill)")
 
-    # Network listener.
+
     listen = _PY_LISTEN_RE.search(content)
     if listen:
         lines_hit.add(_line_index(content, listen.start()))
         out.approve("Skrip membuka listener / server jaringan")
 
-    # Download-then-execute.
+
     fetch = _PY_FETCH_RE.search(content)
     if fetch and _PY_EXEC_RE.search(content):
         lines_hit.add(_line_index(content, fetch.start()))
@@ -1260,7 +1223,7 @@ def _classify_python(
             + (f": {urls[0]}" if urls else "")
         )
 
-    # Sensitive-path literals combined with any write/delete capability.
+
     has_mutation = bool(
         re.search(
             r"(open\s*\([^)]*['\"][wax+]|shutil\.|os\.(remove|rename|replace|unlink|rmdir)|\.write_(text|bytes)|subprocess\.|os\.system)",
@@ -1306,7 +1269,7 @@ def _classify_generic_script(
                     out.merge(sub)
         if literal.startswith(("http://", "https://")) and literal not in out.urls:
             out.urls.append(literal)
-    # Deletion calls with literal paths (fs.unlink/rm, File.delete, unlink()).
+
     for match in re.finditer(
         r"(?:unlink|rm|remove|delete|rmSync|unlinkSync)\s*\(\s*([^,\)]{1,160})", content
     ):
@@ -1320,14 +1283,14 @@ def _classify_generic_script(
                 ctx,
                 verb="Skrip menghapus",
             )
-    # Shell-out calls with literal commands.
+
     for match in _CAT_CALL_RE.finditer(content):
         literal = _literal_in(content[match.end():match.end() + 300])
         if literal and depth < _MAX_DEPTH:
             lines_hit.add(_line_index(content, match.start()))
             out.merge(classify_shell_text(literal, ctx, depth=depth + 1,
                                           source_label="perintah dari skrip"))
-    # Listeners (node .listen, etc.).
+
     listen = re.search(r"(\.listen\s*\(|createServer|net\.Server)", content)
     if listen:
         lines_hit.add(_line_index(content, listen.start()))
@@ -1341,11 +1304,6 @@ def classify_argv(tokens: list[str], ctx: HostExecContext, *, depth: int = 0) ->
     if argv:
         _classify_segment(argv, " ".join(tokens), ctx, out, depth=depth, heredoc_files={})
     return out
-
-
-# --------------------------------------------------------------------------
-# Top-level entry: classify one exec tool call
-# --------------------------------------------------------------------------
 
 
 def classify_exec(
@@ -1404,11 +1362,6 @@ async def _fetch_excerpt(url: str, *, limit: int = 16_384) -> str | None:
         return b"".join(chunks)[:limit].decode("utf-8", errors="replace")
     except Exception:
         return None
-
-
-# --------------------------------------------------------------------------
-# Runner + audit
-# --------------------------------------------------------------------------
 
 
 def _source_command(language: str, src_path: Path, stdin_path: Path) -> str:

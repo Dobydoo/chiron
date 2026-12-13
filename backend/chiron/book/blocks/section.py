@@ -62,11 +62,6 @@ def _none_label(language: str) -> str:
     return "(无)" if language == "zh" else "(none)"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Generator
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class SectionGenerator(BlockGenerator):
     block_type = BlockType.SECTION
 
@@ -81,14 +76,13 @@ class SectionGenerator(BlockGenerator):
         section_role: str = str(params.get("role") or "core")
         target_words: int = int(params.get("target_words") or 1800)
 
-        # Pull local evidence first; fall back to a single live RAG call only
-        # when the cached sweep returned nothing.
+
         rag = await optional_rag_lookup(
             query=f"{chapter_title}: {focus_topic}",
             ctx=ctx,
         )
 
-        # ── Pass 1: outline ───────────────────────────────────────────
+
         outline = await self._make_outline(
             ctx=ctx,
             chapter_title=chapter_title,
@@ -102,7 +96,7 @@ class SectionGenerator(BlockGenerator):
         if not outline.get("subsections"):
             raise GenerationFailure("SectionArchitect produced no subsections in outline pass.")
 
-        # ── Pass 2: fill subsections in parallel ─────────────────────
+
         relevant_chunks: list[SourceChunk] = []
         try:
             relevant_chunks = ctx.relevant_chunks(focus_topic, limit=8)
@@ -145,7 +139,7 @@ class SectionGenerator(BlockGenerator):
         }
 
         anchors = list(rag.anchors)
-        # Add anchors for any per-subsection chunks not yet covered.
+
         seen_refs = {(a.kind, a.ref) for a in anchors}
         for ch in relevant_chunks:
             key = (ch.source or "kb", str(ch.ref or ch.chunk_id or ""))
@@ -169,9 +163,6 @@ class SectionGenerator(BlockGenerator):
         }
         return payload, anchors[:8], metadata
 
-    # ------------------------------------------------------------------ #
-    # Pass 1
-    # ------------------------------------------------------------------ #
 
     async def _make_outline(
         self,
@@ -251,9 +242,6 @@ class SectionGenerator(BlockGenerator):
             "key_takeaway": _clip(str(payload.get("key_takeaway") or ""), 400),
         }
 
-    # ------------------------------------------------------------------ #
-    # Pass 2
-    # ------------------------------------------------------------------ #
 
     async def _fill_subsection(
         self,
@@ -270,7 +258,7 @@ class SectionGenerator(BlockGenerator):
         focus = sub.get("focus") or ""
         target_words = int(sub.get("target_words") or _DEFAULT_SUBSECTION_WORDS)
 
-        # Pick chunks whose query / text overlaps the heading or focus.
+
         haystack = f"{heading} {focus}".lower()
         slice_chunks: list[SourceChunk] = []
         for ch in chunks:
@@ -319,11 +307,6 @@ class SectionGenerator(BlockGenerator):
         if not body.startswith("###"):
             body = f"### {heading}\n\n{body}"
         return body
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Fallback outline when the LLM call fails
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _fallback_outline(

@@ -21,12 +21,12 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-#: Rewrite is disabled / was forced off.
+
 STRATEGY_OFF = "off"
-#: Single self-contained query produced by one LLM call.
+
 STRATEGY_STANDALONE = "standalone"
 
-#: Strategies ``maybe_rewrite`` accepts (``off`` forces the pass-through).
+
 KNOWN_STRATEGIES = (STRATEGY_OFF, STRATEGY_STANDALONE)
 
 _SYSTEM_PROMPT = (

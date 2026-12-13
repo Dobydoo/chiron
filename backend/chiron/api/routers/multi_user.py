@@ -158,7 +158,7 @@ def _admin_catalog_summary() -> dict[str, list[dict[str, Any]]]:
         for profile in state.get("profiles", []) or []:
             if is_owner_bound(profile):
                 # Bound to one person's OAuth identity, so it is not assignable.
-                # Listing it here would offer admins a grant the server drops.
+
                 continue
             profile_id = str(profile.get("id") or "")
             models = []
@@ -597,8 +597,7 @@ async def assign_guardian_materials(
     if unknown:
         raise HTTPException(status_code=400, detail=f"Unknown approved book id: {unknown}")
 
-    # Guardians hand out the admin-approved catalogue as read-only material.
-    # Admins remain the only source of edit/create capability.
+
     existing = normalize_book_permission(learner_record.get("book_permission"))
     selected_ids = set(payload.book_ids)
     permission = BookPermission(
@@ -685,9 +684,8 @@ async def put_guardian_restrictions(
     grant = deepcopy(_restriction_grant(learner_user_id, learner_record))
     policy = grant.get("learning_policy")
     if not isinstance(policy, dict):
-        # Assigning guardian restrictions is what makes an account a learning
-        # account. Seed the default learning policy; the preset is switched
-        # only after the updated grant has passed validation and been saved.
+
+
         grant = deepcopy(learner_grant(learner_user_id))
         policy = grant.get("learning_policy")
     if not isinstance(policy, dict):

@@ -42,9 +42,8 @@ class ImmersiveReadingCapability(TurnCapability):
     manifest = builtin_capability_manifest("immersive_reading")
 
     async def run(self, context: UnifiedContext, stream: StreamBusProtocol) -> None:
-        # Normalised so the flag and the id can never disagree: the loop
-        # capability keys off the id alone, and a turn with no document open is
-        # deliberately just a normal chat turn.
+
+
         material_id = resolve_material_id(context)
         context.metadata[MATERIAL_ID_KEY] = material_id
         context.metadata[MODE_KEY] = True

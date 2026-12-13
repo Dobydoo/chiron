@@ -19,9 +19,9 @@ from chiron.partners.config.schema import DeliveryOverrides, StreamingSupport
 from chiron.partners.helpers import split_message
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
-MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024  # 20MB
-MAX_MESSAGE_LEN = 2000  # Discord message character limit
-_STREAM_EDIT_INTERVAL = 0.8  # min seconds between message edits
+MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+MAX_MESSAGE_LEN = 2000
+_STREAM_EDIT_INTERVAL = 0.8
 
 
 @dataclass
@@ -65,7 +65,7 @@ class DiscordChannel(BaseChannel):
         self._heartbeat_task: asyncio.Task | None = None
         self._typing_tasks: dict[str, asyncio.Task] = {}
         self._http: httpx.AsyncClient | None = None
-        self._stream_bufs: dict[str, _StreamBuf] = {}  # chat_id -> streaming state
+        self._stream_bufs: dict[str, _StreamBuf] = {}
         self._bot_user_id: str | None = None
 
     async def start(self) -> None:
@@ -132,14 +132,14 @@ class DiscordChannel(BaseChannel):
             sent_media = False
             failed_media: list[str] = []
 
-            # Send file attachments first
+
             for media_path in msg.media or []:
                 if await self._send_file(url, headers, media_path, reply_to=msg.reply_to):
                     sent_media = True
                 else:
                     failed_media.append(Path(media_path).name)
 
-            # Send text content
+
             chunks = split_message(msg.content or "", MAX_MESSAGE_LEN)
             if not chunks and failed_media and not sent_media:
                 chunks = split_message(
@@ -152,13 +152,13 @@ class DiscordChannel(BaseChannel):
             for i, chunk in enumerate(chunks):
                 payload: dict[str, Any] = {"content": chunk}
 
-                # Let the first successful attachment carry the reply if present.
+
                 if i == 0 and msg.reply_to and not sent_media:
                     payload["message_reference"] = {"message_id": msg.reply_to}
                     payload["allowed_mentions"] = {"replied_user": False}
 
                 if not await self._send_payload(url, headers, payload):
-                    # Raise so the channel manager's retry policy applies.
+
                     raise RuntimeError(f"Discord send failed for chat {msg.chat_id}")
         finally:
             await self._stop_typing(msg.chat_id)
@@ -202,8 +202,8 @@ class DiscordChannel(BaseChannel):
             if stream_id is not None and buf.stream_id is not None and buf.stream_id != stream_id:
                 return
             await self._stop_typing(chat_id)
-            # Final render: edit in the full text, splitting overflow into
-            # follow-up messages (Discord caps content at 2000 chars).
+
+
             chunks = split_message(buf.text, MAX_MESSAGE_LEN)
             edit_url = f"{create_url}/{buf.message_id}"
             await self._api_request("PATCH", edit_url, {"content": chunks[0]})
@@ -238,9 +238,8 @@ class DiscordChannel(BaseChannel):
             return
 
         if len(buf.text) > MAX_MESSAGE_LEN:
-            # Overflow mid-stream: freeze the first chunk in the current
-            # message, post intermediates, and continue streaming the tail
-            # in a fresh message.
+
+
             chunks = split_message(buf.text, MAX_MESSAGE_LEN)
             edit_url = f"{create_url}/{buf.message_id}"
             await self._api_request("PATCH", edit_url, {"content": chunks[0]})
@@ -345,25 +344,25 @@ class DiscordChannel(BaseChannel):
                 self._seq = seq
 
             if op == 10:
-                # HELLO: start heartbeat and identify
+
                 interval_ms = payload.get("heartbeat_interval", 45000)
                 await self._start_heartbeat(interval_ms / 1000)
                 await self._identify()
             elif op == 0 and event_type == "READY":
                 logger.info("Discord gateway READY")
                 self.set_setup_state("connected")
-                # Capture bot user ID for mention detection
+
                 user_data = payload.get("user") or {}
                 self._bot_user_id = user_data.get("id")
                 logger.info("Discord bot connected as user {}", self._bot_user_id)
             elif op == 0 and event_type == "MESSAGE_CREATE":
                 await self._handle_message_create(payload)
             elif op == 7:
-                # RECONNECT: exit loop to reconnect
+
                 logger.info("Discord gateway requested reconnect")
                 break
             elif op == 9:
-                # INVALID_SESSION: reconnect
+
                 logger.warning("Discord gateway invalid session")
                 break
 
@@ -420,7 +419,7 @@ class DiscordChannel(BaseChannel):
         if not self.is_allowed(sender_id):
             return
 
-        # Check group channel policy (DMs always respond if is_allowed passes)
+
         if guild_id is not None:
             if not self._should_respond_in_group(payload, content):
                 return
@@ -474,14 +473,14 @@ class DiscordChannel(BaseChannel):
             return True
 
         if self.config.group_policy == "mention":
-            # Check if bot was mentioned in the message
+
             if self._bot_user_id:
-                # Check mentions array
+
                 mentions = payload.get("mentions") or []
                 for mention in mentions:
                     if str(mention.get("id")) == self._bot_user_id:
                         return True
-                # Also check content for mention format <@USER_ID>
+
                 if f"<@{self._bot_user_id}>" in content or f"<@!{self._bot_user_id}>" in content:
                     return True
             logger.debug(

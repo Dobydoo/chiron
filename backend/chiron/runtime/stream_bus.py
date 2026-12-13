@@ -38,10 +38,8 @@ class StreamBus:
         max_history: int | None = None,
         assign_seq: bool = False,
     ) -> None:
-        # Keep the owning loop with each queue. Production normally uses one
-        # uvicorn loop, but desktop/TestClient hosts can serve sockets on
-        # different loops; writing an asyncio.Queue from another loop does not
-        # reliably wake its waiter.
+
+
         self._subscribers: list[
             tuple[asyncio.Queue[StreamEvent | None], asyncio.AbstractEventLoop]
         ] = []
@@ -49,9 +47,8 @@ class StreamBus:
         self._history: list[StreamEvent] = []
         self._input_listeners: list[tuple[asyncio.Queue[str], asyncio.AbstractEventLoop]] = []
         self._input_lock = Lock()
-        # ``None`` keeps the full history (turn-scoped buses live and die with
-        # one turn). Long-lived buses pass a bound so replay stays useful
-        # without growing without limit.
+
+
         self._max_history = max_history
         self._assign_seq = assign_seq
         self._next_seq = 1
@@ -115,10 +112,8 @@ class StreamBus:
         q: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
         subscriber = (q, asyncio.get_running_loop())
         self._subscribers.append(subscriber)
-        # Snapshot the replay range in the same synchronous step as the
-        # queue registration: events emitted while we replay are delivered
-        # via the queue only. Iterating the live list instead would yield
-        # those events twice (list-append during iteration + queue copy).
+
+
         replay_count = len(self._history)
         try:
             for event in self._history[:replay_count]:
@@ -157,7 +152,6 @@ class StreamBus:
         """Signal all subscribers that the stream is finished."""
         self.mark_closed()
 
-    # ---- convenience helpers for producers ----
 
     @asynccontextmanager
     async def stage(
@@ -392,15 +386,12 @@ class StreamBus:
             except RuntimeError:
                 continue
 
-    # ---- consumer adapters ----
 
     @staticmethod
     def event_to_json(event: StreamEvent) -> str:
         """Serialize an event to a single-line JSON string (NDJSON)."""
         return json.dumps(event.to_dict(), ensure_ascii=False)
 
-
-# ---- per-turn bus registry for user_input routing ----
 
 _bus_registry: dict[str, StreamBus] = {}
 

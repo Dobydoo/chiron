@@ -79,9 +79,8 @@ class LLMProvider(ABC):
         "overloaded",
         "timeout",
         "timed out",
-        # An idle stream that never delivered its final message: the wording
-        # ``chat_stream`` uses for its own stall guard, which is as retryable
-        # as the timeouts above and was being classified as permanent.
+
+
         "stalled",
         "connection",
         "server error",
@@ -401,10 +400,8 @@ class LLMProvider(ABC):
                 status_code=status_code,
                 exception=caught_exception,
             ):
-                # Stage-2 vision fallback: only degrade to text-only when the
-                # caller opted in (model is *not* in the known-vision
-                # allowlist). For allowlisted models we trust the images and
-                # let the real error surface rather than masking it.
+
+
                 if allow_image_fallback and has_image_parts(messages):
                     logger.warning(
                         "Non-transient LLM error with image content; model is not"

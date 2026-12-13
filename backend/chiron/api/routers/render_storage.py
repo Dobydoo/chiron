@@ -83,7 +83,7 @@ async def clean_render_cache(
     from chiron.services.workspace.activity import data_activity
     from chiron.services.workspace.data_migration import assert_no_pending_recovery
 
-    # 当前请求的共享租约需要先释放，才能取得排斥渲染和迁移的独占租约。
+
     lease = getattr(request.state, "workspace_activity", None)
     if lease is not None:
         lease.close()

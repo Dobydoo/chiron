@@ -102,13 +102,8 @@ class NotebookManager:
         self.base_dir = base_dir_path
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self.index_file = self.base_dir / "notebooks_index.json"
-        # One re-entrant lock per notebook, plus one for the shared index.
-        # Every read-modify-write cycle below runs under the matching lock so
-        # two concurrent saves cannot both load the same revision and clobber
-        # one another. Writes themselves go through ``atomic_write_json``, so
-        # a reader never observes a half-written file even across processes;
-        # the locks close the remaining same-process lost-update window.
-        # Lock order is always notebook-then-index, never the reverse.
+
+
         self._locks_guard = threading.Lock()
         self._notebook_locks: dict[str, threading.RLock] = {}
         self._index_lock = threading.RLock()
@@ -136,8 +131,8 @@ class NotebookManager:
         except FileNotFoundError:
             return {"notebooks": []}
         except Exception as exc:
-            # The index is a derived cache: every entry can be rebuilt from the
-            # notebook files themselves, so recovering here loses nothing.
+
+
             logger.warning("notebook index unreadable (%s); rebuilding", exc)
             return {"notebooks": self._rebuild_index_entries()}
 
@@ -151,9 +146,8 @@ class NotebookManager:
                 with open(path, encoding="utf-8") as f:
                     notebook = json.load(f)
             except Exception as exc:
-                # The file is left untouched on disk, so the damage stays
-                # visible and repairable: list_notebooks() re-adopts it as an
-                # ``unreadable`` entry instead of the notebook quietly vanishing.
+
+
                 logger.warning(
                     "notebook file %s is unreadable (%s); excluded from the rebuilt index",
                     path,
@@ -239,7 +233,7 @@ class NotebookManager:
             row = self._index_row(notebook)
             for position, nb_info in enumerate(rows):
                 if nb_info.get("id") == notebook_id:
-                    # Keep created_at from the index when the file lacks it.
+
                     row["created_at"] = notebook.get("created_at", nb_info.get("created_at", 0.0))
                     rows[position] = row
                     break
@@ -247,7 +241,6 @@ class NotebookManager:
                 rows.append(row)
             self._save_index(index)
 
-    # === Notebook Operations ===
 
     def create_notebook(
         self, name: str, description: str = "", color: str = "#3B82F6", icon: str = "book"
@@ -302,9 +295,8 @@ class NotebookManager:
             on_disk = {
                 path.stem for path in self.base_dir.glob("*.json") if path != self.index_file
             }
-            # Drop rows whose file is gone; adopt files the index never learned
-            # about. Only the unknown files are parsed — indexed ones are taken
-            # at their word, which keeps listing O(index) rather than O(content).
+
+
             changed = False
             for notebook_id in list(rows):
                 if notebook_id not in on_disk:
@@ -314,8 +306,8 @@ class NotebookManager:
                 try:
                     notebook = self._load_notebook(notebook_id)
                 except NotebookCorruptedError:
-                    # Surface it as a placeholder instead of dropping it: the
-                    # file is still on disk and the user needs to know that.
+
+
                     damaged.append({"id": notebook_id, "unreadable": True})
                     continue
                 if notebook:
@@ -339,8 +331,7 @@ class NotebookManager:
         ]
         notebooks.sort(key=lambda x: x["updated_at"], reverse=True)
 
-        # Damaged notebooks have no trustworthy metadata to sort by, so they
-        # ride at the end with just enough for the UI to flag them.
+
         for entry in damaged:
             notebooks.append(
                 {
@@ -402,7 +393,6 @@ class NotebookManager:
                 self._save_index(index)
             return True
 
-    # === Record Operations ===
 
     def add_record(
         self,
@@ -417,7 +407,7 @@ class NotebookManager:
     ) -> dict:
         record_id = str(uuid.uuid4())[:8]
         now = time.time()
-        # Accept both enum instances and plain string values from callers.
+
         resolved_type = (
             record_type if isinstance(record_type, RecordType) else RecordType(str(record_type))
         )
@@ -436,9 +426,8 @@ class NotebookManager:
 
         added_to: list[str] = []
         for notebook_id in notebook_ids:
-            # One lock per notebook rather than one around the whole loop:
-            # the notebooks are independent files and nothing here reads two
-            # of them at once, so a single wide lock would only add contention.
+
+
             with self._locked(notebook_id):
                 try:
                     notebook = self._load_notebook(notebook_id)
@@ -447,9 +436,8 @@ class NotebookManager:
                     continue
                 if not notebook:
                     continue
-                # Each notebook stores its own copy. They share a record id so
-                # the save is traceable, but editing one does not touch the
-                # others — use ``copy_record`` for an explicit independent copy.
+
+
                 notebook.setdefault("records", []).append(dict(record))
                 notebook["updated_at"] = now
                 self._save_notebook(notebook_id, notebook)
@@ -556,8 +544,8 @@ class NotebookManager:
             try:
                 notebook = self._load_notebook(notebook_id)
             except NotebookCorruptedError:
-                # Resolving references feeds a chat turn; one damaged notebook
-                # must not take the whole turn down with it.
+
+
                 logger.warning("skipping unreadable notebook %s while resolving refs", notebook_id)
                 continue
             if not notebook:
@@ -717,8 +705,8 @@ class NotebookManager:
         notebooks = self.list_notebooks()
 
         total_records = 0
-        # Derived from the enum so a newly added record type is counted the
-        # day it is introduced, instead of silently missing from the totals.
+
+
         type_counts = {member.value: 0 for member in RecordType}
 
         for nb_info in notebooks:

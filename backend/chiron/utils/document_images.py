@@ -36,46 +36,22 @@ import zipfile
 
 logger = logging.getLogger(__name__)
 
-# Office Open XML math namespace used while walking DOCX paragraphs. Keeping
-# the namespace separate from the local tag name is essential: both ordinary
-# Word runs and Office Math runs use a ``t`` leaf, but only the latter carries
-# structural meaning that must be rendered by its parents.
+
 MATH_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
-# ---------------------------------------------------------------------------
-# Budgets. Defaults serve the chat-attachment path; the reading-area ingest
-# passes looser per-document caps because images are stored on disk there and
-# never inflated into a single LLM request.
-# ---------------------------------------------------------------------------
+
 MAX_IMAGES_PER_DOC = 12
 MAX_TOTAL_IMAGE_BYTES_PER_DOC = 12 * 1024 * 1024
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
-MIN_IMAGE_BYTES = 1_200  # below this it is a bullet point or a divider, not a figure
+MIN_IMAGE_BYTES = 1_200
 
-#: Long-edge bound for an image that will be base64-inlined into one provider
-#: request. Byte budgets alone do not bound what a *page-sized* raster costs:
-#: a scanned A4 page arrives at ~2900x4032 (~600 KB), so seven of them are
-#: ~4.2 MB of body and ~5.6 MB encoded, while a vision model is served a raster
-#: scaled toward ~1.5k on the long edge anyway. Bounding the long edge keeps the
-#: detail a model can actually read and drops the rest. The reading-area ingest
-#: is exempt (``max_inline_edge=0``) because those bytes are written to disk for
-#: the reader pane and never inflated into a request.
-#:
-#: The number is deliberately looser than ``PAGE_RENDER_DPI`` (110 dpi, ~1286 px
-#: on A4, ~132 KB/page), which the reading viewport already uses for its
-#: whole-page fallback raster: a harvested scan is the only channel carrying a
-#: page's content, so it keeps more resolution than a supplementary render.
+
 MAX_INLINE_IMAGE_EDGE = 1600
 
-#: Matches ``PAGE_RENDER_DPI``'s jpg_quality so a fitted raster is encoded the
-#: same way the reading render already is.
+
 INLINE_IMAGE_JPEG_QUALITY = 82
 
-#: Fitting decodes pixels, so refuse images past this many pixels before Pillow
-#: allocates for them. Mirrors ``MAX_IMAGE_PIXELS`` in
-#: ``services/rag/visual_assets`` (kept as a literal so this utils module stays
-#: free of a services import). Oversized candidates are left untouched and fall
-#: through to the existing byte budgets.
+
 MAX_INLINE_FIT_PIXELS = 30_000_000
 
 
@@ -101,8 +77,6 @@ def reading_image_budget() -> ImageBudget:
     )
 
 
-# Raster formats vision models and the browser can both consume. Everything
-# else (EMF/WMF vector, TIFF, SVG, …) is skipped with a note.
 SUPPORTED_IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 )
@@ -138,13 +112,11 @@ class ImageBudget:
     max_total_bytes: int = MAX_TOTAL_IMAGE_BYTES_PER_DOC
     max_image_bytes: int = MAX_IMAGE_BYTES
     min_image_bytes: int = MIN_IMAGE_BYTES
-    # 0 = unlimited. Only the per-page walkers (PDF) enforce this; it keeps one
-    # page from monopolising the document budget when a single request can only
-    # carry a handful of images.
+
+
     max_images_per_page: int = 0
-    # 0 = keep the source resolution. Non-zero fits every admitted raster within
-    # this long-edge bound, for budgets whose images are inlined into one
-    # request. See ``MAX_INLINE_IMAGE_EDGE``.
+
+
     max_inline_edge: int = MAX_INLINE_IMAGE_EDGE
     count: int = 0
     total_bytes: int = 0
@@ -229,7 +201,7 @@ class PdfImages:
     """PDF page images with the page each first appeared on."""
 
     collection: ImageCollection = field(default_factory=ImageCollection)
-    page_map: tuple[tuple[int, tuple[int, ...]], ...] = ()  # (page, image indices)
+    page_map: tuple[tuple[int, tuple[int, ...]], ...] = ()
 
 
 def image_index_from_name(name: str) -> int:
@@ -472,8 +444,8 @@ def fit_inline_image(ext: str, data: bytes, *, max_edge: int) -> tuple[str, byte
                 probe.mode == "P" and "transparency" in probe.info
             )
             if has_alpha:
-                # JPEG has no alpha channel. Composite onto white — a page or a
-                # slide — rather than letting a transparent figure turn black.
+
+
                 rgba = probe.convert("RGBA")
                 fitted = Image.new("RGB", rgba.size, (255, 255, 255))
                 fitted.paste(rgba, mask=rgba.split()[-1])
@@ -506,11 +478,6 @@ def _normalise_ext(ext: str) -> str:
     if ext == ".jpeg":
         return ".jpg"
     return ext
-
-
-# ---------------------------------------------------------------------------
-# DOCX
-# ---------------------------------------------------------------------------
 
 
 def extract_docx_rich(data: bytes, *, budget: ImageBudget | None = None) -> DocxRich:
@@ -583,7 +550,7 @@ def _office_rels(zf: zipfile.ZipFile, rels_member: str) -> dict[str, str]:
         root = _parse_xml(raw)
     except Exception:
         return {}
-    base = posixpath.dirname(posixpath.dirname(rels_member))  # …/word/_rels → …/word
+    base = posixpath.dirname(posixpath.dirname(rels_member))
     targets: dict[str, str] = {}
     for node in root.iter():
         if _local_name(node.tag) != "Relationship":
@@ -633,11 +600,6 @@ def _collection_from(budget: ImageBudget, images: list[EmbeddedImage]) -> ImageC
     )
 
 
-# ---------------------------------------------------------------------------
-# PPTX
-# ---------------------------------------------------------------------------
-
-
 def extract_pptx_rich(data: bytes, *, budget: ImageBudget | None = None) -> PptxRich:
     """Slide texts with markers plus pictures, via python-pptx when available.
 
@@ -680,7 +642,7 @@ def _collect_shape_rich(
             continue
 
         try:
-            image = shape.image  # Picture only; other shapes raise or lack it
+            image = shape.image
             blob = image.blob
             ext = _normalise_ext("." + (image.ext or ""))
         except Exception:
@@ -784,8 +746,8 @@ def ordered_pptx_slide_members(zf: zipfile.ZipFile) -> list[str]:
             return []
         rels_member = "ppt/_rels/presentation.xml.rels"
         try:
-            # An empty mapping can mean valid-but-unresolved relationships or
-            # unreadable metadata. Only unreadable metadata permits fallback.
+
+
             _parse_xml(zf.read(rels_member))
         except Exception:
             pass
@@ -800,8 +762,8 @@ def ordered_pptx_slide_members(zf: zipfile.ZipFile) -> list[str]:
                 if target in names:
                     ordered.append(target)
             return ordered
-    # Keep best-effort extraction for older/minimal archives without usable
-    # presentation metadata, rather than requiring python-pptx to read them.
+
+
     return sorted(
         (name for name in names if _SLIDE_MEMBER_PATTERN.fullmatch(name)),
         key=_natural_slide_key,
@@ -816,11 +778,6 @@ def _natural_slide_key(name: str) -> list[int]:
 def _rels_for(member: str) -> str:
     directory, filename = posixpath.split(member)
     return posixpath.join(directory, "_rels", filename + ".rels")
-
-
-# ---------------------------------------------------------------------------
-# PDF
-# ---------------------------------------------------------------------------
 
 
 def extract_pdf_images(data: bytes, *, budget: ImageBudget | None = None) -> PdfImages:

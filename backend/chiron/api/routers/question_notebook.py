@@ -22,8 +22,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 ScoreTrend = Literal["new", "improved", "declined", "unchanged"]
 
-# ── Models ────────────────────────────────────────────────────────
-
 
 class AnswerImageItem(BaseModel):
     """Persisted reference to one image attached to a learner's answer.
@@ -168,9 +166,8 @@ class UpsertEntryRequest(BaseModel):
     explanation: str = ""
     difficulty: str = ""
     user_answer: str = ""
-    # Optional: list of images attached as part of the learner's answer.
-    # ``None`` means "don't touch any previously-stored images on update";
-    # an empty list explicitly clears them.
+
+
     user_answer_images: list[AnswerImageUpload] | None = None
     source: AssessmentSource = "deep_question"
     material_id: str = ""
@@ -201,9 +198,6 @@ class UpsertEntryRequest(BaseModel):
         elif not self.origin_ref:
             raise ValueError(f"{self.origin_type} entries require origin_ref")
         return self
-
-
-# ── Entry endpoints ──────────────────────────────────────────────
 
 
 def _answer_image_owner(
@@ -259,7 +253,7 @@ async def _persist_answer_images(
                 continue
 
         if not url:
-            # No url and no base64 — nothing usable.
+
             continue
         records.append(
             {
@@ -288,9 +282,8 @@ async def upsert_single_entry(payload: UpsertEntryRequest):
     )
     images_records = await _persist_answer_images(owner_id, payload.user_answer_images)
     item = payload.model_dump()
-    # The store expects ``user_answer_images`` as a plain list of dicts
-    # (or absent to mean "leave the stored images alone"). Strip the
-    # upload payload version and replace with the persisted records.
+
+
     item.pop("user_answer_images", None)
     if images_records is not None:
         item["user_answer_images"] = images_records
@@ -452,9 +445,6 @@ async def delete_entry(entry_id: int):
     return {"deleted": True, "id": entry_id}
 
 
-# ── Entry ↔ Category linking ────────────────────────────────────
-
-
 @router.post("/entries/categories/bulk")
 async def bulk_link_entries(payload: BulkCategoryRequest):
     store = get_sqlite_session_store()
@@ -490,9 +480,6 @@ async def remove_entry_from_category(entry_id: int, category_id: int):
     return {"removed": True, "entry_id": entry_id, "category_id": category_id}
 
 
-# ── Overview ─────────────────────────────────────────────────────
-
-
 @router.get("/stats", response_model=QuestionBankStats)
 async def question_bank_stats() -> QuestionBankStats:
     """Counts behind the filter chips; also the agent's one-call overview."""
@@ -505,9 +492,6 @@ async def list_question_bank_materials() -> list[QuestionBankMaterial]:
     """Materials represented in the unified review history."""
     store = get_sqlite_session_store()
     return [QuestionBankMaterial(**item) for item in await store.list_question_bank_materials()]
-
-
-# ── Category CRUD ────────────────────────────────────────────────
 
 
 @router.get("/categories", response_model=list[CategoryItem])

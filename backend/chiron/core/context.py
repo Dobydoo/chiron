@@ -17,25 +17,22 @@ from typing import Any
 class Attachment:
     """A file or image attached to the user message."""
 
-    type: str  # "image" | "file" | "pdf"
+    type: str
     url: str = ""
     base64: str = ""
     filename: str = ""
     mime_type: str = ""
-    # Stable per-attachment identifier; doubles as the directory segment
-    # under which the original bytes live in the AttachmentStore.
+
+
     id: str = ""
-    # Plain-text rendering of binary documents (PDF/DOCX/XLSX/PPTX).
-    # Populated by ``extract_documents_from_records`` so the frontend can
-    # show "what the LLM saw" when previewing office files.
+
+
     extracted_text: str = ""
-    # True when this image was NOT uploaded with the current message but
-    # re-attached from an earlier message of the same conversation (#2632).
-    # The multimodal layer labels such images so the model does not mistake
-    # them for a fresh upload. Current-turn uploads keep the default.
+
+
     historical: bool = False
-    # Id of the message the attachment originally arrived with; empty for
-    # current-turn uploads.
+
+
     source_message_id: str = ""
 
 
@@ -62,12 +59,12 @@ class TurnRuntimeContext:
     loop_extensions: dict[str, Any] = field(default_factory=dict, repr=False)
     turn_id: str = ""
     wait_for_user_reply: Callable[[], Awaitable[dict[str, Any] | None]] | None = None
-    # Takes the messages the learner sent while this turn was running
-    # (``[{command_id, content}]``, oldest first); the loop reads it between steps.
+
+
     drain_user_inputs: Callable[[], list[dict[str, Any]]] | None = None
     provider_response_state: dict[str, Any] | None = None
-    # Private model history and this turn's retained protocol. Display history
-    # remains separate so non-loop capabilities and public APIs keep their view.
+
+
     model_history: list[dict[str, Any]] | None = None
     model_turn: dict[str, Any] | None = None
     previous_model_turn: dict[str, Any] | None = None

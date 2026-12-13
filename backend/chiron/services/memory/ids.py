@@ -15,24 +15,18 @@ import re
 import secrets
 import time
 
-_BASE32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford
+_BASE32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _ULID_TS_LEN = 10
 _ULID_RAND_LEN = 16
 _ULID_LEN = _ULID_TS_LEN + _ULID_RAND_LEN
 
 _ENTRY_RE = re.compile(r"^m_[0-9A-HJKMNP-TV-Z]{26}$")
 _TRACE_RE = re.compile(r"^[a-z][a-z0-9_-]*:[0-9A-HJKMNP-TV-Z]{26}$")
-# Snapshot ref points to a current workspace entity. The id portion is
-# whatever the per-surface adapter chose (doc_id / record_id / kb_name /
-# bot name / session_id / "session:question" composites). Permissive
-# enough to allow embedded ``:``; restrictive enough to keep refs safe
-# to embed in the comma-separated footnote serialization.
+
+
 _SNAPSHOT_RE = re.compile(r"^[a-z][a-z0-9_-]*:[A-Za-z0-9_.:\-]+$")
-# L3 surface ref — bare surface name like ``chat``, ``notebook``. L3 is
-# a synthesis layer that points at L2 *files*, not L2 entries, so its
-# refs need no id portion. Whitelist (not a loose regex) so a malformed
-# ref like ``not-an-id`` doesn't accidentally validate. Mirrors
-# :data:`paths.SURFACES`; if you add a surface, add it here too.
+
+
 _SHORTNAME_REFS = frozenset({"chat", "notebook", "quiz", "kb", "book", "partner", "cowriter"})
 
 

@@ -34,11 +34,11 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_LIMIT = 20
 _MAX_LIMIT = 100
-# A week: long enough to survive a couple of quiet days, short enough that what
-# comes back is still recognisably "lately".
+
+
 _DEFAULT_DAYS = 7
-# A label is a title, a question or a filename. Anything longer is a body that
-# leaked into one, and carrying it would defeat the point of stamps-only reads.
+
+
 _MAX_LABEL_CHARS = 200
 
 
@@ -58,9 +58,6 @@ class RecallHit:
             "ts": self.ts,
             "days_ago": self.days_ago,
         }
-
-
-# ── Time ─────────────────────────────────────────────────────────────────
 
 
 def _now() -> datetime:
@@ -83,8 +80,8 @@ def days_ago(ts: str, *, now: datetime | None = None) -> int | None:
     if parsed is None:
         return None
     delta = (now or _now()) - parsed
-    # A future stamp (clock skew on an imported record) reads as today rather
-    # than as a negative age.
+
+
     return max(0, delta.days)
 
 
@@ -92,9 +89,6 @@ def _cutoff(days: int | None, now: datetime) -> datetime | None:
     if days is None or days < 0:
         return None
     return now - timedelta(days=days)
-
-
-# ── Shaping ──────────────────────────────────────────────────────────────
 
 
 def _clean_label(raw: str) -> str:
@@ -134,9 +128,6 @@ def _newest_first(hits: list[RecallHit]) -> list[RecallHit]:
         seen.add(key)
         deduped.append(hit)
     return deduped
-
-
-# ── What exists (snapshot) ───────────────────────────────────────────────
 
 
 def recent(
@@ -186,12 +177,9 @@ def recent(
     return _newest_first(hits)[: _clamp_limit(limit)]
 
 
-# ── What was asked (trace) ───────────────────────────────────────────────
-
 # The trace kinds that carry a learner-authored question: knowledge-base
-# searches and ordinary chat turns. The other emitters record system-side
-# facts (a stated preference, a partner turn), not something the learner typed
-# as a question.
+
+
 _QUERY_KINDS: dict[Surface, str] = {"chat": "query", "kb": "query"}
 
 

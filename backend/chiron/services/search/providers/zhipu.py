@@ -24,12 +24,11 @@ from ..base import BaseSearchProvider
 from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
-# Engines surfaced through configuration; anything else warns and falls back
-# to the default rather than failing the whole query.
+
 ALLOWED_SEARCH_ENGINES = ("search_std", "search_pro", "search_pro_sogou", "search_pro_quark")
 DEFAULT_SEARCH_ENGINE = "search_std"
 _RECENCY = ("noLimit", "oneDay", "oneWeek", "oneMonth", "oneYear")
-# The API rejects longer queries outright rather than truncating them.
+
 _QUERY_LIMIT = 70
 
 
@@ -133,7 +132,7 @@ class ZhipuProvider(BaseSearchProvider):
         for idx, row in enumerate(rows, 1):
             title = str(row.get("title", ""))
             url = str(row.get("link", ""))
-            # Zhipu returns one body field; it doubles as snippet and content.
+
             content = str(row.get("content", "") or "")
             media = str(row.get("media", "") or "")
             date = str(row.get("publish_date", "") or "")

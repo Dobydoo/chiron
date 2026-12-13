@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """Knowledge base initialization through the selected RAG provider."""
 
 from __future__ import annotations
@@ -190,8 +190,7 @@ class KnowledgeBaseInitializer:
             total=0,
         )
 
-        # recursive=True so documents organized into folders are indexed too
-        # (folders are display-only and don't otherwise affect retrieval).
+
         doc_files = FileTypeRouter.collect_supported_files(self.raw_dir, recursive=True)
 
         if not doc_files:

@@ -43,23 +43,16 @@ _ENTRY_ID_RE = r"m_[0-9A-HJKMNP-TV-Z]{26}"
 _TITLE_RE = re.compile(r"^#\s+(.+?)\s*$")
 _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 
-# New bullet:  "- text [^1], [^3] <!--m_xxx-->"
-# Markers are optional (an entry may cite no refs); commas + whitespace
-# between markers are tolerated so the rendered superscripts read
-# ``¹, ³`` instead of the visually-merged ``¹³``.
-# The label is matched as digits only, because ``serialize`` emits integer
-# labels exclusively. A looser ``[^...]`` would also swallow a footnote-like
-# token that is part of the entry text (e.g. prose ending in ``[^note]``),
-# dropping it on the round-trip.
+
 _NEW_BULLET_RE = re.compile(
     rf"^\s*-\s+(?P<text>.*?)(?P<markers>(?:\s*,?\s*\[\^\d+\])*)\s*<!--\s*(?P<id>{_ENTRY_ID_RE})\s*-->\s*$"
 )
-# Legacy bullet: "- text[^m_xxx]"
+
 _OLD_BULLET_RE = re.compile(rf"^\s*-\s+(?P<text>.*?)\[\^(?P<id>{_ENTRY_ID_RE})\]\s*$")
 
-# Legacy footnote def: "[^m_xxx]: ref1, ref2"
+
 _OLD_FOOTNOTE_RE = re.compile(rf"^\[\^(?P<id>{_ENTRY_ID_RE})\]:\s*(?P<refs>.*?)\s*$")
-# New footnote def: "[^1]: notebook:abc"   (label is non-m_xxx)
+
 _NEW_FOOTNOTE_RE = re.compile(r"^\[\^(?P<label>[^\]]+)\]:\s*(?P<ref>.*?)\s*$")
 
 _MARKER_RE = re.compile(r"\[\^([^\]]+)\]")
@@ -110,9 +103,7 @@ def parse(md: str) -> Document:
     """Parse memory md in either the new (ref-keyed) or legacy (entry-keyed) format."""
     raw_lines = md.splitlines()
 
-    # Pass 1 — collect every footnote definition. We accept BOTH:
-    # * new ref-keyed: ``[^1]: notebook:abc``  → ref by label
-    # * old entry-keyed: ``[^m_xxx]: r1, r2``  → refs by entry id
+
     refs_by_entry: dict[str, list[str]] = {}
     ref_by_label: dict[str, str] = {}
     for raw in raw_lines:
@@ -128,11 +119,11 @@ def parse(md: str) -> Document:
         if m_new_fn:
             label = m_new_fn.group("label")
             if label.startswith("m_"):
-                # Skip — that was an entry-keyed row already handled above.
+
                 continue
             ref_by_label[label] = m_new_fn.group("ref").strip()
 
-    # Pass 2 — title, sections, bullets.
+
     doc = Document()
     current_entries: list[Entry] | None = None
     current_section: str | None = None
@@ -152,7 +143,7 @@ def parse(md: str) -> Document:
             doc.sections.append((current_section, current_entries))
             continue
 
-        # New format first: bullet ends with HTML-comment entry-id anchor.
+
         m_new_b = _NEW_BULLET_RE.match(line)
         if m_new_b and current_entries is not None and current_section is not None:
             entry_id = m_new_b.group("id")
@@ -168,7 +159,7 @@ def parse(md: str) -> Document:
             )
             continue
 
-        # Legacy bullet: refs come from refs_by_entry built in pass 1.
+
         m_old_b = _OLD_BULLET_RE.match(line)
         if m_old_b and current_entries is not None and current_section is not None:
             entry_id = m_old_b.group("id")
@@ -194,7 +185,7 @@ def serialize(doc: Document) -> str:
     inline. The entry id is preserved as a trailing HTML comment so the
     round-trip ``parse(serialize(d)) == d``.
     """
-    # 1. Build the consolidated ref → label map in first-appearance order.
+
     ref_order: list[str] = []
     ref_to_label: dict[str, int] = {}
     for entry in doc.all_entries():
@@ -215,9 +206,8 @@ def serialize(doc: Document) -> str:
         lines.append(f"## {section}")
         lines.append("")
         for entry in entries:
-            # ``, ``-separate markers so the rendered superscripts read
-            # "¹, ²" not "¹²" — important when the same bullet cites two
-            # different sources.
+
+
             markers = ", ".join(f"[^{ref_to_label[r]}]" for r in entry.refs if r in ref_to_label)
             text = entry.text.rstrip()
             if markers:

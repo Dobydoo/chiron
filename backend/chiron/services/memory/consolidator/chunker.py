@@ -19,10 +19,10 @@ from typing import Literal
 
 Boundary = Literal["paragraph", "sentence"]
 
-# Paragraph boundary: one or more blank lines.
+
 _PARA_BOUNDARY = re.compile(r"\n\s*\n+")
-# ASCII sentence punctuation needs whitespace/end-of-text (not e.g. a decimal point).
-# CJK sentences commonly follow 。！？ immediately, without intervening whitespace.
+
+
 _SENT_BOUNDARY = re.compile(r'[.!?][")»」』]*(?=\s|$)|[。！？][")»」』]*')
 
 
@@ -67,23 +67,18 @@ def chunk_with_boundary(
         budget = 1
 
     n = len(text)
-    # Each chunk advances the cursor by ``target - overlap``, not by ``target``:
-    # the overlap is lost at every cut, so ``budget`` chunks only reach
-    # ``target + (budget - 1) * (target - overlap)`` chars. Sizing the target
-    # off ``n / budget`` ignores that stride and needs > ``budget`` chunks.
+
+
     span = max(1.0, budget - (budget - 1) * overlap_ratio)
     target = math.ceil(n / span)
     target = max(min_chunk_chars, min(max_chunk_chars, target))
     overlap = max(0, min(target - 1, round(target * overlap_ratio)))
 
-    # Short-circuit: input fits in one chunk.
+
     if n <= target:
         return [ChunkSpan(index=0, start=0, end=n, text=text)]
 
-    # Hard cap on how far the right edge can be pulled to find a
-    # boundary. Beyond this we accept a non-boundary cut so chunks
-    # never grow past ``max_chunk_chars`` even in degenerate input
-    # (e.g. a single long line with no paragraph/sentence breaks).
+
     spans: list[ChunkSpan] = []
     cursor = 0
     while cursor < n:
@@ -93,8 +88,8 @@ def chunk_with_boundary(
             end = n
         else:
             end = _expand_to_boundary(text, target_end, boundary, limit=hard_cap)
-        # Guarantee forward motion: the boundary expansion may pull us
-        # to len(text), or — degenerate input — to ``target_end`` itself.
+
+
         if end <= cursor:
             end = min(n, cursor + max(1, target))
         spans.append(
@@ -108,16 +103,13 @@ def chunk_with_boundary(
         if end >= n:
             break
         next_cursor = end - overlap
-        # No infinite loop: must advance by at least one char even with
-        # huge overlap.
+
+
         if next_cursor <= cursor:
             next_cursor = cursor + 1
         cursor = next_cursor
 
     return spans
-
-
-# ── Internals ───────────────────────────────────────────────────────────
 
 
 def _expand_to_boundary(text: str, target_end: int, boundary: Boundary, *, limit: int) -> int:

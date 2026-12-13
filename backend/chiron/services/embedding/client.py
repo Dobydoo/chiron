@@ -39,9 +39,7 @@ def _resolve_adapter_class(binding: str) -> type[BaseEmbeddingAdapter]:
 class EmbeddingClient:
     """Unified embedding client for RAG and retrieval services."""
 
-    # 全局发帖节流：KB reindex 时 LlamaIndex 用线程池并发调 embedding，
-    # 每个线程经 _run_in_new_loop 跑独立 event loop——asyncio.Lock 绑定
-    # 创建时的 loop，跨 loop 既不互斥还会挂死。必须用线程级锁。
+
     _spacing_lock: Any = None
     _last_request_monotonic: float = 0.0
     _thread_guard = threading.Lock()
@@ -126,15 +124,10 @@ class EmbeddingClient:
         if not texts:
             return []
 
-        # Only adapters that opted in receive the role. Forwarding it to every
-        # backend would change the request Jina has always sent (no `task`) and
-        # silently invalidate the indexes built from it.
+
         role = input_type if getattr(self.adapter, "SUPPORTS_INPUT_TYPE", False) else None
 
-        # Clamp configured batch size against the provider's per-request item
-        # cap. SiliconFlow Qwen3 family caps at 32; DashScope at 20; others
-        # have generous defaults. Without this clamp, indexing a doc with many
-        # chunks fails on the second batch even when "Test connection" passes.
+
         spec = EMBEDDING_PROVIDERS.get(self.config.binding)
         provider_max = spec.max_batch_items if spec else 256
         batch_size = max(1, min(self.config.batch_size, provider_max))
@@ -159,8 +152,8 @@ class EmbeddingClient:
                 await self._wait_for_request_slot()
                 response = await self.adapter.embed(request)
             except Exception as exc:
-                # Capture batch context so the task log stream / KB diagnostics
-                # show actionable info instead of a bare exception string.
+
+
                 import traceback
 
                 first_chunk_chars = len(batch[0]) if batch else 0
@@ -197,14 +190,13 @@ class EmbeddingClient:
 
             all_embeddings.extend(validated)
 
-            # Report progress after each batch
+
             if progress_callback:
                 try:
                     progress_callback(i + 1, total_batches)
                 except Exception as exc:
-                    # Progress feedback is best-effort: never fail the embedding
-                    # run, but never lose the failure silently either — index
-                    # progress would read as stalled with no trace why.
+
+
                     self.logger.warning(
                         f"Embedding progress callback failed "
                         f"(batch {i + 1}/{total_batches}): {exc}",
@@ -292,8 +284,8 @@ class EmbeddingClient:
                 try:
                     progress_callback(i + 1, total_batches)
                 except Exception as exc:
-                    # Same contract as embed(): log and continue, so a broken
-                    # progress sink cannot stall multimodal indexing invisibly.
+
+
                     self.logger.warning(
                         f"Embedding progress callback failed "
                         f"(batch {i + 1}/{total_batches}): {exc}",
@@ -327,7 +319,7 @@ def get_embedding_client(config: Optional[EmbeddingConfig] = None) -> EmbeddingC
     if client is None or client.config != resolved_config:
         client = EmbeddingClient(resolved_config)
         _client = client
-    # Each caller retains its own client even if another worker changes the cache.
+
     return client
 
 

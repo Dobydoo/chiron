@@ -71,8 +71,8 @@ class HermesBackend(SubagentBackend):
         if config.auto_approve:
             cmd.append("--yolo")
         if images:
-            # Hermes currently exposes one --image argument. Keep additional
-            # paths visible to its file tools instead of silently dropping them.
+
+
             cmd += ["--image", images[0]]
             if len(images) > 1:
                 prompt += "\n\nAdditional attached files:\n" + "\n".join(

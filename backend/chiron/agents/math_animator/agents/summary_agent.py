@@ -73,6 +73,6 @@ class SummaryAgent(BaseAgent):
         payload = await json_with_reasoning_retry(
             _run, expected_key="summary_text", logger_instance=self.logger
         )
-        # Rendering has already succeeded. Keep returning its artifacts if the
-        # summary remains empty after the low-effort retry.
+
+
         return SummaryPayload.model_validate(payload)

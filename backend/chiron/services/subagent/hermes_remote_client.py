@@ -133,8 +133,8 @@ class HermesRemoteClient:
             data_lines: list[str] = []
             async for line in response.aiter_lines():
                 if line.startswith(":"):
-                    # Surface heartbeat comments to the workflow so each one
-                    # resets its idle watchdog without producing a UI event.
+
+
                     yield {"event": "gateway.keepalive"}
                     continue
                 if line.startswith("event:"):

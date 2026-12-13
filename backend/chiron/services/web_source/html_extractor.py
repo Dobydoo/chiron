@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse
 
 logger = logging.getLogger(__name__)
 
-# Tags to completely remove before extraction
+
 _STRIP_TAGS = (
     "script",
     "style",
@@ -30,10 +30,7 @@ _STRIP_TAGS = (
     "select",
 )
 
-# CSS-ish selectors (via XPath) that nominate possible article roots.  They are
-# scored rather than treated as a first-match list: pages commonly contain an
-# ``article`` teaser before their real ``main``, while article bodies are often
-# nested inside a broader semantic container.
+
 _CONTENT_XPATHS = [
     "//*[@itemprop='articleBody']",
     "//article",
@@ -47,10 +44,7 @@ _CONTENT_XPATHS = [
     "//div[contains(@class, 'content')]",
 ]
 
-# Exact class/id components that normally identify navigation or page chrome.
-# Splitting names on punctuation is deliberate: a raw substring check for
-# ``header``/``toc`` also matches unrelated implementation names and can detach
-# the article itself before content selection has a chance to see it.
+
 _CHROME_NAME_PARTS = frozenset(
     {
         "backtotop",
@@ -88,36 +82,29 @@ _CHROME_NAME_PARTS = frozenset(
 _CHROME_ROLES = frozenset({"banner", "complementary", "contentinfo", "navigation", "search"})
 
 
-# ── Navigation extraction ────────────────────────────────────────────
-
-# XPath selectors for sidebar / navigation containers, in priority order.
-# Checked before _STRIP_TAGS removes them.
 _SIDEBAR_XPATHS = [
-    # Docusaurus / Starlight
+
     "//nav[contains(@class, 'theme-doc-sidebar-menu')]",
     "//div[contains(@class, 'theme-doc-sidebar-container')]//nav",
     "//nav[contains(@class, 'sidebar')]//nav",
-    # MkDocs
+
     "//div[contains(@class, 'md-sidebar--primary')]//nav",
     "//nav[contains(@class, 'md-nav--primary')]",
-    # GitBook
+
     "//div[contains(@class, 'book-summary')]",
     "//nav[contains(@class, 'navigation-sidebar')]",
-    # ReadTheDocs / Sphinx
+
     "//div[contains(@class, 'wy-nav-side')]//ul",
     "//div[contains(@class, 'sphinxsidebar')]",
-    # VuePress / VitePress
+
     "//div[contains(@class, 'sidebar')]//nav",
-    # Generic fallbacks (nav before aside — aside often matches right-side TOC)
+
     "//nav[contains(@class, 'sidebar')]",
     "//aside[contains(@class, 'sidebar')]",
     "//div[contains(@class, 'toc-tree')]",
 ]
 
 
-# Tags whose subtrees _walk should NOT descend into.  Any element not in
-# this set gets recursed into, catching custom-element components from
-# Astro/Starlight, web-components, etc. that a static tag-allowlist would miss.
 _WALK_SKIP_TAGS = frozenset(
     {
         "script",
@@ -147,16 +134,14 @@ def extract_navigation(raw_html: str, base_url: str) -> list[dict]:
     """
     from urllib.parse import urljoin, urlparse
 
-    from lxml import html as lxml_html  # nosec B410 - HTML parser, not XML
+    from lxml import html as lxml_html
 
     try:
         tree = lxml_html.fromstring(raw_html)
     except Exception:
         return []
 
-    # Try each selector until we extract enough links from one.
-    # A selector might match the wrong container (e.g. right-side TOC)
-    # and yield no usable links — keep trying the next one.
+
     links: list[dict] = []
     seen: set[str] = set()
 
@@ -167,7 +152,7 @@ def extract_navigation(raw_html: str, base_url: str) -> list[dict]:
             if not tag:
                 continue
 
-            # Anchor: emit a navigation entry.
+
             if tag == "a":
                 href = (child.get("href") or "").strip()
                 title = child.text_content().strip()
@@ -196,26 +181,25 @@ def extract_navigation(raw_html: str, base_url: str) -> list[dict]:
             elif tag in ("ul", "ol"):
                 _walk(child, depth + 1)
             elif tag not in _WALK_SKIP_TAGS:
-                # Descend into any container we don't explicitly skip.
-                # This catches custom-element components (Astro/Starlight,
-                # web-components) that would be missed by a static tag list.
+
+
                 _walk(child, depth)
 
     for xp in _SIDEBAR_XPATHS:
         found = tree.xpath(xp)
         if not found:
             continue
-        # Walk the first matched element.
+
         links.clear()
         seen.clear()
         _walk(found[0], -1)
         if len(links) >= 2:
-            break  # got a real sidebar
+            break
 
     if len(links) < 2:
         return []
 
-    # Normalize depths so the shallowest link is at depth 0.
+
     min_depth = min(lnk["depth"] for lnk in links)
     if min_depth > 0:
         for lnk in links:
@@ -246,7 +230,7 @@ def extract_headings(markdown: str) -> list[dict]:
         if m:
             level = len(m.group(1))
             text = m.group(2).strip()
-            # Remove trailing markdown (links, formatting)
+
             clean = re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", text)
             clean = re.sub(r"[*`_~]", "", clean).strip()
             slug = re.sub(r"[^a-z0-9\s-]", "", clean.lower())
@@ -273,9 +257,8 @@ def _content_score(el) -> tuple[int, int, int]:
     prose_chars = sum(len(re.sub(r"\s+", " ", row.text_content()).strip()) for row in paragraphs)
     heading_count = len(el.xpath(".//h1 | .//h2 | .//h3 | .//h4 | .//h5 | .//h6"))
     text_chars = len(re.sub(r"\s+", " ", el.text_content()).strip())
-    # Paragraph prose is a stronger article signal than a link-heavy menu.  A
-    # heading bonus keeps documentation pages useful even when their content is
-    # mostly lists and code rather than conventional paragraphs.
+
+
     return (prose_chars * 4 + heading_count * 400 + text_chars, prose_chars, heading_count)
 
 
@@ -303,9 +286,8 @@ def _looks_like_chrome(el) -> bool:
         return True
     names = f"{el.get('class') or ''} {el.get('id') or ''}".lower()
     parts = set(re.findall(r"[a-z0-9]+", names))
-    # Keep both components (``sidebar`` in ``docs-sidebar``) and collapsed CSS
-    # names (``backtotop`` in ``back-to-top``).  Exact matching at both levels
-    # avoids the destructive false positives caused by raw substring checks.
+
+
     parts.update(re.sub(r"[^a-z0-9]", "", name) for name in names.split())
     return bool(parts & _CHROME_NAME_PARTS)
 
@@ -323,42 +305,38 @@ def extract_article_markdown(raw_html: str, base_url: str = "") -> tuple[str, st
     Falls back to full-body text if no article container is found, but
     always strips navigation, scripts, and other boilerplate first.
     """
-    from lxml import html as lxml_html  # nosec B410 - HTML parser, not XML
+    from lxml import html as lxml_html
 
     title = ""
     try:
         tree = lxml_html.fromstring(raw_html)
     except Exception:
-        # Malformed HTML — fall back to regex title extraction
+
         m = re.search(r"<title[^>]*>(.*?)</title>", raw_html, re.I | re.S)
         if m:
             title = re.sub(r"\s+", " ", m.group(1)).strip()
-        # Crude strip of tags
+
         text = re.sub(r"<[^>]+>", " ", raw_html)
         text = _html.unescape(text)
         text = re.sub(r"\s+", " ", text).strip()
         return title, text
 
-    # Title from <title> tag or first <h1>
+
     title_els = tree.xpath("//title/text()")
     if title_els:
         title = re.sub(r"\s+", " ", title_els[0]).strip()
-        # Strip site suffix like " | Chiron"
+
         title = re.sub(r"\s*[|｜]\s*[^|]+$", "", title).strip()
 
-    # Select before pruning.  Cleanup selectors are necessarily heuristic, and
-    # mutating the whole document first can detach the only useful root because
-    # a framework happened to use a chrome-like word in an ancestor class.
+
     content_el = _select_content_element(tree)
 
-    # Remove boilerplate elements within the selected article only.  Site-wide
-    # navigation is normally outside this root; these rules handle embedded
-    # tables of contents, sharing toolbars, and footer/navigation widgets.
+
     for tag in _STRIP_TAGS:
         for el in content_el.xpath(f".//{tag}"):
             _remove_element(el)
 
-    # Remove aria-hidden elements (decorative, screen-reader text)
+
     for el in content_el.xpath(".//*[@aria-hidden='true']"):
         _remove_element(el)
 
@@ -366,7 +344,7 @@ def extract_article_markdown(raw_html: str, base_url: str = "") -> tuple[str, st
         if _looks_like_chrome(el):
             _remove_element(el)
 
-    # Convert to markdown
+
     md = _element_to_markdown(content_el, base_url=base_url)
     md = _clean_markdown(md)
 
@@ -390,7 +368,7 @@ def _pre_to_text(el) -> str:
     mash everything onto one line.  This helper detects those wrappers and
     inserts real newlines.
     """
-    # Expressive Code / Starlight: <div class="ec-line"><div class="code">...
+
     line_els = el.xpath(
         ".//div[contains(@class, 'ec-line')]"
         " | .//div[contains(@class, 'code-line')]"
@@ -400,7 +378,7 @@ def _pre_to_text(el) -> str:
     if line_els:
         return "\n".join(le.text_content() for le in line_els)
 
-    # Fallback: walk all children, converting <br> to newlines.
+
     parts: list[str] = []
     if el.text:
         parts.append(el.text)
@@ -428,20 +406,20 @@ def _element_to_markdown(el, base_url: str = "") -> str:
     """
     parts: list[str] = []
 
-    # Text before the first child element (el.text).
+
     if el.text:
         parts.append(el.text)
 
     for child in el:
         tag = _tag_name(child)
         if not tag:
-            # Comments and processing instructions are metadata, not readable
-            # prose. Their tail can contain real text and must still survive.
+
+
             if child.tail:
                 parts.append(child.tail)
             continue
         if tag in _STRIP_TAGS:
-            # Still need to preserve the tail of a stripped element.
+
             if child.tail:
                 parts.append(child.tail)
             continue
@@ -457,7 +435,7 @@ def _element_to_markdown(el, base_url: str = "") -> str:
             parts.append(f"\n\n{text}\n\n")
         elif tag == "pre":
             code = _pre_to_text(child)
-            # Detect language from data-language attr, class, or child classes
+
             lang = child.get("data-language", "") or ""
             if not lang:
                 classes = child.get("class", "") or " ".join(
@@ -468,7 +446,7 @@ def _element_to_markdown(el, base_url: str = "") -> str:
                     break
             parts.append(f"\n\n```{lang}\n{code.strip()}\n```\n\n")
         elif tag == "code":
-            # Inline code (not inside pre).
+
             code_text = child.text_content().strip()
             if code_text:
                 parts.append(f"`{code_text}`")
@@ -518,7 +496,7 @@ def _element_to_markdown(el, base_url: str = "") -> str:
                 parts.append(inner_text)
             parts.append(text)
 
-        # Crucial: preserve the tail text (whitespace + text after this child).
+
         if child.tail:
             parts.append(child.tail)
 
@@ -544,7 +522,7 @@ def _list_to_markdown(el, ordered: bool = False, base_url: str = "") -> str:
             idx += 1
             prefix = f"{idx}. " if ordered else "- "
             text = _element_to_markdown(child, base_url=base_url).strip()
-            # Handle nested lists
+
             text = text.replace("\n", "\n  ")
             lines.append(f"{prefix}{text}")
     return "\n".join(lines)
@@ -561,7 +539,7 @@ def _table_to_markdown(el) -> str:
             rows.append("| " + " | ".join(cells) + " |")
     if not rows:
         return ""
-    # Add header separator after first row
+
     header_cols = rows[0].count("|") - 1
     separator = "| " + " | ".join(["---"] * header_cols) + " |"
     rows.insert(1, separator)
@@ -570,11 +548,10 @@ def _table_to_markdown(el) -> str:
 
 def _clean_markdown(md: str) -> str:
     """Normalize whitespace, collapse excessive blank lines."""
-    # Decode HTML entities that survived
+
     md = _html.unescape(md)
-    # Remove line-end indentation before collapsing blank lines. Pretty-printed
-    # HTML leaves spaces on otherwise empty lines, which would hide them from a
-    # newline-only regex and produce a very sparse reading view.
+
+
     lines = [line.rstrip() for line in md.split("\n")]
     md = "\n".join(lines)
     md = re.sub(r"\n{3,}", "\n\n", md)
@@ -592,7 +569,7 @@ def extract_page_language_and_alternates(
     """
     from urllib.parse import urldefrag, urljoin
 
-    from lxml import html as lxml_html  # nosec B410 - HTML parser, not XML
+    from lxml import html as lxml_html
 
     from chiron.services.web_source.bilingual import normalize_language
 
@@ -607,12 +584,12 @@ def extract_page_language_and_alternates(
     except Exception:
         return language, alternates
 
-    # 1. Page language from <html lang="..."> or <html xml:lang="...">
+
     html_lang = tree.get("lang") or tree.get("xml:lang") or ""
     if html_lang:
         language = normalize_language(html_lang)
 
-    # 2. Fall back to <meta http-equiv="content-language" content="..."> or <meta name="language" content="...">
+
     if not language:
         meta_nodes = tree.xpath("//meta[@http-equiv or @name]")
         for meta in meta_nodes:
@@ -623,7 +600,7 @@ def extract_page_language_and_alternates(
                     language = normalize_language(content)
                     break
 
-    # 3. Alternate links: <link rel="alternate" hreflang="..." href="...">
+
     link_nodes = tree.xpath("//link[contains(@rel, 'alternate') and @hreflang and @href]")
     for link in link_nodes:
         hreflang = (link.get("hreflang") or "").strip()

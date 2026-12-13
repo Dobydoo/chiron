@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Unified BaseAgent - Base class for all module agents.
 
@@ -45,7 +45,7 @@ class BaseAgent(ABC):
     Subclasses must implement the `process()` method.
     """
 
-    # Shared LLMStats tracker for each module (class-level)
+
     _shared_stats: dict[str, LLMStats] = {}
     TraceCallback = Callable[[dict[str, Any]], Awaitable[None] | None]
 
@@ -83,20 +83,20 @@ class BaseAgent(ABC):
         self.agent_name = agent_name
         self.language = language
         self._trace_callback: BaseAgent.TraceCallback | None = None
-        # Ensure config is always a dict (not a dataclass like LLMConfig)
+
         if config is None:
             self.config = {}
         elif isinstance(config, dict):
             self.config = config
         else:
-            # If config is a dataclass (like LLMConfig), convert to empty dict
-            # The actual LLM config should be loaded via get_llm_config()
+
+
             self.config = {}
 
-        # Load agent parameters from unified config (agents.yaml)
+
         self._agent_params = get_agent_params(module_name)
 
-        # Load LLM configuration
+
         try:
             env_llm = get_llm_config()
             self.api_key = api_key or env_llm.api_key
@@ -111,10 +111,10 @@ class BaseAgent(ABC):
             self.api_version = api_version
             self.binding = binding or "openai"
 
-        # Get Agent-specific configuration (if config provided)
+
         self.agent_config = self.config.get("agents", {}).get(agent_name, {})
         llm_cfg = self.config.get("llm", {})
-        # Ensure llm_config is always a dict (handle case where LLMConfig object is passed)
+
         if hasattr(llm_cfg, "__dataclass_fields__"):
             from dataclasses import asdict
 
@@ -122,17 +122,17 @@ class BaseAgent(ABC):
         else:
             self.llm_config = llm_cfg if isinstance(llm_cfg, dict) else {}
 
-        # Agent status
+
         self.enabled = self.agent_config.get("enabled", True)
 
-        # Token tracker (external instance, optional)
+
         self.token_tracker = token_tracker
 
-        # Initialize logger
+
         logger_name = f"{module_name.capitalize()}.{agent_name}"
         self.logger = logging.getLogger(f"chiron.{logger_name}")
 
-        # Load prompts using unified PromptManager
+
         try:
             self.prompts = get_prompt_manager().load_prompts(
                 module_name=module_name,
@@ -145,9 +145,6 @@ class BaseAgent(ABC):
             self.prompts = None
             self.logger.warning(f"Failed to load prompts for {agent_name}: {e}")
 
-    # -------------------------------------------------------------------------
-    # Model and Parameter Getters
-    # -------------------------------------------------------------------------
 
     def get_model(self) -> str:
         """
@@ -161,15 +158,15 @@ class BaseAgent(ABC):
         Raises:
             ValueError: If model is not configured
         """
-        # 1. Try agent-specific config
+
         if self.agent_config.get("model"):
             return self.agent_config["model"]
 
-        # 2. Try general LLM config
+
         if self.llm_config.get("model"):
             return self.llm_config["model"]
 
-        # 3. Use instance model
+
         if self.model:
             return self.model
 
@@ -246,9 +243,6 @@ class BaseAgent(ABC):
         except Exception as exc:
             self.logger.debug(f"Trace callback failed: {exc}")
 
-    # -------------------------------------------------------------------------
-    # Token Tracking
-    # -------------------------------------------------------------------------
 
     @classmethod
     def get_stats(cls, module_name: str) -> LLMStats:
@@ -319,7 +313,7 @@ class BaseAgent(ABC):
         """
         stage_label = stage or self.agent_name
 
-        # 1. Use external TokenTracker if provided
+
         if self.token_tracker:
             try:
                 self.token_tracker.add_usage(
@@ -331,9 +325,9 @@ class BaseAgent(ABC):
                     response_text=response,
                 )
             except Exception:
-                pass  # Don't let tracking errors affect main flow
+                pass
 
-        # 2. Always use shared LLMStats
+
         stats = self.get_stats(self.module_name)
         stats.add_call(
             model=model,
@@ -342,9 +336,6 @@ class BaseAgent(ABC):
             response=response,
         )
 
-    # -------------------------------------------------------------------------
-    # LLM Call Interface
-    # -------------------------------------------------------------------------
 
     async def call_llm(
         self,
@@ -390,22 +381,22 @@ class BaseAgent(ABC):
         max_tokens = max_tokens if max_tokens is not None else self.get_max_tokens()
         max_retries = self.get_max_retries()
 
-        # Record call start time
+
         start_time = time.time()
 
-        # Build kwargs for LLM factory
+
         kwargs = {
             "temperature": temperature,
         }
 
-        # Handle token limit for newer OpenAI models
+
         if max_tokens:
             kwargs.update(get_token_limit_kwargs(model, max_tokens))
 
         if reasoning_effort is not None:
             kwargs["reasoning_effort"] = reasoning_effort
 
-        # Handle response_format with capability check
+
         if response_format:
             try:
                 config = get_llm_config()
@@ -418,8 +409,7 @@ class BaseAgent(ABC):
             else:
                 self.logger.debug(f"response_format not supported for {binding}/{model}, skipping")
 
-        # Keep non-streaming calls aligned with stream_llm/chat: when images
-        # are attached, convert the final user message to multimodal content.
+
         if attachments:
             if not messages:
                 messages = [
@@ -433,7 +423,7 @@ class BaseAgent(ABC):
         if messages:
             kwargs["messages"] = messages
 
-        # Log input
+
         stage_label = stage or self.agent_name
         trace_payload_base = {
             "event": "llm_call",
@@ -456,7 +446,7 @@ class BaseAgent(ABC):
             len(user_prompt),
         )
 
-        # Call LLM via factory (routes to cloud or local provider)
+
         response = None
         try:
             response = await llm_complete(
@@ -481,10 +471,10 @@ class BaseAgent(ABC):
             self.logger.error(f"LLM call failed: {e}")
             raise
 
-        # Calculate duration
+
         call_duration = time.time() - start_time
 
-        # Track token usage
+
         self._track_tokens(
             model=model,
             system_prompt=system_prompt,
@@ -493,7 +483,7 @@ class BaseAgent(ABC):
             stage=stage_label,
         )
 
-        # Log output
+
         await self._emit_trace_event(
             {
                 **trace_payload_base,
@@ -510,7 +500,7 @@ class BaseAgent(ABC):
             call_duration,
         )
 
-        # Verbose output
+
         if verbose:
             self.logger.debug(f"LLM response: model={model}, duration={call_duration:.2f}s")
 
@@ -563,21 +553,21 @@ class BaseAgent(ABC):
         max_tokens = max_tokens if max_tokens is not None else self.get_max_tokens()
         max_retries = self.get_max_retries()
 
-        # Build kwargs
+
         kwargs = {
             "temperature": temperature,
         }
         if tools:
             kwargs["tools"] = tools
 
-        # Handle token limit for newer OpenAI models
+
         if max_tokens:
             kwargs.update(get_token_limit_kwargs(model, max_tokens))
 
         if reasoning_effort is not None:
             kwargs["reasoning_effort"] = reasoning_effort
 
-        # Handle response_format with capability check
+
         if response_format:
             try:
                 config = get_llm_config()
@@ -590,7 +580,7 @@ class BaseAgent(ABC):
             else:
                 self.logger.debug(f"response_format not supported for {binding}/{model}, skipping")
 
-        # Inject image attachments into messages when provided
+
         if attachments:
             if not messages:
                 messages = [
@@ -602,7 +592,7 @@ class BaseAgent(ABC):
             )
             messages = mm_result.messages
 
-        # Log input
+
         stage_label = stage or self.agent_name
         trace_payload_base = {
             "event": "llm_call",
@@ -625,12 +615,12 @@ class BaseAgent(ABC):
             len(user_prompt),
         )
 
-        # Track start time
+
         start_time = time.time()
         full_response = ""
 
         try:
-            # Stream via factory (routes to cloud or local provider)
+
             async for chunk in llm_stream(
                 prompt=user_prompt,
                 system_prompt=system_prompt,
@@ -654,7 +644,7 @@ class BaseAgent(ABC):
                 )
                 yield chunk
 
-            # Track token usage after streaming completes
+
             self._track_tokens(
                 model=model,
                 system_prompt=system_prompt,
@@ -663,7 +653,7 @@ class BaseAgent(ABC):
                 stage=stage_label,
             )
 
-            # Log output
+
             call_duration = time.time() - start_time
             await self._emit_trace_event(
                 {
@@ -692,9 +682,6 @@ class BaseAgent(ABC):
             self.logger.error(f"LLM streaming failed: {e}")
             raise
 
-    # -------------------------------------------------------------------------
-    # Prompt Helpers
-    # -------------------------------------------------------------------------
 
     def get_prompt(
         self,
@@ -728,30 +715,26 @@ class BaseAgent(ABC):
                 )
             )
 
-        # Check if this is a nested lookup (section.field pattern)
-        # If field_or_fallback is provided and section_or_type points to a dict, use nested lookup
+
         section_value = self.prompts.get(section_or_type)
 
         if isinstance(section_value, dict) and field_or_fallback is not None:
-            # Nested lookup: get_prompt("section", "field", "fallback")
+
             result = section_value.get(field_or_fallback)
             if result is not None:
                 return result
             return fallback if fallback else None
         else:
-            # Simple lookup: get_prompt("key") or get_prompt("key", "fallback")
+
             if section_value is not None:
                 return section_value
-            # field_or_fallback acts as fallback in simple mode
+
             return field_or_fallback if field_or_fallback else (fallback if fallback else None)
 
     def has_prompts(self) -> bool:
         """Check if prompts have been loaded."""
         return self.prompts is not None
 
-    # -------------------------------------------------------------------------
-    # Status
-    # -------------------------------------------------------------------------
 
     def is_enabled(self) -> bool:
         """
@@ -762,9 +745,6 @@ class BaseAgent(ABC):
         """
         return self.enabled
 
-    # -------------------------------------------------------------------------
-    # Abstract Method
-    # -------------------------------------------------------------------------
 
     @abstractmethod
     async def process(self, *args, **kwargs) -> Any:
@@ -775,9 +755,6 @@ class BaseAgent(ABC):
             Processing result
         """
 
-    # -------------------------------------------------------------------------
-    # String Representation
-    # -------------------------------------------------------------------------
 
     def __repr__(self) -> str:
         """String representation of Agent."""

@@ -1,16 +1,11 @@
-// Shared UI primitives: theme handling, a popover Dropdown, and a modal
-// Dialog. Kept dependency-free and styled through index.css variables so
-// both light and dark themes work everywhere they are used.
+
+
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons'
 import { useT } from './i18n'
 
-// Language primitives live in i18n.ts (they anchor the string table);
-// re-exported here so existing `from './ui'` imports keep working.
 export { applyLang, storedLang, useLang, type Lang } from './i18n'
-
-// ---------- Theme ----------
 
 export type Theme = 'light' | 'dark'
 
@@ -36,10 +31,7 @@ let themeAnimTimer: ReturnType<typeof setTimeout> | undefined
 
 export function applyTheme(t: Theme): void {
   const root = document.documentElement
-  // Animated theme switches (page bar, user menu, Settings segmented) get
-  // a brief .theme-anim class so colors cross-fade; the initial apply at
-  // boot in main.tsx sets data-theme directly and never animates. Rapid
-  // toggles just extend the same window.
+
   const reduced = typeof window !== 'undefined'
     && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   if (!reduced) {
@@ -48,7 +40,7 @@ export function applyTheme(t: Theme): void {
     themeAnimTimer = setTimeout(() => root.classList.remove('theme-anim'), 420)
   }
   root.dataset.theme = t
-  try { localStorage.setItem('chiron-theme', t) } catch { /* ignore */ }
+  try { localStorage.setItem('chiron-theme', t) } catch {  }
   window.dispatchEvent(new CustomEvent('chiron-theme', { detail: t }))
 }
 
@@ -63,31 +55,14 @@ export function useTheme(): [Theme, (t: Theme) => void] {
   return [theme, applyTheme]
 }
 
-// ---------- UI size & fonts ----------
-// Per-user display preferences, persisted exactly like theme/language
-// (device mirror + `chiron-ui:<username>`), synced via CustomEvent.
-// They drive three CSS variables only — --font-app, --font-base,
-// --ui-scale — and NEVER a global zoom/transform: the window manager
-// mixes getBoundingClientRect/clientX (visual px) with stored window
-// geometry (layout px), so a real scale factor would corrupt drag,
-// resize, and docking math. Variables change paint and chrome metrics
-// inside the same layout coordinate space, which wm already tolerates
-// (it re-measures the workspace whenever metrics shift).
-
 export type UiSize = 'small' | 'medium' | 'large'
 export type UiFont = 'sans' | 'serif' | 'mono'
 export type UiFontSize = 'small' | 'medium' | 'large'
 export type UiClockFormat = '24' | '12'
 
-// Accent theme presets (Settings > Appearance). 'terracotta' is the
-// stock look; the others only re-point the accent CSS variables (see
-// the [data-accent] blocks in index.css) and swap the logo artwork
-// variants (see logoVariants below).
 export type UiAccentTheme = 'terracotta' | 'ocean' | 'forest' | 'plum' | 'rose' | 'amber'
 export const ACCENT_THEMES: UiAccentTheme[] = ['terracotta', 'ocean', 'forest', 'plum', 'rose', 'amber']
 
-// 'hidden' survives in the union only as a legacy stored value:
-// parseUiPrefs maps it to 'rail' on load (desktop's smallest state).
 export type UiSidebarMode = 'open' | 'rail' | 'hidden'
 
 export interface UiPrefs {
@@ -95,36 +70,17 @@ export interface UiPrefs {
   font: UiFont
   fontSize: UiFontSize
   clockFormat: UiClockFormat
-  // Glass look of the whole UI: one opacity for every surface
-  // (window bodies, panels, cards, sidebar, page bar, windows,
-  // menus/popovers, dialogs, the mobile floating nav) applied via
-  // --ui-opacity, and one Clear<->Blur strength (0..100, 50 = the
-  // stock frosted look) applied via --glass-blur / --glass-sat.
-  // Clarity also scales how much of the opacity slider's
-  // see-through amount reaches the surfaces (--glass-alpha), so
-  // moving it is visible at ordinary opacity values too. At the
-  // centre the slider value IS the surface opacity (1 = fully
-  // solid), so the stock frosted look lives at 0.85. Migrated from
-  // the sidebar-only
-  // sidebarOpacity / sidebarGlass pair, then from the capped mixes:
-  // values stored before the 100% cap carry opacityV2=false and are
-  // rescaled (old effective opacity was value*0.85) so the look on
-  // screen does not change when the cap is raised.
+
   uiOpacity: number
-  // True once the stored opacity has been rescaled to the 100% cap
-  // (see parseUiPrefs); absent/false on values written before it.
+
   opacityV2: boolean
   glassBlur: number
-  // Accent colour preset; applied via a data-accent attribute on
-  // <html> plus per-theme logo artwork (public/centaur/<theme>/).
+
   accentTheme: UiAccentTheme
-  // Main-sidebar state, dragged / toggled by the user: mode plus the
-  // custom open width in rendered px (0 = the default 248px design
-  // width). Applied via --sb-w on <html>; see wm.tsx + index.css.
+
   sidebarMode: UiSidebarMode
   sidebarWidth: number
-  // How many conversation rows the sidebar list shows before it
-  // scrolls (height cap in rows). 0 = no cap ("Semua").
+
   chatListLimit: number
 }
 
@@ -142,30 +98,20 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   chatListLimit: 7,
 }
 
-// Exported so the server-appearance sync can run a stored copy
-// through the same migrations (notably the 100%-cap opacity
-// rescale) instead of re-applying a stale pre-cap value on load.
 export function parseUiPrefs(raw: string | null): UiPrefs {
   try {
     const d = JSON.parse(raw ?? '') as Partial<UiPrefs> & {
       sidebarOpacity?: unknown; sidebarGlass?: unknown
     }
-    // Opacity migration: the old sidebar-only value becomes the
-    // global UI opacity verbatim (same 0.55..1 range).
+
     const rawOp = typeof d.uiOpacity === 'number' && Number.isFinite(d.uiOpacity) ? d.uiOpacity
       : typeof d.sidebarOpacity === 'number' && Number.isFinite(d.sidebarOpacity) ? d.sidebarOpacity
       : 1
-    // 100%-cap migration (28 Nov 2026): before the cap the glass mixes
-    // topped out at 85%, so a stored 1.0 looked 85% opaque. The mixes
-    // now cap at 100%, so an unmigrated value is rescaled (x0.85) to
-    // keep exactly the look the user already had; the stored prefs
-    // self-heal to the new scale on the next applyUiPrefs write.
+
     const op = d.opacityV2 === true
       ? Math.min(1, Math.max(0.55, rawOp))
       : Math.min(1, Math.max(0.55, rawOp * 0.85))
-    // Blur migration: the old Clear/Blur type becomes the slider —
-    // Clear lands left-of-centre (25), Blur lands on the centre (50,
-    // the stock frosted look).
+
     const blur = typeof d.glassBlur === 'number' && Number.isFinite(d.glassBlur)
       ? Math.min(100, Math.max(0, Math.round(d.glassBlur)))
       : d.sidebarGlass === 'clear' ? 25 : 50
@@ -179,13 +125,10 @@ export function parseUiPrefs(raw: string | null): UiPrefs {
       glassBlur: blur,
       accentTheme: ACCENT_THEMES.includes(d.accentTheme as UiAccentTheme)
         ? (d.accentTheme as UiAccentTheme) : 'terracotta',
-      // Desktop has no fully-hidden sidebar state anymore: the
-      // smallest state is the icon rail. A stored legacy 'hidden'
-      // maps to 'rail' on load (and applyUiPrefs writes the mapped
-      // value back, so the stored prefs self-heal).
+
       sidebarMode: d.sidebarMode === 'rail' || d.sidebarMode === 'hidden' ? 'rail'
         : d.sidebarMode === 'open' ? 'open'
-        // Migrate the pre-UiPrefs device key the shell used to keep.
+
         : (() => { try { return localStorage.getItem('chiron-sidebar-mode') === 'rail' ? 'rail' : 'open' } catch { return 'open' } })(),
       sidebarWidth: typeof d.sidebarWidth === 'number' && Number.isFinite(d.sidebarWidth)
         ? Math.min(360, Math.max(200, Math.round(d.sidebarWidth))) : 0,
@@ -210,17 +153,7 @@ export function applyUiPrefs(p: UiPrefs, user?: string): void {
   root.style.setProperty('--font-app', UI_FONT_STACKS[p.font])
   root.style.setProperty('--font-base', UI_FONT_BASES[p.fontSize])
   root.style.setProperty('--ui-scale', UI_SCALES[p.size])
-  // Glass system: one opacity + one Clear<->Blur strength for every
-  // surface. The clarity slider maps linearly: 0 -> blur 0px / sat
-  // 1.0 (clear glass), 50 -> blur 16px / sat 1.3 (the stock look),
-  // 100 -> blur 32px / sat 1.6 (dense frost). It also scales the
-  // see-through amount left by the opacity slider: Clear lets 45%
-  // more of it through, Blur holds 45% of it back, and the centre
-  // is exactly the opacity slider value. At the stock 85% opacity
-  // that is an effective surface alpha of 0.78 (Clear) to 0.92
-  // (Blur), so clarity is visible without dropping opacity first;
-  // at 100% opacity every position stays fully solid. The floor
-  // keeps text readable at the lowest opacity + Clear pairing.
+
   const clarity = p.glassBlur / 100
   const seeThrough = (1 - p.uiOpacity) * (1.45 - 0.9 * clarity)
   const glassAlpha = Math.min(1, Math.max(0.42, 1 - seeThrough))
@@ -228,9 +161,7 @@ export function applyUiPrefs(p: UiPrefs, user?: string): void {
   root.style.setProperty('--glass-alpha', glassAlpha.toFixed(3))
   root.style.setProperty('--glass-blur', `${(p.glassBlur * 0.32).toFixed(1)}px`)
   root.style.setProperty('--glass-sat', (1 + p.glassBlur * 0.006).toFixed(2))
-  // Cross-fade surface colours while the sliders move (see the
-  // html.glass-anim rule in index.css); skipped entirely under
-  // prefers-reduced-motion.
+
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     root.classList.add('glass-anim')
     window.setTimeout(() => root.classList.remove('glass-anim'), 240)
@@ -238,19 +169,16 @@ export function applyUiPrefs(p: UiPrefs, user?: string): void {
   root.style.removeProperty('--sb-opacity')
   delete root.dataset.sbGlass
   root.dataset.accent = p.accentTheme
-  // Favicon follows the accent theme (per-theme recoloured variants,
-  // loaded lazily through logoAssets so ui.tsx stays import-light).
+
   void import('./logoAssets').then((m) => m.applyFavicon(p.accentTheme)).catch(() => {})
   if (p.sidebarWidth > 0) root.style.setProperty('--sb-w', `${p.sidebarWidth}px`)
   else root.style.removeProperty('--sb-w')
   try {
     localStorage.setItem('chiron-ui', JSON.stringify(p))
     if (user) localStorage.setItem(`chiron-ui:${user}`, JSON.stringify(p))
-  } catch { /* ignore */ }
+  } catch {  }
   window.dispatchEvent(new CustomEvent('chiron-ui', { detail: p }))
-  // Sidebar width and other chrome metrics may have changed; the window
-  // manager re-measures the workspace on resize. The sidebar width is
-  // transitioned (0.28s), so measure again after it settles.
+
   window.dispatchEvent(new Event('resize'))
   setTimeout(() => window.dispatchEvent(new Event('resize')), 340)
 }
@@ -272,12 +200,9 @@ export function useUiPrefs(user?: string): [UiPrefs, (p: UiPrefs) => void] {
   return [prefs, set]
 }
 
-// ---------- Dialog ----------
-
 export function Dialog({ title, children, confirmLabel, cancelLabel, danger, busy, wide, onConfirm, onCancel }: {
   title: string
-  // Landscape card for long forms (study plan): two columns on
-  // desktop so the whole form fits without scrolling.
+
   wide?: boolean
   children: ReactNode
   confirmLabel?: string
@@ -313,8 +238,6 @@ export function Dialog({ title, children, confirmLabel, cancelLabel, danger, bus
   )
 }
 
-// ---------- Dropdown ----------
-
 export interface DropdownOption {
   value: string
   label: string
@@ -332,19 +255,13 @@ export function Dropdown({ value, options, onChange, disabled, direction = 'down
   title?: string
   minWidth?: number
   className?: string
-  // Custom trigger content (e.g. the sidebar user chip). When given, it
-  // replaces the standard value button; the trigger supplies its own
-  // chevron affordance.
+
   trigger?: ReactNode
-  // Root stretches to the full width of its container.
+
   stretch?: boolean
-  // Panel takes the trigger's width instead of its min-width.
+
   panelMatchWidth?: boolean
-  // Render the panel in a portal at document.body with fixed
-  // positioning from the trigger's rect. Needed when an ancestor clips
-  // or under-stacks the panel (the sidebar user menu: the absolutely
-  // positioned panel stays inside the sidebar's stacking context and
-  // gets covered by workspace windows where it spills past the rail).
+
   portal?: boolean
 }) {
   const [open, setOpen] = useState(false)

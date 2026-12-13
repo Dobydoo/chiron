@@ -23,29 +23,14 @@ from chiron.services.path_service import get_path_service
 
 logger = logging.getLogger(__name__)
 
-# Artifact URLs are minted as ``"/files/outputs/" + quote(relative_path)`` by
-# ``services.sandbox.artifacts``. The URL is therefore the record's single
-# source of truth for locating the file again — no redundant path field has to
-# be persisted (or leaked to the client).
+
 _OUTPUTS_URL_PREFIX = "/files/outputs/"
 _WORKSPACE_ITEMS_URL_PREFIX = "/files/workspace-items/"
 
-# Extensions whose preview drawer has no in-browser renderer and therefore
-# falls back to the extractor's plain text (mirrors the frontend's
-# ``OFFICE_BINARY_EXTS`` in ``web/components/chat/preview/previewerFor.ts``).
-# Uploads get their ``extracted_text`` from the upload path; generated files
-# never went through it, so a produced .pptx would otherwise open to an empty
-# preview. Formats the browser *can* render (.docx via docx-preview, .xlsx via
-# exceljs, PDF, images, text) are deliberately excluded — extracting them would
-# only cost IO and database size. Legacy binaries the extractor cannot parse
-# (.ppt/.doc/.xls) stay in the set: it is cheaper to let the extractor reject
-# them than to duplicate its format list here.
+
 _PREVIEW_TEXT_EXTENSIONS = frozenset({".pptx", ".ppt", ".doc", ".xls"})
 
-# Preview text is read by a human in the drawer, not fed to the model, so it
-# needs far less headroom than an uploaded document's index-facing extraction.
-# It is persisted inside the assistant message's ``attachments`` JSON — keeping
-# it tight keeps chat history small.
+
 _PREVIEW_TEXT_MAX_CHARS = 20_000
 
 

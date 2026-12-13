@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Extract question information from MinerU-parsed exam papers
 
@@ -212,16 +212,16 @@ Please analyze the above exam paper content, extract all question information, a
     print(f"📝 Document length: {len(markdown_content)} characters")
     print(f"🖼️ Available images: {len(image_list)}")
 
-    # Get agent parameters from unified config
+
     agent_params = get_agent_params("question")
 
-    # Build kwargs for LLM Factory
+
     llm_kwargs = {
         "temperature": agent_params["temperature"],
         "max_tokens": agent_params["max_tokens"],
     }
 
-    # Only add response_format if the provider supports it
+
     if supports_response_format(binding, model):
         llm_kwargs["response_format"] = {"type": "json_object"}
 
@@ -259,7 +259,7 @@ Please analyze the above exam paper content, extract all question information, a
             )
             result_text = future.result()
 
-    # Parse JSON response
+
     try:
         if not result_text:
             raise ValueError("LLM returned empty or None response")
@@ -267,9 +267,8 @@ Please analyze the above exam paper content, extract all question information, a
         if result is None:
             raise ValueError("JSON parsing returned None")
     except Exception as e:
-        # ``result_text`` may be None (empty provider response), which is the
-        # very case the branch above raises for — slicing None here would mask
-        # that ValueError with a TypeError.
+
+
         preview = (result_text or "")[:500]
         print(f"✗ JSON parsing error: {e!s}")
         print(f"LLM response content: {preview}...")

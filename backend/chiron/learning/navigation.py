@@ -28,13 +28,13 @@ from typing import Any
 from chiron.learning import policy
 from chiron.learning.storage import LearningStore
 
-#: Topics returned by one atlas read, newest activity first.
+
 TOPIC_LIMIT = 20
-#: Module outline rows per topic. Enough to recognise "the first lesson".
+
 MODULE_LIMIT = 14
-#: Conversations returned for one topic, most recently active first.
+
 SESSION_LIMIT = 20
-#: How much of a conversation's last message rides along as a reminder.
+
 LAST_MESSAGE_CHARS = 160
 
 
@@ -105,8 +105,8 @@ def topic_cards(*, query: str = "", store: LearningStore | None = None) -> dict[
         summary = policy.map_summary(progress)
         counts = summary["counts"]
         if counts["total"] <= 0:
-            # Built as a topic but never given a map: there is nothing to
-            # study there yet, so offering it as a destination misleads.
+
+
             continue
         modules, modules_clipped = _module_outline(summary)
         haystack = " ".join(
@@ -159,7 +159,7 @@ def find_topic(path_id: str, *, store: LearningStore | None = None) -> dict[str,
     try:
         progress = store.load(path_id) if store.exists(path_id) else None
     except ValueError:
-        # An id that cannot even be a path id (separators, traversal).
+
         return None
     if progress is None:
         return None
@@ -182,9 +182,6 @@ def find_topic(path_id: str, *, store: LearningStore | None = None) -> dict[str,
     }
 
 
-#: Chinese numerals a learner counts lessons with. Only 1-10: past that they
-#: say the digits, and a bare "十一" is rare enough that a miss (which asks
-#: the model again) beats guessing.
 _CN_NUMERALS = {
     "一": 1,
     "二": 2,
@@ -244,20 +241,16 @@ def resolve_module(topic: dict[str, Any], module_ref: str) -> dict[str, Any] | N
         or (len(folded) > 3 and name in folded)
     ]
     if substring_matches:
-        # Prefer the most specific match — the name whose length is closest to
-        # the phrase — so a longer "Limits and Continuity" is not shadowed by a
-        # shorter "Limits" that also appears as a substring.
+
+
         return min(
             substring_matches,
             key=lambda module: abs(len(str(module["name"]).casefold()) - len(folded)),
         )
     position = _position_in(ref)
     if position is not None and 1 <= position <= len(modules):
-        # "lesson N" is 1-based and names the Nth lesson in order. Take it by
-        # rank in the ``order`` sequence. Matching the ``order`` field value to
-        # ``position`` directly was wrong because ``order`` is stored 0-based
-        # (topic_generation/service/outline_revision all number from 0), so
-        # "lesson 1" landed on the module whose order is 1 — the second one.
+
+
         ordered = sorted(modules, key=lambda module: int(module["order"]))
         return ordered[position - 1]
     return None

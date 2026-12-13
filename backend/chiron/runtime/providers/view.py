@@ -30,9 +30,7 @@ from chiron.runtime.registry.scoped_registry import ScopedToolRegistry
 
 logger = logging.getLogger(__name__)
 
-#: Ceiling on connecting a caller's own servers. This runs before the turn's
-#: first stream event, so it is the one place a slow third-party host could
-#: present as "Chiron hung".
+
 _OWNER_SCOPE_TIMEOUT_S = 3.0
 
 
@@ -40,14 +38,14 @@ _OWNER_SCOPE_TIMEOUT_S = 3.0
 class ProviderToolView:
     """One turn's resolved provider surface."""
 
-    #: Registry the turn should use for lookup and dispatch (scoped view).
+
     registry: ToolLookup
-    #: ``None`` when this turn has no external tools at all.
+
     loader: DeferredToolLoader | None
-    #: Provider tools visible this turn — the manifest's contents, and what
-    #: the context-budget chip counts as "unloaded extended tools".
+
+
     pool: tuple[BaseTool, ...]
-    #: Rendered ``extended_tools`` system-prompt block ("" when suppressed).
+
     manifest: str
 
     @classmethod
@@ -135,17 +133,16 @@ async def _build(
         scope=scope,
         user_grant=_user_grant(scope),
         # Servers the caller configured themselves are authorised by ownership:
-        # the admin grant governs the deployment's shared servers, and applying
-        # it here would make self-service configuration silently useless.
+
+
         owned_names=[tool.get_definition().name for tool in owned_pool],
     )
     # CLI apps are authorised by *app id*, not by tool name, and by a different
-    # grant field — so their decision is made in ``cli_apps.provider`` and the
-    # names it approved are widened in here. Widening an unrestricted allowlist
-    # is identity, so an administrator is unaffected.
+
+
     allowed = allowed.widen(tool.get_definition().name for tool in cli_pool)
     # Resource-bound overlays (including PageIndex SDK tools) are authorised by
-    # possession of the selected resource and live only in this turn's registry.
+
     allowed = allowed.widen(tool.get_definition().name for tool in overlay_tools)
 
     if scope.workspace_mcp is not None:
@@ -169,9 +166,8 @@ async def _build(
     )
     registry = ScopedToolRegistry(
         base=base_registry,
-        # Owner-scoped tools live only in this turn's overlay — they are never
-        # published to the process registry, so two accounts whose servers share
-        # a name cannot resolve to each other's session.
+
+
         overlay=[
             *(tool for tool in shared_pool if getattr(tool, "provider_kind", "") == "mcp"),
             *owned_pool,
@@ -183,15 +179,15 @@ async def _build(
     )
     if not pool:
         # Nothing authorised: no manifest, no loader — but keep the scoped
-        # registry so dispatch still refuses names the model may invent.
+
         return ProviderToolView(registry=registry, loader=None, pool=(), manifest="")
 
     loader = DeferredToolLoader(
         registry=registry,
         session_id=scope.session_id,
         # Resource-authorised tools are preloaded: holding the resource is the
-        # permission, so the model should not have to spend a `load_tools`
-        # round-trip before its first retrieval.
+
+
         loaded=load_loaded_tools(scope.session_id) | set(preloaded_names),
         allowed=allowed.as_set(),
     )
@@ -212,8 +208,8 @@ async def _owned_tools(manager: Any, scope: ToolScope) -> list[BaseTool]:
     whole turn's first token.
     """
     if scope.is_partner or not scope.owner_id:
-        # A partner has no account of its own, so it has no self-configured
-        # servers; its surface is the deployment's, filtered by its own list.
+
+
         return []
     try:
         return list(

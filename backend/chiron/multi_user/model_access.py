@@ -47,12 +47,6 @@ def _model_by_id(profile: dict[str, Any], model_id: str) -> dict[str, Any] | Non
     return None
 
 
-#: Bindings whose credential is one person's own subscription login rather than
-#: a billable team key. Codex stamps ``owner_bound`` onto the managed profile it
-#: publishes, but a profile can also be created by hand in the settings editor —
-#: a CodeBuddy profile is, and it reads the operator's own IDE-plugin session —
-#: and there is nowhere for such a profile to acquire the flag. Binding is the
-#: durable fact, so it decides too.
 OWNER_BOUND_BINDINGS = frozenset({"openai_codex", "codebuddy", "github_copilot", "claude_code"})
 
 
@@ -80,9 +74,8 @@ def redacted_model_access(user_id: str | None = None) -> dict[str, list[dict[str
         profile_id = str(item.get("profile_id") or item.get("id") or "")
         profile = _profile_by_id(catalog, "llm", profile_id)
         if profile is not None and is_owner_bound(profile):
-            # A grant may predate the profile becoming owner-bound. Drop it here,
-            # the one place every caller resolves grants through, so the option
-            # list, the capability gate, and selection validation all agree.
+
+
             continue
         if not profile:
             result["llm"].append(
@@ -124,10 +117,8 @@ def redacted_model_access(user_id: str | None = None) -> dict[str, list[dict[str
                 }
             )
     if user_id == user.id:
-        # Only ever the caller's OWN personal models. An administrator
-        # inspecting somebody's grants asks for that user's id, and their
-        # personal sign-in is not the administrator's business — nor is it in
-        # the grant editor's gift to assign.
+
+
         from .personal_models import personal_llm_rows
 
         result["llm"].extend(personal_llm_rows())
@@ -166,11 +157,8 @@ def allowed_llm_options() -> dict[str, Any]:
         for item in redacted_model_access(user.id).get("llm", [])
         if item.get("available")
     ]
-    # The administrator's active model is often not one of the models an
-    # account was granted, which used to leave every option unflagged and the
-    # composer showing "Select model" even though the turn path already pins
-    # the first granted model (see request_preparer). Flag that same option so
-    # the picker and the runtime agree on the default (#2438).
+
+
     if options and not any(option["is_active_default"] for option in options):
         options[0]["is_active_default"] = True
     active = next(

@@ -19,7 +19,7 @@ EMBEDDING_PROVIDERS = {"llamaindex", "graphrag", "lightrag"}
 
 
 def get_embedding_config(selection=None, *, catalog=None):
-    # Config imports the RAG factory during package initialization.
+
     from chiron.services.embedding.config import get_embedding_config as resolve
 
     return resolve(selection, catalog=catalog)
@@ -90,8 +90,8 @@ def migrate_binding(entry: dict, kb_dir: Path, catalog: dict | None = None) -> b
             except ValueError:
                 continue
             signature = signature_from_config(config).hash()
-            # Prefer the recorded index identity, not whichever version happens
-            # to match today's global default.
+
+
             if stored_signature:
                 matches_index = signature == stored_signature
             elif entry.get("embedding_model"):
@@ -110,8 +110,8 @@ def migrate_binding(entry: dict, kb_dir: Path, catalog: dict | None = None) -> b
                 matches.append((selection, config))
     if not matches:
         return False
-    # Duplicate catalog entries for the same vector space are equivalent. If
-    # there are different identities, leave the legacy binding unresolved.
+
+
     if len({signature_from_config(config).hash() for _, config in matches}) != 1:
         return False
     active = default_selection(catalog)
@@ -182,7 +182,7 @@ def bound_graph_storage_root(kb_dir: Path, provider: str, fallback: Path | None)
             return root
     fallback_entry = next((v for v in versions if Path(v["storage_path"]) == fallback), {})
     if not fallback_entry.get("embedding_signature"):
-        return fallback  # Older graph indexes did not record embedding identity.
+        return fallback
     raise ValueError(
         "No index version matches the bound embedding model. Re-index this knowledge base."
     )
@@ -211,7 +211,7 @@ def reconcile_bindings(entries: dict, base_dir: Path) -> bool:
                 entry.pop("embedding_mismatch", None)
                 if had_mismatch:
                     entry["needs_reindex"] = False
-            # Keep the legacy index picker supplied with the same version list.
+
             from .index_probe import inspect_kb_versions
 
             entry["index_versions"] = inspect_kb_versions(
@@ -238,7 +238,7 @@ def with_kb_embedding(method):
 
     @wraps(method)
     async def wrapped(self, *args, **kwargs):
-        # search(query, kb_name); initialize/add_documents(kb_name, files).
+
         kb_name = kwargs.get("kb_name") or args[1 if method.__name__ == "search" else 0]
         service = _service(self.kb_base_dir)
         entry = service.get_kb_config(kb_name)
@@ -262,9 +262,8 @@ def with_kb_embedding(method):
                 from .index_versioning import list_kb_versions
 
                 if list_kb_versions(Path(self.kb_base_dir) / kb_name):
-                    # In particular, old GraphRAG indexes use the model in
-                    # their saved settings.yaml. Do not overwrite that runtime
-                    # with today's default when migration could not identify it.
+
+
                     return await method(self, *args, **kwargs)
         try:
             if selection:
@@ -286,8 +285,8 @@ def with_kb_embedding(method):
             else:
                 selection = default_selection()
                 if selection is None:
-                    # Preserve legacy callers and installations without a
-                    # configured catalog. The pipeline retains its own checks.
+
+
                     return await method(self, *args, **kwargs)
                 config = get_embedding_config(selection)
         except ValueError as exc:
@@ -318,7 +317,7 @@ def with_kb_embedding(method):
             def publish_binding():
                 persist_binding(self.kb_base_dir, kb_name, selection, config)
 
-            # LightRAG invokes both callbacks under its existing write ownership.
+
             kwargs["validate_embedding_binding"] = validate_binding
             kwargs["publish_embedding_binding"] = publish_binding
 

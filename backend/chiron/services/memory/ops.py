@@ -51,7 +51,7 @@ Op = Union[AddOp, EditOp, DeleteOp]
 class OpResult:
     op: Op
     status: Literal["applied"]
-    entry_id: str | None = None  # populated for add ops
+    entry_id: str | None = None
     detail: str = ""
 
 
@@ -149,11 +149,11 @@ def apply(doc: Document, ops: list[Op]) -> ApplyReport:
             results.append(OpResult(op=op, status="applied", entry_id=new_id))
         elif isinstance(op, EditOp):
             entry = doc.find(op.target_id)
-            assert entry is not None  # _validate ensured this
+            assert entry is not None
             entry.text = op.new_text
             entry.refs = list(op.new_refs)
             results.append(OpResult(op=op, status="applied"))
-        else:  # DeleteOp
+        else:
             doc.remove(op.target_id)
             results.append(OpResult(op=op, status="applied", detail=op.reason))
 

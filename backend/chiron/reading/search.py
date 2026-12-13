@@ -30,15 +30,13 @@ MatchMode = Literal["exact", "normalised", "terms"]
 DEFAULT_LIMIT = 12
 SNIPPET_RADIUS = 140
 
-# Characters that differ between "the same" text in a PDF and in a chat message:
-# any whitespace run, and the punctuation families that get transliterated
-# (curly vs straight quotes, en/em dashes, CJK vs ASCII commas).
+
 _WS_RUN = re.compile(r"\s+")
 _SOFT_PUNCT = re.compile(r"[‘’“”–—\-_'\"`,，、;；:：.。!！?？()（）\[\]【】]")
-# ``\w`` is Unicode-aware for str patterns, so this keeps CJK together too.
+
 _TERM_SPLIT = re.compile(r"\W+", re.UNICODE)
-# Terms this short carry no signal in the ranking fallback (English stop-ish
-# noise and single CJK particles), so they are dropped rather than diluting it.
+
+
 _MIN_TERM_LEN = 2
 _CJK = re.compile(r"[㐀-䶿一-鿿豈-﫿぀-ヿ]")
 
@@ -83,7 +81,7 @@ def terms_of(query: str) -> tuple[str, ...]:
             expanded.extend(term[i : i + 2] for i in range(len(term) - 1))
         elif len(term) >= _MIN_TERM_LEN:
             expanded.append(term)
-    # Preserve first-seen order while de-duplicating overlapping bigrams.
+
     return tuple(dict.fromkeys(expanded))
 
 
@@ -156,9 +154,8 @@ def _literal_hits(
         position = haystack.find(target)
         if position < 0:
             continue
-        # Snippet always comes from the ORIGINAL text: a normalised offset does
-        # not index the original, so for that layer we anchor on the first term
-        # instead of trusting the position.
+
+
         anchor = position if mode == "exact" else _first_term_offset(text, needle)
         hits.append(
             SearchHit(
@@ -201,8 +198,8 @@ def _term_hits(
                 ),
             )
         )
-    # Most terms matched wins; ties resolve to the earlier locator so results
-    # read in document order rather than arbitrarily.
+
+
     scored.sort(key=lambda row: (-row[0], -row[1]))
     return [hit for _, _, hit in scored[:limit]]
 

@@ -18,7 +18,7 @@ from chiron.learning.topic_naming import (
     [
         ("「时间序列神经网络」", "时间序列神经网络"),
         ('  "Transformer 入门"  ', "Transformer 入门"),
-        # A trailing full stop is punctuation on a sentence; a name is not one.
+
         ("Time-series neural networks.", "Time-series neural networks"),
         ("向量空间与线性变换。", "向量空间与线性变换"),
     ],

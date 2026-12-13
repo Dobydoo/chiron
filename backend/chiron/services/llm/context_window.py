@@ -21,15 +21,12 @@ KNOWN_LARGE_CONTEXT_MARKERS = (
     "deepseek",
     "moonshot",
     "kimi",
-    # xAI: grok-3/4+ all ship >=128k windows; without this, an un-annotated
-    # model entry falls back to 16_384 and the agentic loop snips every tool
-    # result (see context_window_guard in agents/loop/pipeline.py).
+
+
     "grok",
 )
 
 
-# Context capacities only; never output/input token limits. Snapshot of
-# https://models.dev/api.json (2026-09-17), original provider entries.
 # Provider metadata remains authoritative for deployment-specific limits.
 KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
     "claude-fable-5": 1000000,
@@ -132,9 +129,9 @@ KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
     "minimax-m2.7": 204800,
     "minimax-m2.7-highspeed": 204800,
     "minimax-m3": 1000000,
-    # https://platform.minimax.io/docs/api-reference/text-openai-api (2026-10-20)
+
     "minimax-m3.1-flash": 1000000,
-    # OpenRouter /api/v1/models (2026-10-20), not direct API capacities.
+
     "minimax/minimax-m3.1-flash:free": 1000000,
     "minimax/minimax-m3": 1048576,
     "o1": 200000,
@@ -151,7 +148,7 @@ KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
 
 def known_context_window(model: str) -> int | None:
     name = (model or "").strip().lower()
-    # Provider namespaces are allowed; quantization tags are NOT model aliases.
+
     names = [name, name.rsplit("/", 1)[-1]]
     for candidate in names:
         if candidate in KNOWN_CONTEXT_WINDOWS:
@@ -186,7 +183,7 @@ def default_context_window_for_model(
     known = known_context_window(model)
     if known is not None:
         return known
-    # Output limits cannot tell us the input + output context capacity.
+
     return (
         LARGE_CONTEXT_MODEL_DEFAULT
         if looks_like_large_context_model(model)

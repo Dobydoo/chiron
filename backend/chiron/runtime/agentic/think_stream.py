@@ -32,7 +32,7 @@ __all__ = [
 
 THINK_OPEN_RE = re.compile(r"<\s*think(?:ing)?\b[^>]*>", re.IGNORECASE)
 THINK_CLOSE_RE = re.compile(r"<\s*/\s*think(?:ing)?\s*>", re.IGNORECASE)
-# Longest partial tag worth waiting a chunk for (e.g. "</thinking" + slack).
+
 _TAG_HOLDBACK_CHARS = 24
 
 

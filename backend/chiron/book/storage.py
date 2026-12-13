@@ -46,11 +46,6 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Atomic JSON helpers
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def _atomic_write_json(path: Path, payload: Any) -> None:
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
     _atomic_write_text(path, text)
@@ -90,11 +85,6 @@ def _read_json(path: Path) -> Any | None:
         return None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Public API
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class BookStorage:
     """Wrapper around the on-disk book layout.
 
@@ -118,7 +108,6 @@ class BookStorage:
     def path_service(self) -> PathService:
         return self._path_service or get_path_service()
 
-    # ── Path helpers ─────────────────────────────────────────────────────
 
     def book_root(self, book_id: str) -> Path:
         return self.path_service.get_book_root(_safe_book_id(book_id))
@@ -146,7 +135,6 @@ class BookStorage:
         except ValueError:
             return False
 
-    # ── Manifest ─────────────────────────────────────────────────────────
 
     def save_book(self, book: Book) -> None:
         book_id = _safe_book_id(book.id)
@@ -169,7 +157,6 @@ class BookStorage:
             logger.warning(f"Failed to validate Book {book_id}: {exc}")
             return None
 
-    # ── Inputs (immutable snapshot) ─────────────────────────────────────
 
     def save_inputs(self, book_id: str, inputs: BookInputs) -> None:
         book_id = _safe_book_id(book_id)
@@ -189,7 +176,6 @@ class BookStorage:
             logger.warning(f"Failed to validate BookInputs {book_id}: {exc}")
             return None
 
-    # ── Spine ────────────────────────────────────────────────────────────
 
     def save_spine(self, spine: Spine) -> None:
         book_id = _safe_book_id(spine.book_id)
@@ -210,7 +196,6 @@ class BookStorage:
             logger.warning(f"Failed to validate Spine {book_id}: {exc}")
             return None
 
-    # ── Exploration report (Stage 2 — Source sweep) ────────────────────
 
     def _exploration_path(self, book_id: str) -> Path:
         return self.book_root(book_id) / "exploration.json"
@@ -230,7 +215,6 @@ class BookStorage:
             logger.warning(f"Failed to validate ExplorationReport {book_id}: {exc}")
             return None
 
-    # ── Progress ─────────────────────────────────────────────────────────
 
     def save_progress(self, progress: Progress) -> None:
         book_id = _safe_book_id(progress.book_id)
@@ -240,7 +224,6 @@ class BookStorage:
             progress.model_dump(mode="json"),
         )
 
-    # ── Learning Captures ───────────────────────────────────────────────
 
     def get_learning_captures_path(self, book_id: str) -> Path:
         return self.path_service.get_book_learning_captures_file(_safe_book_id(book_id))
@@ -306,7 +289,6 @@ class BookStorage:
             logger.warning(f"Failed to validate Progress {book_id}: {exc}")
             return None
 
-    # ── Pages ────────────────────────────────────────────────────────────
 
     def save_page(self, page: Page) -> None:
         book_id = _safe_book_id(page.book_id)
@@ -368,7 +350,6 @@ class BookStorage:
             return True
         return False
 
-    # ── Log (append-only) ────────────────────────────────────────────────
 
     def append_log(self, book_id: str, message: str, *, op: str = "info") -> None:
         path = self.path_service.get_book_log_file(_safe_book_id(book_id))
@@ -378,7 +359,6 @@ class BookStorage:
         with open(path, "a", encoding="utf-8") as f:
             f.write(line)
 
-    # ── Delete ───────────────────────────────────────────────────────────
 
     def delete_book(self, book_id: str) -> bool:
         root = self.book_root(book_id)

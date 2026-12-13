@@ -48,8 +48,8 @@ class RAGService:
                 kb_base_dir = DEFAULT_KB_BASE_DIR
         self.kb_base_dir = kb_base_dir
         self._provider_override = normalize_provider_name(provider) if provider else None
-        # ``self.provider`` kept for callers that read it directly; the real
-        # selection happens per kb_name in ``_resolve_provider``.
+
+
         self.provider = self._provider_override or DEFAULT_PROVIDER
         self._pipelines: dict[str, Any] = {}
 
@@ -164,10 +164,7 @@ class RAGService:
                 "error_type": "document_scope_unsupported",
             }
 
-        # Query rewrite layer (fail-open). ``maybe_rewrite`` reads runtime
-        # settings when ``rewrite`` is None, honors an explicit True/False
-        # override, and returns ``(original, None)`` when the layer is off, so
-        # provenance is only attached when a rewrite actually ran.
+
         from chiron.services.rag.query_rewrite import maybe_rewrite
 
         effective_query, rewrite_outcome = await maybe_rewrite(query, rewrite=rewrite)
@@ -209,7 +206,7 @@ class RAGService:
             if "content" not in result and "answer" in result:
                 result["content"] = result["answer"]
             # The service is authoritative about which engine ran (resolved from
-            # the KB's binding), so it overwrites whatever the pipeline reports.
+
             result["provider"] = provider
             if rewrite_outcome is not None:
                 result["query_rewrite"] = rewrite_outcome.to_dict()
@@ -242,7 +239,7 @@ class RAGService:
                 },
             )
 
-            # L1 memory trace — best-effort, never blocks the search path.
+
             try:
                 from chiron.services.memory import get_memory_store
                 from chiron.services.memory.trace import TraceEvent
@@ -383,7 +380,7 @@ class RAGService:
 
     @staticmethod
     def get_current_provider() -> str:
-        # Global default; per-KB selection happens in ``_resolve_provider``.
+
         return normalize_provider_name(os.getenv("RAG_PROVIDER"))
 
     @staticmethod

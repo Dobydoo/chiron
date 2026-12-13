@@ -91,9 +91,6 @@ def _partner_path_service(partner_id: str) -> PathService:
     return PathService(workspace_root=ensure_partner_workspace(partner_id))
 
 
-# ── Soul ──────────────────────────────────────────────────────────
-
-
 def soul_path(partner_id: str) -> Path:
     return _partner_path_service(partner_id).get_workspace_dir() / SOUL_FILENAME
 
@@ -113,9 +110,6 @@ def write_soul(partner_id: str, content: str) -> None:
     path = soul_path(partner_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content or "", encoding="utf-8")
-
-
-# ── Asset provisioning (runs in the requesting user's context) ────
 
 
 def provision_assets(
@@ -191,26 +185,16 @@ def _copy_knowledge_base(kb_ref: str, partner_root: Path) -> str:
 
     kind = entry.get("type") if isinstance(entry, dict) else None
     if kind in NON_RETRIEVABLE_KB_TYPES:
-        # Obsidian, MarginNote and subagent KBs are each driven by an
-        # *exclusive* ``KnowledgeCapability``: when one is in the turn's KB
-        # selection it replaces the whole tool surface. A partner passes ALL of
-        # its knowledge bases as that selection on every turn, so one assigned
-        # vault would silently seize every partner turn, and a ``subagent``
-        # entry would let the partner consult another partner — or itself.
-        #
-        # Before pointer KBs were provisioned at all this was unreachable: the
-        # copy simply failed for want of a folder. It became reachable the
-        # moment the branch below started registering pointer entries, so the
-        # refusal has to be explicit.
+
+
         raise ValueError(
             f"A {kind} knowledge base cannot be assigned to a partner: "
             "it takes over the whole conversation when selected."
         )
 
     if is_connected_kb(entry):
-        # Pointer KB: no on-disk tree to copy, so hand over the config row.
-        # ``register_connected_entry`` is a no-op when the partner already has
-        # it, which keeps provisioning idempotent like the copytree branch.
+
+
         KnowledgeBaseManager(base_dir=str(dst_root)).register_connected_entry(resource.name, entry)
         return resource.name
 
@@ -219,7 +203,7 @@ def _copy_knowledge_base(kb_ref: str, partner_root: Path) -> str:
         raise FileNotFoundError(f"Knowledge base directory missing: {resource.name}")
     dst = dst_root / resource.name
     if dst.exists():
-        return resource.name  # already provisioned
+        return resource.name
     shutil.copytree(src, dst)
     return resource.name
 
@@ -278,7 +262,7 @@ def _copy_notebook(notebook_id: str, partner_id: str) -> str:
 
     entry = _index_entry(src_dir / "notebooks_index.json", notebook_id)
     if entry is None:
-        # Fall back to a minimal entry derived from the notebook payload.
+
         try:
             payload = json.loads(src_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -326,9 +310,6 @@ def _merge_index_entry(index_path: Path, entry: dict[str, Any]) -> None:
     index_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-# ── Asset inventory / removal (partner-side, no user context needed) ──
-
-
 def list_assets(partner_id: str) -> dict[str, list[dict[str, Any]]]:
     root = ensure_partner_workspace(partner_id)
     service = _partner_path_service(partner_id)
@@ -340,10 +321,8 @@ def list_assets(partner_id: str) -> dict[str, list[dict[str, Any]]]:
             if entry.is_dir() and not entry.name.startswith((".", "_")):
                 raw_count = sum(1 for f in (entry / "raw").glob("*") if f.is_file())
                 kbs.append({"name": entry.name, "documents": raw_count})
-    # A pointer KB is a config row and nothing else, so a directory scan alone
-    # cannot see one. Left out, an assigned WeKnora or linked KB was invisible
-    # in the partner's library AND never excluded from the picker, so the user
-    # kept assigning it and kept seeing nothing happen.
+
+
     for name, config_entry in sorted(_partner_kb_config(root).items()):
         if any(row["name"] == name for row in kbs):
             continue
@@ -382,10 +361,8 @@ def remove_asset(partner_id: str, asset_type: str, name: str) -> bool:
         raise ValueError("Invalid asset name")
 
     if asset_type == "knowledge_base":
-        # The two halves are independent: an ordinary KB has both a folder and
-        # (sometimes) a config row, a pointer KB has only the row. Returning
-        # early on a missing folder made an assigned pointer KB un-removable —
-        # the router turns False into a 404.
+
+
         removed = False
         target = root / "knowledge_bases" / name
         if target.is_dir():

@@ -21,11 +21,7 @@ from chiron.capabilities.subagent.binding import connection_for_turn, subagent_r
 from chiron.capabilities.subagent.tools import SUBAGENT_TOOL_NAMES
 from chiron.core.context import UnifiedContext
 
-# Headroom over the consult budget so the loop always has rounds left to write
-# the final answer after the last consult. Read by the pipeline via
-# ``context.runtime.min_loop_rounds`` (a generic seam, like solve's
-# ``solve_max_replans``) so a high budget is never clipped by the default round
-# budget.
+
 _FINISH_HEADROOM = 2
 
 
@@ -40,8 +36,8 @@ class SubagentCapability(KnowledgeCapability):
         return connection_for_turn(context) is not None
 
     def owned_kbs(self, context: UnifiedContext) -> set[str]:
-        # The selected subagent ref(s) are consulted via consult_subagent, never
-        # rag — exclude them so co-selected LlamaIndex KBs keep rag (issue #650).
+
+
         return subagent_refs(context)
 
     def system_block(
@@ -55,9 +51,8 @@ class SubagentCapability(KnowledgeCapability):
         if conn is None:
             return None
         budget = _resolve_budget(context)
-        # Ensure the loop has room for ``budget`` consults plus the answer. This
-        # runs once during prompt assembly, before the loop reads its round
-        # budget — see ``_FINISH_HEADROOM``.
+
+
         context.runtime.min_loop_rounds = budget + _FINISH_HEADROOM
         return PromptBlock(
             "subagent", _system_text(language, conn["name"], budget, conn.get("kind", ""))
@@ -78,16 +73,14 @@ class SubagentCapability(KnowledgeCapability):
         from chiron.services.subagent.sessions import get_session, session_key
 
         settings = load_subagent_settings()
-        # Turn-scoped, mutable: persists across the loop's rounds via the shared
-        # context object — the consult counter and the backend session id that
-        # threads context across the model's successive questions.
+
+
         state = context.extension(self.name).setdefault(
             "session",
             {"count": 0, "session_id": None, "name": conn["name"]},
         )
-        # Persistent continuity: on the first consult of a turn, seed the session
-        # id from the cross-turn registry so we resume the SAME local agent
-        # session the user/Chiron built up earlier (and the sidebar shares).
+
+
         chat_sid = str(getattr(context, "session_id", "") or "")
         skey = (
             session_key(
@@ -104,9 +97,8 @@ class SubagentCapability(KnowledgeCapability):
             if not state.get("session_id"):
                 state["session_id"] = get_session(skey)
         config = _effective_config(settings.backend(conn["kind"]))
-        # Multimodal: forward the turn's image attachments only when the user
-        # opted this backend in (/settings → forward_images). The tool
-        # materializes them to files the CLI can ingest.
+
+
         images = (
             [a for a in (context.attachments or []) if getattr(a, "type", "") == "image"]
             if getattr(config, "forward_images", False)
@@ -140,9 +132,6 @@ class SubagentCapability(KnowledgeCapability):
         return ""
 
 
-# Default instruction injected (CC --append-system-prompt) so a consulted agent
-# behaves like a delegate, not an interactive session, when the user hasn't set
-# their own in /settings.
 _DEFAULT_CONSULT_INSTRUCTION = (
     "You are being consulted programmatically by Chiron on the user's behalf, "
     "not in an interactive terminal. Answer the question directly, concisely, and "

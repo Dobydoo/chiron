@@ -48,7 +48,7 @@ class ConsoleFormatter(logging.Formatter):
         task = f" #{context['task_id']}" if context.get("task_id") else ""
         message = f"{record.levelname:<7} {record.name}{stage}{task} - {record.getMessage()}"
         if record.exc_info:
-            # Without this the console loses the traceback that exc_info=True
-            # recorded; only the message would print, hiding the real cause.
+
+
             message = f"{message}\n{self.formatException(record.exc_info)}"
         return message

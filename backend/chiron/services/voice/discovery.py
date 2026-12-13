@@ -75,8 +75,8 @@ async def discover_voices(catalog: dict, profile_id: str, model_id: str) -> dict
                 "Could not fetch voices. Check the connection and try again."
             ) from exc
         return {"status": "ready", "scope": "public", "voices": edge_voices}
-    # A vendor's speech API key is not permission to call its separately signed
-    # control plane. Never fabricate a generic /voices API for compatible hosts.
+
+
     if provider not in {"minimax", "dashscope"}:
         return {"status": "unsupported", "voices": [], "scope": "none"}
     native = config.model.startswith(("cosyvoice-", "qwen-audio-"))

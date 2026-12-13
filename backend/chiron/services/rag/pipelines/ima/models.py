@@ -112,19 +112,10 @@ class ImaPageCursor:
     is_end: bool = False
 
 
-# ---------------------------------------------------------------------------
-# Knowledge base parsing
-# ---------------------------------------------------------------------------
-
-# ``get_knowledge_list`` names the document array ``knowledge_list`` while
-# ``search_knowledge`` names it ``info_list``; folders have been observed under
-# both ``folder_list`` and ``folders``. Accepting each spelling keeps one parser
-# for both calls.
 _DOCUMENT_KEYS: tuple[str, ...] = ("knowledge_list", "info_list")
 _FOLDER_KEYS: tuple[str, ...] = ("folder_list", "folders")
 
-# ``search_knowledge`` returns folder-name hits inside the document array with a
-# ``folder_`` media id and ``media_type`` 99, and no ``folder_id`` field (#2326).
+
 _FOLDER_MEDIA_ID_PREFIX = "folder_"
 _FOLDER_MEDIA_TYPE = 99
 
@@ -138,11 +129,8 @@ def parse_knowledge_page(data: Mapping[str, Any]) -> ImaKnowledgePage:
     unverified = 0
 
     for raw in _entries(data, _DOCUMENT_KEYS):
-        # A folder can appear inside the document array. A listing identifies
-        # one by a folder id and no media id. ``search_knowledge`` folder-name
-        # hits instead carry a ``folder_`` media id and media_type 99, with no
-        # folder_id (#2326). Treating those as documents spends the hydration
-        # budget on ids ``get_media_info`` rejects.
+
+
         if _is_document_array_folder(raw):
             folder = _folder_from(raw)
             if folder is not None and folder.folder_id not in seen_folders:
@@ -213,11 +201,6 @@ def parse_imported_urls(data: Mapping[str, Any]) -> list[ImaImportedUrl]:
     return results
 
 
-# ---------------------------------------------------------------------------
-# Notes parsing
-# ---------------------------------------------------------------------------
-
-
 def parse_note(raw: Any) -> ImaNote | None:
     """Flatten one note entry from any of the notes list/search payloads.
 
@@ -231,7 +214,7 @@ def parse_note(raw: Any) -> ImaNote | None:
     note_id = _text(basic, "docid") or _text(basic, "doc_id")
     if not note_id:
         return None
-    if _int(basic.get("status")) == 1:  # deleted
+    if _int(basic.get("status")) == 1:
         return None
     return ImaNote(
         note_id=note_id,
@@ -256,11 +239,6 @@ def parse_notebook(raw: Any) -> ImaNotebook | None:
         name=_text(basic, "name") or "(unnamed)",
         note_number=_int(basic.get("note_number")),
     )
-
-
-# ---------------------------------------------------------------------------
-# helpers
-# ---------------------------------------------------------------------------
 
 
 def _entries(data: Mapping[str, Any], keys: tuple[str, ...]) -> list[Mapping[str, Any]]:

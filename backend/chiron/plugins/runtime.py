@@ -197,9 +197,8 @@ class _WorkerClient:
                         group.create_task(drain_errors())
                         group.create_task(produce())
             finally:
-                # Wake the consumer even when the worker fails with an empty stream.
-                # Python 3.11/3.12 TaskGroup failures leave an internal cancellation
-                # count behind. Only consumer shutdown may suppress this signal.
+
+
                 if not consumer_closed:
                     await queue.put(None)
 
@@ -211,7 +210,7 @@ class _WorkerClient:
         finally:
             consumer_closed = True
             task.cancel()
-            # Kill the entire session, including render helpers inheriting pipes.
+
             from chiron.runtime.process import kill_process_tree
 
             await asyncio.to_thread(kill_process_tree, process.pid)
@@ -590,7 +589,7 @@ def _entry_record(ep, group):
 def entry_point_can_load(ep, group: str) -> bool:
     record = _entry_record(ep, group)
     if record is None:
-        return True  # Legacy packages without a root manifest retain compatibility.
+        return True
     names = {getattr(ep, "name", ""), getattr(ep, "value", "")}
     allowed = (
         record.status == "enabled"

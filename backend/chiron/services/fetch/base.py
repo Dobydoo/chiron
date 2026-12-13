@@ -7,12 +7,12 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:  # runtime imports stay lazy to keep the layer cycle-free
+if TYPE_CHECKING:
     from chiron.tools.web_fetch import FetchOutcome
 
-# Remote-fetch errors can echo request headers or credential fragments back
+
 # (httpx and some gateways include the Authorization line in exception text).
-# Anything that reaches a log line goes through redact_fetch_error first.
+
 _BEARER_TOKEN_RE = re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]{6,}")
 _API_KEY_TOKEN_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{4,}\b")
 _REDACTED_DETAIL_LIMIT = 200

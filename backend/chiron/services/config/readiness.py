@@ -55,18 +55,13 @@ READINESS_STATES: tuple[ReadinessState, ...] = (
 Severity = Literal["blocker", "warning", "suggestion"]
 SEVERITIES: tuple[Severity, ...] = ("blocker", "warning", "suggestion")
 
-#: States in which a capability is either running or one toggle away from it.
+
 USABLE_STATES: frozenset[str] = frozenset({"enabled_verified", "available_disabled"})
 
-#: Every stable reason code this module can attach to a row or a notice.
-#: The Settings UI carries one translated sentence per code, so a code that
-#: ships without an entry here (and there) reaches users as a raw identifier.
-#: ``tests/services/config/test_readiness.py`` walks this module's AST to keep
-#: the set honest; the four parser reasons come from engine readiness reports
-#: rather than from a literal in this file.
+
 DETAIL_CODES: frozenset[str] = frozenset(
     {
-        # Nothing to explain -- the row is running.
+
         "configuration_verified",
         "remote_endpoint_verified",
         "knowledge_base_ready",
@@ -74,7 +69,7 @@ DETAIL_CODES: frozenset[str] = frozenset(
         "tool_ready",
         "video_provider_ready",
         "coordination_ready",
-        # Catalog services
+
         "active_profile_not_selected",
         "active_profile_missing",
         "active_model_not_selected",
@@ -82,7 +77,7 @@ DETAIL_CODES: frozenset[str] = frozenset(
         "model_identifier_missing",
         "provider_not_selected",
         "required_credential_missing",
-        # Document parsers, including the engines' own readiness reasons
+
         "selected_parser_unavailable",
         "selected_parser_unreachable",
         "selected_parser_unknown",
@@ -94,27 +89,27 @@ DETAIL_CODES: frozenset[str] = frozenset(
         "update_required",
         "models_missing",
         "cli_missing",
-        # Knowledge bases
+
         "no_knowledge_base",
         "knowledge_base_building",
         "knowledge_base_needs_reindex",
         "rag_prerequisite_missing",
         "knowledge_base_not_ready",
-        # Visualizers
+
         "visualizer_disabled",
         "visualizer_not_installed",
         "visualizer_runtime_missing",
-        # Chat tools
+
         "tool_disabled",
         "tool_backend_not_configured",
         "enabled_tool_backend_failing",
         "tool_backend_unavailable",
-        # Video learning
+
         "video_provider_not_selected",
         "video_provider_not_configured",
         "selected_video_provider_not_configured",
         "selected_video_provider_unknown",
-        # Runtime coordination
+
         "coordination_not_selected",
         "redis_url_missing",
         "redis_unreachable",
@@ -124,15 +119,12 @@ DETAIL_CODES: frozenset[str] = frozenset(
     }
 )
 
-#: Reason codes that reach a parser row from an engine's readiness report.
+
 PARSER_REPORT_REASONS: frozenset[str] = frozenset(
     {"not_configured", "update_required", "models_missing", "cli_missing"}
 )
 
-#: Catalog services the install cannot do without.  Everything else -- speech,
-#: image and video generation, even web search -- is opt-in, and reporting it
-#: as a fault for being unset is how a readiness view turns into noise.
-#: ``embedding`` joins this set only once a knowledge base exists to need it.
+
 REQUIRED_CATALOG_SERVICES: frozenset[str] = frozenset({"llm"})
 
 _SERVICE_LABELS = {
@@ -157,11 +149,7 @@ _TOOL_LABELS = {
     "videogen": "Video generation tool",
 }
 
-#: Row labels this module writes itself, as opposed to names that come from
-#: user data (knowledge bases) or third-party catalogs (parser engines,
-#: visualizer manifests).  The Settings UI runs each through ``t()``, so these
-#: are the strings that need a locale entry to avoid an English row in a
-#: Chinese page.  ``tests/settings-readiness-i18n.test.ts`` enforces that.
+
 TRANSLATABLE_ROW_LABELS: frozenset[str] = frozenset(
     {
         "Chat model",
@@ -241,8 +229,7 @@ def catalog_service_rows(
         service = services.get(name) if isinstance(services.get(name), dict) else {}
         profiles = service.get("profiles") if isinstance(service.get("profiles"), list) else []
 
-        # A task reference selects a chat profile/model. Classify the selected
-        # model below with the same checks as every other catalog service.
+
         if name == "task" and service.get("mode") == "reference":
             selection = service.get("selection")
             selection = selection if isinstance(selection, dict) else {}
@@ -465,8 +452,8 @@ def document_parser_rows(
                 available=installed,
                 configured=ready,
                 verified=state == "enabled_verified",
-                # Uploads run through whichever engine is selected, so only
-                # that one is load-bearing; the rest are alternatives.
+
+
                 required=selected,
             )
         )
@@ -552,9 +539,8 @@ def visualizer_rows(
         installed = bool(entry.get("installed"))
         enabled = bool(entry.get("enabled"))
         runtime_available = not visualizer_id.startswith("manim_") or manim_available
-        # Installed visualizers are enabled by default, so "on but missing its
-        # runtime package" is the shape of a fresh install rather than a choice
-        # anyone made -- it reports as unavailable, not as a fault.
+
+
         if enabled and installed and runtime_available:
             state: ReadinessState = "enabled_verified"
             detail_code = "visualizer_ready"
@@ -762,8 +748,8 @@ def coordination_rows(
 
     notices: list[dict[str, str]] = []
     if memory_selected and redis_reachable:
-        # Advisory only: single-worker installs run fine on in-memory
-        # coordination, so this is an available upgrade, not a fault.
+
+
         notices.append(
             {
                 "code": "redis_available_but_memory_selected",
@@ -895,8 +881,8 @@ async def build_settings_readiness() -> dict[str, Any]:
     kb_names = manager.list_knowledge_bases() if manager else []
 
     rows: list[dict[str, Any]] = []
-    # An embedding model is dead weight until something needs to be indexed,
-    # and load-bearing the moment a knowledge base exists.
+
+
     catalog_rows = catalog_service_rows(
         get_model_catalog_service().load(),
         required_services=REQUIRED_CATALOG_SERVICES | ({"embedding"} if kb_names else set()),
@@ -920,10 +906,8 @@ async def build_settings_readiness() -> dict[str, Any]:
         try:
             parser = get_parser(engine_id)
             config = parser.resolve_config()
-            # Docling Serve is a complete backend in remote mode and does not
-            # require the local ``docling`` package.  The static engine catalog
-            # reports local-package availability, so refine the selected row
-            # with its effective mode before classifying it.
+
+
             if engine_id == selected_engine and bool(getattr(config, "is_remote", False)):
                 entry["available"] = True
             report = parser.is_ready(config)
@@ -936,9 +920,8 @@ async def build_settings_readiness() -> dict[str, Any]:
                     engine_id, parser, config
                 )
         except Exception:
-            # Keep the row fail-closed, but leave a trail: without this the
-            # UI only ever says "parser_probe_failed" and the real cause
-            # (permissions, import errors, ...) is unrecoverable.
+
+
             logger.warning("Parser readiness probe failed for %r", engine_id, exc_info=True)
             parser_readiness[engine_id] = {
                 "ready": False,

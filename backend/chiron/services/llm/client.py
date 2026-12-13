@@ -98,7 +98,7 @@ class LLMClient:
         self.config = config or get_llm_config()
         self.logger = logging.getLogger(__name__)
 
-        # Keep OPENAI_* env vars aligned for libraries that still read from env.
+
         if configure_env:
             self._setup_openai_env_vars()
 
@@ -110,7 +110,7 @@ class LLMClient:
 
         binding = getattr(self.config, "binding", "openai")
 
-        # Only set env vars for OpenAI-compatible bindings
+
         if binding in ("openai", "azure_openai", "gemini"):
             if api_key := self.config.get_api_key():
                 os.environ["OPENAI_API_KEY"] = api_key
@@ -177,7 +177,7 @@ class LLMClient:
         try:
             asyncio.get_running_loop()
         except RuntimeError:
-            # No running event loop -> safe to run synchronously.
+
             return asyncio.run(self.complete(prompt, system_prompt, history, **kwargs))
 
         raise RuntimeError(
@@ -231,9 +231,9 @@ def reset_llm_client() -> None:
     """Reset the singleton LLM client."""
     global _client
     _client = None
-    # The services-layer factory owns the actual SDK connection pools. Keep a
+
     # settings reload authoritative by retiring clients built from the old
-    # credentials/base URL as well as this legacy facade.
+
     from .provider_factory import reset_runtime_provider_pool
 
     reset_runtime_provider_pool()
@@ -242,5 +242,5 @@ def reset_llm_client() -> None:
 
         reset_agentic_client_pool()
     except ImportError:
-        # CLI-only/lightweight imports may never have loaded the agentic stack.
+
         pass

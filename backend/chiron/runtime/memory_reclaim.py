@@ -37,8 +37,8 @@ def cancel_idle_reclaim() -> None:
 
 def _release_if_idle(generation: int) -> tuple[int, bool]:
     global _last_idle_collection
-    # Check again in the worker, not just before to_thread: a new turn can
-    # arrive while the executor is queuing this maintenance job.
+
+
     with _activity_lock:
         if _active_turns or generation != _activity_generation:
             return 0, False
@@ -84,7 +84,7 @@ def interactive_memory_scope():
                 try:
                     loop = asyncio.get_running_loop()
                 except RuntimeError:
-                    loop = None  # An abandoned async generator can close at shutdown.
+                    loop = None
                 if loop is not None:
                     delay = max(
                         _IDLE_SECONDS,

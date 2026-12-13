@@ -15,9 +15,7 @@ from chiron.services.rag.factory import (
 
 logger = logging.getLogger(__name__)
 
-# Legacy fallback only — frozen at admin scope at import time. Production code
-# must enter through ``get_kb_config_service()`` (not used directly here, see
-# ``chiron/services/config/__init__.py``) which resolves the path lazily.
+
 DEFAULT_CONFIG_PATH = get_path_service().get_knowledge_bases_root() / "kb_config.json"
 
 
@@ -27,9 +25,8 @@ def _default_payload() -> dict[str, Any]:
             "default_kb": None,
             "rag_provider": DEFAULT_PROVIDER,
             "search_mode": "hybrid",
-            # Per-engine default retrieval mode, set from the engine cards
-            # (e.g. {"lightrag": "hybrid", "graphrag": "local"}). A KB's own
-            # ``search_mode`` still wins; this is the fallback for that engine.
+
+
             "provider_modes": {},
         },
         "knowledge_bases": {},
@@ -81,8 +78,7 @@ class KnowledgeBaseConfigService:
             raw_provider = config.get("rag_provider")
             config["rag_provider"] = normalize_provider_name(raw_provider)
 
-            # A KB indexed with an engine that no longer exists collapses to the
-            # default and must be rebuilt.
+
             if (
                 isinstance(raw_provider, str)
                 and raw_provider.strip()

@@ -55,7 +55,7 @@ def _read(storage, book_id):
 
 
 def _path(storage, book_id, name):
-    # Names originate in our plan, never a model or client-supplied path.
+
     if name in {"spine.json", "manifest.json"}:
         return storage.book_root(book_id) / name
     if name.startswith("pages/") and name.endswith(".json"):
@@ -77,8 +77,8 @@ def _write_files(storage, book_id, values):
 
 
 def recover_edits(storage, book_id):
-    # A process interrupted during a multi-file write leaves its rollback
-    # journal. Refuse unknown external changes instead of overwriting them.
+
+
     for path in (storage.book_root(book_id) / "edits").glob("*.json"):
         record = _read_json(path)
         if not record or record.get("status") not in {"applying", "undoing"}:
@@ -186,7 +186,7 @@ def preview_edit(storage, book_id, edit: BookEdit, *, source_session_id="", sour
             destination.page_ids.insert(min(edit.position, len(destination.page_ids)), page.id)
             page.chapter_id = destination.id
         else:
-            # Deep-dive children retain evidence; removing their parent would orphan them.
+
             if any(p.parent_page_id == page.id for p in pages.values()):
                 raise ValueError(
                     "Remove the dependent deep-dive pages before deleting this section"
@@ -316,7 +316,7 @@ def apply_edit(storage, book_id, edit_id, expected_revision, *, undo=False):
     record = _read_json(path)
     if not record or record.get("book_id") != book_id:
         raise ValueError("Edit not found")
-    # Repeat delivery is a receipt, never a repeated mutation.
+
     completed = "undone" if undo else "applied"
     if record["status"] == completed:
         return public_edit(record)

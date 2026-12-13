@@ -338,7 +338,7 @@ def _result_errors(message: Any) -> list[str]:
         raw = [raw]
     elif not isinstance(raw, list):
         return []
-    # Older or buggy emitters may put non-strings in the list.
+
     return [str(item).strip() for item in raw if isinstance(item, str) and item.strip()]
 
 
@@ -360,9 +360,6 @@ def _result_api_status(message: Any) -> int | None:
     return value if isinstance(value, int) else None
 
 
-# Why a failed turn ended. The CLI reports these in ``subtype``; ``errors[]``
-# is preferred when present, so this table is the fallback for frames that
-# carry the subtype only.
 _RESULT_FAILURES: dict[str, str] = {
     "error_max_turns": "the turn hit its maximum number of turns",
     "error_during_execution": "the CLI reported an error while running the turn",
@@ -391,7 +388,7 @@ def _result_detail(message: Any) -> str:
     text = _result_text(message).strip()
     subtype = _result_subtype(message)
     if text:
-        # Keep the CLI's wording first; the subtype is a machine-readable hint.
+
         return f"{text} ({subtype})" if subtype and subtype != "success" else text
     if subtype in _RESULT_FAILURES:
         return f"{_RESULT_FAILURES[subtype]} ({subtype})"
@@ -419,13 +416,8 @@ def _error_detail(message: Any, rejected_tool_errors: list[str] | None = None) -
         core = _rejection_core(error)
         if not core:
             continue
-        # The ``tool_result`` block usually wraps the sentence the CLI already
-        # put in ``errors[]`` (an ``Error: `` prefix around it), so a rejection
-        # whose text the detail already contains is the same fact, not new
-        # evidence. The comparison is one-way on purpose: a short ``errors[]``
-        # entry such as "Error" is contained in every rejection, and letting
-        # that direction win would drop the only mention of the tool that was
-        # actually refused.
+
+
         if core in detail:
             continue
         detail = f"{detail}; rejected tool call: {error}"

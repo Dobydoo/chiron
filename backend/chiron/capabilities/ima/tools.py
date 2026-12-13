@@ -28,13 +28,7 @@ from typing import Any
 from chiron.capabilities.ima.binding import ImaBinding, resolve_client, select_binding
 from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
 
-# The IMA service modules are imported lazily inside the methods that need them:
-# this module is imported while ``chiron.tools.builtin`` builds the global tool
-# table, and reaching into ``chiron.services.rag`` at import time would close
-# a cycle through the runtime tool registry.
 
-# Tool names mounted together when an IMA library is selected. Single source of
-# truth so the mount policy and the registration list can't disagree.
 IMA_TOOL_NAMES: tuple[str, ...] = (
     "ima_list",
     "ima_read",
@@ -43,7 +37,7 @@ IMA_TOOL_NAMES: tuple[str, ...] = (
     "ima_write_note",
 )
 
-# Injected by the capability: the turn's selected IMA libraries.
+
 BINDINGS_KWARG = "_ima_bindings"
 
 _KB_NAME_PARAM = ToolParameter(
@@ -72,7 +66,7 @@ def _note_sort(name: Any) -> int:
 class _ImaTool(BaseTool):
     """Shared binding resolution and uniform error handling for IMA tools."""
 
-    #: Writes re-check the user's write access to the knowledge base.
+
     writes = False
 
     async def execute(self, **kwargs: Any) -> ToolResult:
@@ -432,8 +426,6 @@ def _string_list(value: Any) -> list[str]:
     return urls
 
 
-# IMA's API refuses these; failing locally keeps the model from reporting a
-# confusing upstream error for something that was never going to work.
 _UNSUPPORTED_URL_MARKERS: tuple[str, ...] = (
     "bilibili.com/video/",
     "youtube.com/watch",

@@ -47,11 +47,6 @@ from .storage import BookStorage, get_book_storage
 logger = logging.getLogger(__name__)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Fingerprints
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def _hash_file(path: Path) -> str:
     """Content hash for a raw source document."""
     try:
@@ -64,9 +59,6 @@ def _hash_file(path: Path) -> str:
         return ""
 
 
-# Bumped whenever the formula below changes. A stored fingerprint carrying a
-# different scheme is not evidence of drift — it was computed a different way —
-# so detect_kb_drift re-baselines instead of marking every page stale.
 FINGERPRINT_SCHEME = "sha256-paths-v1"
 
 
@@ -117,10 +109,8 @@ def fingerprint_kb_documents(
         return {}
     entry = mgr.get_metadata(kb_name)
     if isinstance(entry, dict) and entry.get("type") == "kiwix":
-        # A connected archive has no raw/ directory.  Fingerprint the binding
-        # so Book can detect a changed server/ZIM pointer without hashing or
-        # copying a multi-GB archive.  Content changed behind the same pointer
-        # cannot be detected without a server-provided revision identifier.
+
+
         identity = f"{entry.get('server_url', '')}\0{entry.get('zim_name', '')}"
         return {"zim-archive": f"sha256:{hashlib.sha256(identity.encode()).hexdigest()}"}
     raw_dir = mgr.base_dir / kb_name / "raw"
@@ -141,11 +131,6 @@ def fingerprint_kb_documents_batch(
 ) -> dict[str, dict[str, str]]:
     mgr = manager or _current_manager()
     return {name: fingerprint_kb_documents(name, manager=mgr) for name in kb_names}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Drift report
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 @dataclass
@@ -189,28 +174,23 @@ def detect_kb_drift(
     opens a freshly-created book.
     """
     store = storage or get_book_storage()
-    # One walk over raw/: the coarse per-KB fingerprints are derived from the
-    # per-document map rather than recomputed from disk.
+
+
     current_documents = fingerprint_kb_documents_batch(book.knowledge_bases, manager=manager)
     current = {name: digest_documents(docs) for name, docs in current_documents.items()}
     stored = dict(book.kb_fingerprints or {})
     stored_documents = dict(book.kb_document_fingerprints or {})
 
     if not stored or _scheme_changed(stored):
-        # No baseline yet (brand-new or pre-fingerprinting book), or a baseline
-        # written by an older formula. Neither is evidence that the sources
-        # moved, and treating a scheme change as drift would mark every page in
-        # every existing book stale at once — which the refresh gate then
-        # refuses to clear until they are all recompiled.
+
+
         return KBDriftReport(
             book_id=book.id,
             has_drift=False,
             current_fingerprints=current,
         )
 
-    # Only flag *new* KBs that were actually selected for this book — we do
-    # not care about KBs the user added to their workspace but never linked
-    # to the book.
+
     new_kbs = [k for k in current if k not in stored and k in book.knowledge_bases]
     removed_kbs = [k for k in stored if k not in current and k in book.knowledge_bases]
     changed_kbs = [k for k, v in current.items() if k in stored and stored[k] and stored[k] != v]
@@ -273,13 +253,12 @@ def detect_kb_drift(
                 if changed_anchors:
                     page_impacted = True
                 elif len(known_anchors) != len(scoped):
-                    # At least one anchor cannot be resolved to a known raw
-                    # document. That unknown anchor may refer to the changed
-                    # file, so absence of a match is not evidence of safety.
+
+
                     page_impacted = True
                     fallback = True
-            # Removed KBs have no current refs. Scope when explicit KB names
-            # exist; otherwise preserve the conservative legacy behavior.
+
+
             for kb_name in removed_kbs:
                 scoped = [
                     anchor
@@ -412,9 +391,7 @@ def mark_drift_on_book(
     report = detect_kb_drift(book, storage=store, manager=manager)
     dirty = False
 
-    # Self-heal: when there's no drift but the book is missing a baseline
-    # fingerprint (legacy book / new book whose first compile hasn't finished)
-    # capture the baseline now so future runs have something to compare to.
+
     if (
         not report.has_drift
         and book.knowledge_bases
@@ -444,11 +421,6 @@ def mark_drift_on_book(
     if dirty:
         store.save_book(book)
     return report
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# log.md health check
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 _LOG_LINE = re.compile(r"^- `(?P<ts>[^`]+)` \*\*(?P<op>[^*]+)\*\* — (?P<msg>.+)$")
@@ -506,10 +478,7 @@ def scan_log_health(book_id: str, storage: BookStorage | None = None) -> LogHeal
         logger.warning(f"Could not read log {log_path}: {exc}")
         return report
 
-    # Only report repeated entries whose *operation* denotes a failure. Keying
-    # the failure test on the op (not the free-text message) avoids both false
-    # positives (a success whose message mentions "error"/"failure") and false
-    # negatives (a failure op whose message happens not to).
+
     repeated: list[dict[str, str | int]] = [
         {"signature": f"{op}:{msg}", "count": v}
         for (op, msg), v in counter.items()

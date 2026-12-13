@@ -81,5 +81,5 @@ def get_github_copilot_storage() -> GitHubCopilotStorage:
     from chiron.multi_user.paths import get_owner_secrets_dir
     from chiron.runtime.home import get_runtime_home
 
-    # Resolve the home per call: `init --home` can change it after paths was imported.
+
     return GitHubCopilotStorage(get_owner_secrets_dir(runtime_home=get_runtime_home()))

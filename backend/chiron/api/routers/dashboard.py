@@ -152,8 +152,8 @@ async def get_learning_index():
         ("watching", "reading", watching),
         ("practice", "chat", practice),
     ):
-        # Calling a route function directly bypasses its HTTP dependencies.
-        # Never load a source that the learner could not open individually.
+
+
         result[kind] = []
         owner = {"watching": "reading", "practice": "notebook"}.get(kind, kind)
         if not module_enabled(owner) or not learning_surface_allowed(surface):
@@ -186,14 +186,14 @@ async def get_source_library(kind: str, limit: int = 50, offset: int = 0, search
         raise HTTPException(404, "Unknown source library")
 
     if kind == "knowledge":
-        # The workspace's own knowledge bases plus the ones assigned to it.
+
         from chiron.multi_user.knowledge_access import list_visible_knowledge_bases
         from chiron.services.workspace.context import current_workspace_id
         from chiron.services.workspace.knowledge import parse_kb_id
 
         items = []
         for row in list_visible_knowledge_bases():
-            # Own bases carry a local id; assigned ones name their home store.
+
             parsed = parse_kb_id(str(row.get("id") or ""))
             origin = parsed[0] if parsed is not None else current_workspace_id()
             items.append(

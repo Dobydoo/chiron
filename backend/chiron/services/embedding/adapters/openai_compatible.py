@@ -82,7 +82,7 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
         if not isinstance(data, dict):
             raise ValueError(f"Embedding response is not a JSON object: type={type(data).__name__}")
 
-        # Some providers return HTTP 200 with {"error": ...} payload.
+
         if "error" in data:
             err = data.get("error")
             if isinstance(err, dict):
@@ -101,20 +101,20 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
             raise ValueError(f"Embedding provider returned error payload: {err}")
 
         candidates = []
-        # Standard OpenAI schema
+
         if isinstance(data.get("data"), list):
             candidates.append(data["data"])
-        # Common proxy schema
+
         if isinstance(data.get("embeddings"), list):
             candidates.append(data["embeddings"])
-        # Ollama /api/embeddings returns singular "embedding" as a flat vector
+
         if isinstance(data.get("embedding"), list):
             emb = data["embedding"]
             if emb and isinstance(emb[0], (int, float)):
                 candidates.append([emb])
             else:
                 candidates.append(emb)
-        # Nested result/output variants
+
         result = data.get("result")
         if isinstance(result, dict):
             if isinstance(result.get("data"), list):
@@ -132,14 +132,11 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
             if not c:
                 continue
             first = c[0]
-            # list of {"embedding":[...]}
+
             if isinstance(first, dict) and "embedding" in first:
                 if any(isinstance(item, dict) and "index" in item for item in c):
-                    # An explicit provider index identifies the input, not the
-                    # position of this row in the response array. Do not let a
-                    # partial/duplicate mapping silently attach vectors to the
-                    # wrong documents. Index-free proxy schemas retain their
-                    # historical positional behavior.
+
+
                     indices = [item.get("index") if isinstance(item, dict) else None for item in c]
                     if any(type(index) is not int for index in indices) or set(indices) != set(
                         range(len(c))
@@ -152,7 +149,7 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
                         for item in sorted(c, key=lambda item: item["index"])
                     ]
                 return [item.get("embedding") or [] for item in c if isinstance(item, dict)]
-            # list of vectors [[...], ...]
+
             if isinstance(first, list):
                 return [item for item in c if isinstance(item, list)]
 
@@ -179,19 +176,16 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
         return should_send_embedding_dimensions(
             binding=None,
             model=model_name,
-            # ``embed`` only calls this hook when a request dimension exists.
-            # Keep the historical one-argument override contract used by
-            # provider adapters such as Gemini.
+
+
             dimension=self.dimensions or 1,
             send_dimensions=self.send_dimensions,
         )
 
     def _build_payload(self, request: EmbeddingRequest) -> dict[str, Any]:
         """Build provider parameters independently of the shared HTTP transport."""
-        # Multimodal: pass `contents` through as `input` only for model names
-        # that clearly advertise image/vision embedding support. This prevents
-        # image indexing from accidentally hitting ordinary text-embedding
-        # models just because the provider family has some multimodal models.
+
+
         model = request.model or self.model
         if request.contents and not looks_like_multimodal_embedding_model(model):
             raise ValueError(
@@ -204,20 +198,12 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
             "input": input_payload,
             "model": model,
         }
-        # `encoding_format` is opt-in: omit it by default (request default is
-        # None) because several OpenAI-compatible gateways (e.g. SiliconFlow)
-        # reject the param with HTTP 400. Only forward an explicit choice.
-        # Do not add a default here for the gateways that require the param —
-        # that trades #934 for #651. The retry below recovers those from the
-        # provider's own refusal, leaving every working config untouched.
+
+
         if request.encoding_format:
             payload["encoding_format"] = request.encoding_format
 
-        # `dimensions` is opt-in. The user's `send_dimensions` flag wins when set
-        # explicitly (True/False); otherwise we fall back to a model-family
-        # heuristic since only OpenAI's text-embedding-3* family officially
-        # supports the param — other providers (e.g. Qwen text-embedding-v4 via
-        # litellm gateway) return HTTP 400 if we send it.
+
         dim_value = request.dimensions or self.dimensions
         if dim_value and self._should_send_dimensions(model):
             payload["dimensions"] = dim_value
@@ -233,8 +219,7 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
         model = request.model or self.model
         payload = self._build_payload(request)
 
-        # URL transparency: hit `base_url` verbatim. Azure's `?api-version=...`
-        # is a query param (not a path component) so we still append it.
+
         url = self.base_url
         if self.api_version:
             if "?" not in url:
@@ -252,9 +237,8 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
         )
         last_exc: Exception | None = None
         rate_limit_retries = 0
-        # 槽位必须 > 限流重试上限：429 的 continue 也消耗 attempt，若循环
-        # 先耗尽而 last_exc 仍为 None，会静默落到循环外的 data 引用上
-        # （UnboundLocalError）。多给 4 个槽位兜住 8 轮限流 + 网络重试。
+
+
         for attempt in range(1 + max(self._MAX_RETRIES, 10)):
             try:
                 async with httpx.AsyncClient(
@@ -262,14 +246,12 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
                 ) as client:
                     response = await client.post(url, json=payload, headers=headers)
 
-                    # Handle rate limiting (429) with retry
+
                     if response.status_code == 429:
                         if self._key_pool:
                             self._key_pool.mark_429(api_key)
-                        # 滑动窗口 429 是瞬态的：长跑（全库 reindex 数小时）里
-                        # 单次 429 不该报废整跑。最多 8 轮，每轮等窗口滑过
-                        # （Retry-After 优先，无头保守 60s）。月度额度耗尽的
-                        # 429 会连挂 8 轮后仍然 raise，不会无限空转。
+
+
                         if rate_limit_retries < 8:
                             rate_limit_retries += 1
                             retry_after = parse_retry_after_seconds(
@@ -279,8 +261,8 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
                             try:
                                 api_key = self._auth_api_key()
                             except RuntimeError:
-                                # 池内 key 全在冷却（KeyPool 冷却 60s）。
-                                # 等冷却期过后再取一次；仍取不到才认输。
+
+
                                 await asyncio.sleep(65)
                                 api_key = self._auth_api_key()
                             self._set_auth_header(headers, api_key)
@@ -317,9 +299,7 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
                             provider=self.PROVIDER_NAME,
                         )
 
-                    # A 2xx response with non-JSON body usually means the
-                    # endpoint/model pairing is wrong or a gateway routed us to
-                    # an HTML page. Surface that as structured diagnostics.
+
                     try:
                         data = response.json()
                     except (json.JSONDecodeError, ValueError) as exc:
@@ -355,11 +335,8 @@ class OpenAICompatibleEmbeddingAdapter(BaseEmbeddingAdapter):
                         ) from exc
                 break
             except httpx.TransportError as exc:
-                # httpx.TransportError covers all transient transport-layer
-                # failures: ConnectError, ReadError, WriteError, ConnectTimeout,
-                # ReadTimeout, WriteTimeout, PoolTimeout, RemoteProtocolError, etc.
-                # Retrying any of these with backoff is safe and obviates the
-                # need to keep extending an explicit allow-list.
+
+
                 last_exc = exc
                 if attempt < self._MAX_RETRIES:
                     wait = self._RETRY_BACKOFF * (2**attempt)

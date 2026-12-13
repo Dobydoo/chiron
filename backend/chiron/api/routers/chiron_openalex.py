@@ -59,13 +59,7 @@ router = APIRouter(
     dependencies=[Depends(library_guard())],
 )
 
-# ── Download progress registry (Job 9) ────────────────────────────
-# The /download endpoint streams the PDF in chunks; this in-memory
-# per-user registry records bytes received / total (from the source's
-# Content-Length when it sends one) so the Library window can show
-# HONEST progress: a percent only when the total is known, otherwise
-# running bytes with an indeterminate bar. Finished records are kept
-# for two minutes so the panel can show done/failed states.
+
 _downloads: dict[str, dict[str, dict[str, Any]]] = {}
 _DL_KEEP_SECONDS = 120.0
 
@@ -113,8 +107,8 @@ async def openalex_downloads(
 
 
 OPENALEX_BASE = "https://api.openalex.org"
-# Polite-pool identification for the keyless OpenAlex API. Installers
-# can set OPENALEX_MAILTO to their own contact address.
+
+
 OPENALEX_MAILTO = os.environ.get("OPENALEX_MAILTO", "chiron@example.com")
 _USER_AGENT = f"Chiron/0.1.0 (mailto:{OPENALEX_MAILTO})"
 _SELECT = (
@@ -125,22 +119,15 @@ _SELECT = (
 MAX_PDF_BYTES = 64 * 1024 * 1024
 _SEARCH_TIMEOUT = 25.0
 _PDF_TIMEOUT = 120.0
-# One publisher host can stall or refuse while its mirror works
-# (e.g. IOP's own PDF endpoint hangs but the arXiv mirror answers),
-# so each candidate URL gets its own read budget.
+
+
 _PER_URL_READ_TIMEOUT = 30.0
 
-# TLS context trusting the OS certificate store. httpx's default
-# (certifi) does not include this host's egress-proxy CA, so PDF
-# hosts reached through the egress MITM fail there; the OS store
-# (which curl also uses) does include it, and still trusts the
-# public roots for hosts that are passed through unmodified.
+
 import ssl as _ssl
 
 _SSL_CONTEXT = _ssl.create_default_context()
 
-
-# ── OpenAlex access ───────────────────────────────────────────────────────
 
 def _openalex_base() -> str:
     import os
@@ -157,10 +144,8 @@ async def _openalex_get(path: str, params: dict[str, Any]) -> dict[str, Any]:
     """
     q = dict(params)
     q["mailto"] = OPENALEX_MAILTO
-    # Registered API key (env OPENALEX_API_KEY, loaded from the unit's
-    # EnvironmentFile) moves the quota off the shared keyless per-IP
-    # budget. Keyless still works as fallback when the env is empty.
-    # The key value is a credential: never logged, never returned.
+
+
     import os as _os
 
     _api_key = (_os.environ.get("OPENALEX_API_KEY") or "").strip()
@@ -176,8 +161,8 @@ async def _openalex_get(path: str, params: dict[str, Any]) -> dict[str, Any]:
         _log.warning("OpenAlex request failed: %s", exc)
         raise HTTPException(status_code=502, detail="OpenAlex tidak terjangkau") from exc
     if resp.status_code == 403 and "not_activated" in resp.text:
-        # The registered key is being sent (proof of installation) but
-        # the user has not clicked OpenAlex's activation link yet.
+
+
         raise HTTPException(
             status_code=403,
             detail="Kunci OpenAlex terpasang tapi belum diaktivasi; klik tautan aktivasi di email OpenAlex dulu",
@@ -286,14 +271,12 @@ def normalize_work(work: dict[str, Any]) -> dict[str, Any]:
         "cited_by_count": int(work.get("cited_by_count") or 0),
         "is_oa": bool(oa.get("is_oa")),
         "has_pdf": bool(_oa_pdf_url(work)),
-        # OpenAlex carries no cover art; the journal PDF's first
-        # page becomes the cover thumbnail at ingest instead.
+
+
         "cover_url": "", 
         "abstract": reconstruct_abstract(work.get("abstract_inverted_index")),
     }
 
-
-# ── reference metadata sidecar ────────────────────────────────────────────
 
 def _refs_path(user_id: str):
     return _user_dir(user_id) / "library-refs.json"
@@ -324,11 +307,8 @@ async def _refs_pruned(user_id: str) -> dict[str, Any]:
             alive[file_id] = ref
         else:
             changed = True
-    # Backfill covers for items downloaded before cover_url was
-    # stored: derive the source cover from the book_key reference
-    # (metadata only, the book itself is never re-downloaded), or
-    # point at an already-rendered local thumbnail. Written once;
-    # later reads see cover_url and skip this entirely.
+
+
     for file_id, ref in alive.items():
         if isinstance(ref, dict) and not str(ref.get("cover_url") or ""):
             derived = derive_source_cover_url(ref) or (
@@ -368,8 +348,6 @@ def _work_key(openalex_id: str, doi: str) -> list[str]:
         keys.append(f"doi:{doi.lower()}")
     return keys
 
-
-# ── search ────────────────────────────────────────────────────────────────
 
 @router.get("/search")
 async def openalex_search(
@@ -419,8 +397,6 @@ async def openalex_search(
         "per_page": per_page,
     }
 
-
-# ── ingest ────────────────────────────────────────────────────────────────
 
 class WorkBody(BaseModel):
     openalex_id: str
@@ -472,19 +448,16 @@ async def _ingest(
 
     store = _fl.get_file_library_store()
     entry = await store.add_file(data=data, filename=filename, mime_type=mime)
-    # Through the shared storage layer, exactly like a manual upload:
-    # with a healthy R2 config the durable copy moves to the bucket
-    # (and the KB mirror below then reads it back through the layer).
+
+
     try:
         from chiron.api.routers.chiron_storage import place_library_doc
 
         await place_library_doc(payload.user_id, entry, data)
     except Exception:
         _log.exception("Storage placement failed for OpenAlex ingest %s", filename)
-    # Cover: keep the source cover when the ref carries one (Cari
-    # Buku); otherwise render the thumbnail once from the bytes
-    # already in memory (journal PDF first page, EPUB cover image)
-    # and cache it, so opening the Library never pays for it.
+
+
     ref = dict(ref)
     if not str(ref.get("cover_url") or "") and mime in (
         "application/pdf", "application/epub+zip",
@@ -548,20 +521,8 @@ async def openalex_download(
             status_code=422,
             detail="Karya ini tidak punya PDF open access resmi; simpan sebagai referensi saja",
         )
-    # Download the PDF from the official OA locations OpenAlex
-    # reports, reporting byte progress to the registry as chunks
-    # arrive. Candidates are tried in order: a publisher host that
-    # stalls, refuses, or serves a non-PDF falls through to the next
-    # mirror instead of failing the whole download. Each URL gets
-    # its own read budget so one dead host cannot eat the whole
-    # timeout; TLS uses the OS store (see _SSL_CONTEXT). A transient
-    # transport failure (timeout, dropped connection) is retried
-    # ONCE per URL before moving on — the 19:40-19:53 WIB log shows
-    # several single-candidate works dying exactly that way
-    # (ReadTimeout, RemoteProtocolError) while a later retry of a
-    # different work from the same session succeeded. Failures name
-    # the host and the reason, so the toast says which publisher
-    # refused instead of a bare "failed".
+
+
     _dl_start(payload.user_id, openalex_id, norm["title"] or openalex_id)
     try:
         data: bytes | None = None
@@ -613,7 +574,7 @@ async def openalex_download(
                                 )
                     break
                 except httpx.TimeoutException as exc:
-                    # repr, not str: some timeout errors stringify empty.
+
                     _log.warning("OA PDF download failed (%s): %r", pdf_url, exc)
                     last_error = (
                         f"Sumber PDF ({host}) tidak merespons tepat waktu"

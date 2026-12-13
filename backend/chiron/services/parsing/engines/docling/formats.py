@@ -17,9 +17,7 @@ from .._versions import package_version
 
 MIN_DOCLING_VERSION = "2.148.0"
 
-# Source: docling.datamodel.base_models.FormatToExtensions in Docling 2.148.0.
-# Extensions are normalized to lower case and include the leading dot.  This
-# deliberately includes compound suffixes such as .dclg.xml and .tar.gz.
+
 DOCLING_2_148_0_FORMATS = frozenset(
     {
         ".afp",

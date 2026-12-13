@@ -18,7 +18,7 @@ import httpx
 
 # Auth header styles understood by the generation adapters.
 AUTH_BEARER = "bearer"  # Authorization: Bearer <key>  (OpenAI, Volcengine, gateways)
-AUTH_API_KEY_HEADER = "api_key_header"  # api-key: <key>  (Azure OpenAI)
+AUTH_API_KEY_HEADER = "api_key_header"
 
 
 class GenerationProviderError(RuntimeError):

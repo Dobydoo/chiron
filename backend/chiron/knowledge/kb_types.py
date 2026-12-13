@@ -56,50 +56,31 @@ from __future__ import annotations
 
 from typing import Any
 
-# A connected Obsidian vault: a pointer (``vault_path``) to a folder of
-# Markdown the user already owns. No index, no embeddings — the Obsidian
-# capability navigates the live files. See ``capabilities/obsidian``.
+
 OBSIDIAN_KB_TYPE = "obsidian"
 
-# A linked engine index: a pointer (``external_path``) to a folder that already
-# contains a self-contained index built by one of our local providers. We mount
-# it in place and retrieve via the bound provider — no copy, no re-index.
+
 LINKED_KB_TYPE = "linked"
 
-# A connected subagent: a pointer to a local agent CLI (Claude Code / Codex).
-# No path on disk — ``agent_kind`` names the backend, optional ``cwd`` is the
-# working directory. Driven live via ``consult_subagent``; never indexed.
+
 SUBAGENT_KB_TYPE = "subagent"
 
-# A connected external LightRAG server: a pointer (``server_url`` + optional
-# ``api_key``) to a standalone LightRAG instance the user runs. No path on disk
-# and no local index — retrieval is offloaded over HTTP to the server's
-# ``/query`` endpoint by the ``lightrag-server`` provider.
+
 LIGHTRAG_SERVER_KB_TYPE = "lightrag_server"
 
-# A connected Tencent IMA knowledge base: a pointer (``client_id`` + ``api_key``
-# + ``knowledge_base_id``) to a library the user curates in IMA. No path on disk
-# and no local index — retrieval is offloaded over HTTPS to IMA's
-# ``search_knowledge`` OpenAPI by the ``ima`` provider.
+
 IMA_KB_TYPE = "ima"
 
-# A connected Tencent WeKnora knowledge base. The external service owns both
-# indexing and document management; Chiron only stores retrieval credentials.
+
 WEKNORA_KB_TYPE = "weknora"
 
-# A connected MarginNote 4 library: a pointer (``device_id`` + optional
-# ``server_url``) to the user's MN4 study data synced via the official Add-on
-# API. No path on disk and no local index — MN4 objects land in a dedicated
-# SQLite store and are navigated by the MarginNote capability's own tools.
-# See ``capabilities/marginnote4``.
+
 MARGINNOTE4_KB_TYPE = "marginnote4"
 
-# One archive served by kiwix-serve.  The server owns the ZIM and its index;
-# Chiron stores only its URL and ZIM name.
+
 KIWIX_KB_TYPE = "kiwix"
 
-# Every pointer/connected KB type. Membership here is what makes the manager
-# skip the index pipeline, the orphan prune and the embedding reconcile.
+
 CONNECTED_KB_TYPES = frozenset(
     {
         OBSIDIAN_KB_TYPE,
@@ -114,12 +95,6 @@ CONNECTED_KB_TYPES = frozenset(
 )
 
 
-# Connected kinds the ``rag`` tool cannot retrieve from: an Obsidian vault has no
-# index at all (its capability navigates the live files) and a subagent is not a
-# document collection. The other connected kinds ARE retrievable — ``linked``
-# mounts an index built elsewhere, while ``lightrag_server`` and ``ima`` offload
-# retrieval over HTTP — so "connected" must never be used as a synonym for
-# "unsearchable" (it once cost Book generation every one of those sources).
 NON_RETRIEVABLE_KB_TYPES = frozenset({OBSIDIAN_KB_TYPE, SUBAGENT_KB_TYPE, MARGINNOTE4_KB_TYPE})
 
 

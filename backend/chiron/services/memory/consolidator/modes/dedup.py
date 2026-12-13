@@ -200,9 +200,6 @@ async def _run_dedup_inner(
     )
 
 
-# ── Helpers ─────────────────────────────────────────────────────────────
-
-
 def _path_for(layer: str, key: str):
     if layer == "L2":
         return paths.l2_file(key)  # type: ignore[arg-type]

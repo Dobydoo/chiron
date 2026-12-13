@@ -38,14 +38,14 @@ class TestShortGrading:
         assert grade_answer("photosynthesis", "photosynthesis", "short") is True
 
     def test_short_fuzzy_pass(self):
-        # "photosynthesi" vs "photosynthesis" — high similarity
+
         assert grade_answer("photosynthesi", "photosynthesis", "short") is True
 
     def test_short_fuzzy_fail(self):
         assert grade_answer("completely different", "photosynthesis", "short") is False
 
     def test_short_long_expected_no_fuzzy(self):
-        long_expected = "a" * 31  # >30 chars, no fuzzy
+        long_expected = "a" * 31
         assert grade_answer(long_expected, long_expected, "short") is True
         assert grade_answer("something else entirely", long_expected, "short") is False
 
@@ -131,14 +131,14 @@ class TestGradeAndRecordFailClosed:
             knowledge_point_id="kp1",
             module_id="m1",
             user_answer="anything plausible",
-            expected_answer="",  # missing expected -> fail-closed
+            expected_answer="",
         )
 
         assert result is False
         assert len(progress.quiz_attempts) == 1
         attempt = progress.quiz_attempts[0]
         assert attempt.is_correct is False
-        # Non-blank wrong answer is an application error and opens an error record.
+
         assert attempt.error_type is ErrorType.APPLICATION_ERROR
         assert len(progress.error_records) == 1
         assert progress.error_records[0].status == "active"
@@ -176,7 +176,7 @@ class TestGradeAndRecordFailClosed:
         assert result is True
         assert progress.quiz_attempts[0].is_correct is True
         assert progress.quiz_attempts[0].error_type is None
-        # A single correct attempt is capped at low confidence (0.5), never 1.0.
+
         assert progress.mastery_levels["kp1"] == 0.5
         assert progress.error_records == []
 
@@ -184,7 +184,7 @@ class TestGradeAndRecordFailClosed:
         service = LearningService(LearningStore(root=tmp_path))
         progress = _progress_with_kp()
 
-        # First a wrong answer opens an error record...
+
         service.grade_and_record(
             progress,
             question_id="q1",
@@ -195,7 +195,7 @@ class TestGradeAndRecordFailClosed:
         )
         assert progress.error_records[0].status == "active"
 
-        # ...then a correct retry graduates it.
+
         service.grade_and_record(
             progress,
             question_id="q1",
@@ -242,7 +242,7 @@ class TestGradeAndRecordFailClosed:
             scheduler=scheduler,
         )
 
-        # A repetition state was created and the review queue rebuilt from it.
+
         assert "kp1" in progress.repetition_states
         assert len(progress.review_queue) == 1
         assert progress.review_queue[0].knowledge_point_id == "kp1"

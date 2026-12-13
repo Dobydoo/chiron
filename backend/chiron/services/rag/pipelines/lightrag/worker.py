@@ -37,7 +37,7 @@ def _worker_loop() -> asyncio.AbstractEventLoop:
     with _WORKER_LOOP_LOCK:
         pid = os.getpid()
         if _WORKER_PID != pid:
-            # A fork inherits Python globals, but not the worker's thread.
+
             _WORKER_LOOP = None
             _WORKER_THREAD = None
             _WORKER_PID = pid
@@ -52,7 +52,7 @@ def _worker_loop() -> asyncio.AbstractEventLoop:
             _WORKER_LOOP = loop
             _WORKER_THREAD = thread
         elif _WORKER_THREAD is None or not _WORKER_THREAD.is_alive():
-            # A new loop in this process would reuse locks bound to the old one.
+
             raise RuntimeError("LightRAG worker loop stopped; restart Chiron.")
         return _WORKER_LOOP
 
@@ -98,7 +98,7 @@ class _WorkerLoopController:
         try:
             loop.call_soon_threadsafe(task.cancel)
         except RuntimeError:
-            # The worker loop failed between the snapshot and the signal.
+
             pass
 
 
@@ -208,12 +208,12 @@ async def run_in_worker_loop(
             finished.set_exception(exc)
 
     worker_loop.call_soon_threadsafe(submit)
-    # run_coroutine_threadsafe's Future becomes cancelled before its coroutine
-    # finishes cleanup. This completion Future resolves only after job exits.
+
+
     worker = asyncio.wrap_future(finished)
     try:
-        # Shielding keeps request cancellation from cancelling the completion
-        # signal. The owner waits for the worker's cleanup below.
+
+
         return await asyncio.shield(worker)
     except asyncio.CancelledError:
         bridge.cancel()
@@ -225,13 +225,13 @@ async def run_in_worker_loop(
                 remaining = max(deadline - owner_loop.time(), 0.0)
                 await asyncio.wait({worker}, timeout=remaining)
             except asyncio.CancelledError:
-                # Repeated cancellation still must not strand the worker on a
-                # request scheduled back to this owner loop.
+
+
                 bridge.cancel()
                 controller.cancel()
         if not worker.done():
-            # Stopping this loop would strand unrelated jobs and leave locks
-            # bound to a stopped loop. Wait for confirmed cleanup instead.
+
+
             logger.error(
                 "LightRAG worker did not stop within %.1fs; waiting for confirmed cleanup",
                 grace,
@@ -242,7 +242,7 @@ async def run_in_worker_loop(
                 except asyncio.CancelledError:
                     bridge.cancel()
                     controller.cancel()
-        # Retrieve the terminal exception so the completion Future never emits
+
         # an "exception was never retrieved" warning.  The caller's
         # cancellation remains authoritative.
         try:

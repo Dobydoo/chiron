@@ -20,9 +20,7 @@ from chiron.services.videogen.config import VideogenConfig
 
 logger = logging.getLogger(__name__)
 
-# Same shape as the image adapter: the submit route is
-# ``video-generation/video-synthesis``. Without the trailing segment the
-# gateway answers 400 "task can not be null".
+
 _SUBMIT_PATH = "services/aigc/video-generation/video-synthesis"
 
 _SIZES_BY_TIER = {
@@ -140,8 +138,7 @@ class DashScopeVideogenAdapter(BaseVideogenAdapter):
         resolution = config.resolution.strip().lower()
         ratio = config.aspect_ratio.strip() or "16:9"
 
-        # Settings has a shared resolution field: accept either its usual tier
-        # ("720p") or DashScope's exact width*height form.
+
         for tier, sizes in _SIZES_BY_TIER.items():
             if resolution in sizes.values():
                 if config.aspect_ratio and sizes.get(ratio) != resolution:

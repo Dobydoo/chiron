@@ -29,9 +29,6 @@ from chiron.services.memory.snapshot.entity import Entity
 logger = logging.getLogger(__name__)
 
 
-# ── Update-mode helpers ─────────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class ExtractedFact:
     """One fact pulled by the LLM during update mode."""
@@ -91,7 +88,7 @@ def refs_in_chunk_l3(
     drew from. The render emits one ``### surface: <name>`` header per
     surface block; we collect every header visible in the chunk text.
     """
-    del entries_by_surface  # surface list is derived from the rendered text
+    del entries_by_surface
     return {m.group(1) for m in _L3_SURFACE_HEADER_RE.finditer(chunk_text)}
 
 
@@ -163,13 +160,7 @@ def validate_fact_refs(
     return _dedupe([_normalize_allowed_ref(ref, allowed) or ref for ref in fact.refs]), None
 
 
-# ── Rendering: traces → concatenated text ───────────────────────────────
-
-
 _ENTITY_HEADER_FMT = "=== {marker} ==="
-# ``_L2_ENTRY_HEADER_FMT`` and ``_l2_entry_marker`` are no longer used:
-# the L3 input is text-only, so no L2-entry markers are emitted. They
-# would have been ``"=== @l2 m_xxx ==="``.
 
 
 def render_traces_for_concat(entities: list[Entity], *, surface: str) -> str:
@@ -218,15 +209,11 @@ def render_l2_entries_for_concat(
             continue
         blocks.append(f"### surface: {surface}")
         for entry in entries:
-            # Section is kept (it shapes synthesis) but emitted as a
-            # parenthetical tag rather than a structured field, so the
-            # model treats it as context, not a citation hook.
+
+
             tag = f"[{entry.section}] " if entry.section else ""
             blocks.append(f"- {tag}{entry.text}")
     return "\n\n".join(blocks)
-
-
-# ── Audit-mode helpers ──────────────────────────────────────────────────
 
 
 def annotate_l2_line_with_evidence(
@@ -296,9 +283,6 @@ def annotate_l3_line_with_evidence(
     return "\n".join(lines)
 
 
-# ── Internals ───────────────────────────────────────────────────────────
-
-
 def _entity_marker(surface: str, entity_id: str) -> str:
     return f"@entity {surface}:{entity_id}"
 
@@ -340,8 +324,8 @@ def _has_ref_suffix(candidate: str, allowed_ref: str) -> bool:
     prefix = candidate[: -len(allowed_ref)]
     if not prefix:
         return True
-    # Common hallucinated forms: "Title:chat:id", "Title?chat:id",
-    # "[^m_id]". Do not accept alnum/underscore adjacency.
+
+
     return prefix[-1] in {":", "：", "?", "？", "#", "/", "|", " ", "\t", "\n", "^"}
 
 

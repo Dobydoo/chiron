@@ -6,14 +6,6 @@ import { relTime, useShell } from './wm'
 import { tr, useT, type Lang, type StringKey, type TFunc } from './i18n'
 import { noteLockedResponse } from './privacy'
 
-// Email app (M3, multi-account Nov 2026): several IMAP/SMTP accounts
-// per user, one active at a time (switcher in the toolbar; the account
-// list itself lives in Settings, see emailAccount.tsx + settings.tsx);
-// this window only reads the mailbox of the active account. While no
-// account is connected it shows an inert mailbox skeleton with a card
-// that jumps to Settings.
-// Backend: /api/chiron/email/* (fork router chiron_email.py).
-
 interface MailSummary {
   uid: string
   from: string
@@ -39,8 +31,7 @@ async function reqJson<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { credentials: 'include', ...init })
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
   if (!r.ok) {
-    // A lapsed privacy grant surfaces as the PIN pad (the gate
-    // re-renders), not as a bare "Request failed".
+
     if (noteLockedResponse(r.status, d)) throw new Error(tr('common.requestFailed'))
     throw new Error(typeof d.detail === 'string' ? d.detail : tr('common.requestFailed'))
   }
@@ -70,9 +61,6 @@ function folderRank(name: string): number {
   return 5
 }
 
-/** Rail icon per folder, from the app's icon vocabulary. System
- *  report folders (DMARC / TLSRPT) get the shield; anything unknown
- *  falls back to a plain mail icon. */
 export function folderIcon(name: string): IconName {
   const n = name.toLowerCase()
   if (n === 'inbox') return 'inbox'
@@ -85,11 +73,6 @@ export function folderIcon(name: string): IconName {
   return 'mail'
 }
 
-// One folder as the backend reports it: `id` is the real IMAP path
-// (message calls keep working), `kind` comes from the server's
-// special-use attributes. Gmail accounts render by kind (localized
-// names, Gmail's own order, labels last); other accounts keep the
-// raw-name rendering they have always had.
 export interface MailFolder {
   id: string
   name: string
@@ -113,12 +96,6 @@ function folderKindIcon(kind: string): IconName {
     default: return 'folder'
   }
 }
-
-// ── Empty skeleton (no account connected) ─────────────────────────────────
-// The connected mailbox's layout, inert: folder rail, message list and
-// reading pane rendered as muted placeholders, with one centered card
-// whose button jumps to the Settings Email section. No data, nothing
-// clickable except that button.
 
 function skelFolders(t: TFunc): Array<{ label: string; icon: IconName }> {
   return [
@@ -182,13 +159,6 @@ function EmailSkeleton({ onConnect }: { onConnect: () => void }) {
     </div>
   )
 }
-
-// ── Message body ──────────────────────────────────────────────────────────
-// HTML mail is rendered formatted: sanitized with DOMPurify (the same
-// library the Chat pipeline uses) plus an explicit ban on interactive
-// and embedding tags. Remote images are blocked by default so senders
-// cannot track opens silently; a per-message button loads them.
-// Plain-text mail is rendered as-is with URLs turned into real links.
 
 function sanitizeEmailHtml(raw: string): string {
   return DOMPurify.sanitize(raw, {
@@ -258,11 +228,6 @@ function MailBody({ body, html }: { body: string; html: string | null }) {
   return <div className="email-plain">{linkify(body || t('email.emptyBody'))}</div>
 }
 
-// ── Compose ───────────────────────────────────────────────────────────────
-
-// Recipient field with address suggestions from the synced Google
-// contacts: typing filters the address book, picking a suggestion
-// completes the address being typed (earlier recipients stay put).
 function RecipientInput({ value, onChange, placeholder, required }: {
   value: string
   onChange: (v: string) => void
@@ -399,8 +364,6 @@ function Compose({ onDone, onCancel }: { onDone: () => void; onCancel: () => voi
   )
 }
 
-// ── Mailbox ───────────────────────────────────────────────────────────────
-
 export function EmailApp() {
   const { t, lang } = useT()
   const { openApp } = useShell()
@@ -415,11 +378,7 @@ export function EmailApp() {
   const [listErr, setListErr] = useState('')
   const [current, setCurrent] = useState<MailFull | null>(null)
   const [reading, setReading] = useState(false)
-  // Server-side paging of the message list: the folder can hold
-  // tens of thousands of messages, so the list moves in pages and
-  // the backend's total drives the pager. Page + page size live in
-  // refs too, so the loader never goes stale; the page size is a
-  // per-user localStorage preference (default 15).
+
   const PAGE_SIZES = [10, 15, 25, 50]
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
@@ -452,21 +411,12 @@ export function EmailApp() {
 
   useEffect(() => { void loadAccount() }, [loadAccount])
 
-  // The account is managed in Settings: when it is connected, edited or
-  // disconnected there, Settings dispatches chiron-email-changed and this
-  // window re-reads its status (mailbox appears / skeleton returns)
-  // without waiting for a remount. Minimizing also unmounts the window,
-  // so a restore re-reads the status via the mount effect above anyway.
   useEffect(() => {
     const onChanged = () => void loadAccount()
     window.addEventListener('chiron-email-changed', onChanged)
     return () => window.removeEventListener('chiron-email-changed', onChanged)
   }, [loadAccount])
 
-  // Jump to Settings, Email section: stash the target in a pending
-  // marker (Settings may mount only after openApp, mirroring the
-  // chiron-load-session pattern), open/focus the window, then fire the
-  // event for an already-mounted Settings.
   const goSettingsEmail = useCallback(() => {
     const w = window as unknown as { __chironPendingSettingsSection?: string }
     w.__chironPendingSettingsSection = 'email'
@@ -474,8 +424,6 @@ export function EmailApp() {
     window.dispatchEvent(new CustomEvent('chiron-settings-goto', { detail: 'email' }))
   }, [openApp ])
 
-  // Gmail accounts get the normalized treatment (kind names + Gmail
-  // order); every other account keeps the raw-name list it has today.
   const isGmailAccount = account?.oauth_provider === 'google'
     || (account?.imap_host ?? '').toLowerCase() === 'imap.gmail.com'
 
@@ -524,15 +472,12 @@ export function EmailApp() {
   const applyPerPage = (v: number) => {
     perPageRef.current = v
     setPerPage(v)
-    try { localStorage.setItem(perPageKeyRef.current, String(v)) } catch { /* storage unavailable */ }
+    try { localStorage.setItem(perPageKeyRef.current, String(v)) } catch {  }
     pageRef.current = 1
     setPage(1)
     void loadMessages(folder)
   }
 
-  // The page-size preference is stored per Chiron user; resolve the
-  // username once, then adopt the stored value (reloading page 1 if
-  // it differs from the default the first paint used).
   useEffect(() => {
     let dead = false
     void reqJson<{ username?: string | null }>('/api/auth/status').then((s) => {
@@ -547,7 +492,7 @@ export function EmailApp() {
           setPage(1)
           void loadMessages(folder)
         }
-      } catch { /* storage unavailable */ }
+      } catch {  }
     }).catch(() => undefined)
     return () => { dead = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -562,15 +507,13 @@ export function EmailApp() {
   useEffect(() => {
     if (account?.configured && view === 'mail') {
       setCurrent(null)
-      // A different folder or account always starts at page 1.
+
       pageRef.current = 1
       setPage(1)
       void loadMessages(folder)
     }
   }, [folder, account?.configured, account?.id, view, loadMessages])
 
-  // If a refresh shrinks the folder below the current page, fall
-  // back to the last page instead of showing an empty list.
   useEffect(() => {
     if (total > 0 && pageRef.current > pageCount) {
       pageRef.current = pageCount

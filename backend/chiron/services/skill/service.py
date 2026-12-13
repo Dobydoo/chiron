@@ -67,29 +67,21 @@ _TAG_RE = re.compile(r"^[a-z0-9][a-z0-9\- _]{0,31}$")
 _DEFAULT_TAGS: tuple[str, ...] = ("style", "tool")
 _TAGS_FILE = ".tags.json"
 
-# Builtin skills shipped inside the package. Partners run on the chat agent
-# loop, so this is the single builtin set for both product chat and partner
-# workspaces (the old TutorBot-only skill set died with its engine).
+
 BUILTIN_SKILLS_ROOT = Path(__file__).resolve().parents[2] / "skills" / "builtin"
 
-# Hard cap for read_skill payloads so a huge reference file cannot flood the
-# context window. Mirrors the truncation posture of the other read tools.
+
 _MAX_READ_CHARS = 100_000
 
-# Provenance ledger for skills imported from an external hub (ClawHub, …).
-# Sits beside ``.tags.json`` so the UI/CLI can show "from clawhub@1.2.0" and
-# an update path knows where each imported skill came from.
+
 _HUB_LOCK_FILE = ".hub-lock.json"
 
-# Bounds for importing a skill package from an untrusted source. A skill is a
-# text playbook plus small supporting files — anything bigger is suspect, so
-# the import fails closed instead of filling the workspace.
+
 _IMPORT_MAX_FILE_BYTES = 1_000_000
 _IMPORT_MAX_TOTAL_BYTES = 20_000_000
 _IMPORT_MAX_FILES = 500
 
-# Supporting-file suffixes an imported skill may carry (whitelist, lowercase).
-# Text playbooks, references, and scripts only — never binaries or archives.
+
 # Suffix-less files (LICENSE, Makefile) are allowed; copies drop the exec bit.
 _IMPORT_ALLOWED_SUFFIXES = frozenset(
     {
@@ -100,7 +92,7 @@ _IMPORT_ALLOWED_SUFFIXES = frozenset(
         ".csv", ".tsv", ".html", ".htm", ".css", ".xml", ".sql",
         ".jinja", ".j2", ".tmpl", ".template",
     }
-)  # fmt: skip
+)
 
 
 @dataclass(slots=True)
@@ -108,7 +100,7 @@ class SkillInfo:
     name: str
     description: str
     tags: list[str] = field(default_factory=list)
-    source: str = "user"  # "user" | "builtin" | "admin"
+    source: str = "user"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -232,7 +224,6 @@ class SkillService:
     def root(self) -> Path:
         return self._root
 
-    # ── path helpers ────────────────────────────────────────────────────
 
     def _validate_name(self, name: str) -> str:
         candidate = (name or "").strip().lower()
@@ -258,7 +249,6 @@ class SkillService:
                 return builtin_dir, "builtin"
         return None
 
-    # ── tag helpers ─────────────────────────────────────────────────────
 
     @staticmethod
     def _normalize_tag(raw: Any) -> str:
@@ -346,7 +336,6 @@ class SkillService:
             self._write_tag_vocab(union)
         return union
 
-    # ── parsing ─────────────────────────────────────────────────────────
 
     @staticmethod
     def _parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
@@ -408,7 +397,6 @@ class SkillService:
             source=source,
         )
 
-    # ── public read API ─────────────────────────────────────────────────
 
     def list_skills(self) -> list[SkillInfo]:
         """All skills visible from this service: user layer + unshadowed builtin."""
@@ -482,15 +470,14 @@ class SkillService:
         if resolved is None:
             raise SkillNotFoundError(name)
         skill_dir, _source = resolved
-        # POSIX form, sorted as text: the model asks for files the way SKILL.md
-        # links them ("references/outline.md"), whatever the server's OS.
+
+
         files: list[str] = []
         for path in skill_dir.rglob("*"):
             if path.is_file() and not path.name.startswith("."):
                 files.append(path.relative_to(skill_dir).as_posix())
         return sorted(files)
 
-    # ── runtime loading (manifest + always) ─────────────────────────────
 
     def summary_entries(self) -> list[SkillSummaryEntry]:
         """Manifest rows for every skill visible from this service."""
@@ -545,7 +532,6 @@ class SkillService:
         names = [e.name for e in self.summary_entries() if e.always and e.available]
         return self.load_for_context(names)
 
-    # ── public write API (user layer only) ──────────────────────────────
 
     def _assert_writable(self, slug: str) -> None:
         """Writes must target the user layer; builtin skills are read-only."""
@@ -629,7 +615,6 @@ class SkillService:
         shutil.rmtree(self._skill_dir(slug))
         self._drop_hub_origin(slug)
 
-    # ── imported skill packages (hub) ────────────────────────────────────
 
     def install_tree(
         self,
@@ -796,7 +781,7 @@ class SkillService:
             if path.is_dir():
                 continue
             if rel.as_posix() == "SKILL.md":
-                continue  # rewritten separately after frontmatter adaptation
+                continue
             if path.suffix.lower() not in _IMPORT_ALLOWED_SUFFIXES:
                 skipped.append((rel.as_posix(), "file type not allowed"))
                 continue
@@ -815,7 +800,6 @@ class SkillService:
             shutil.copyfile(path, dest)
         return skipped
 
-    # ── hub provenance (.hub-lock.json) ──────────────────────────────────
 
     def _hub_lock_path(self) -> Path:
         return self._root / _HUB_LOCK_FILE
@@ -862,7 +846,6 @@ class SkillService:
             del lock[slug]
             self._write_hub_lock(lock)
 
-    # ── tag management API ─────────────────────────────────────────────
 
     def list_tags(self) -> list[str]:
         return self._ensure_initialized_vocab()
@@ -887,7 +870,7 @@ class SkillService:
             return old_tag
         new_vocab = [new_tag if t == old_tag else t for t in vocab]
         self._write_tag_vocab(new_vocab)
-        # Cascade: rewrite frontmatter on every user skill that used the old tag.
+
         self._replace_tag_in_skills(old_tag, new_tag)
         return new_tag
 
@@ -900,7 +883,6 @@ class SkillService:
         self._write_tag_vocab(new_vocab)
         self._replace_tag_in_skills(tag, None)
 
-    # ── internal tag helpers ───────────────────────────────────────────
 
     def _validate_tag_list(self, tags: list[str] | None) -> list[str]:
         if not tags:
@@ -915,7 +897,7 @@ class SkillService:
 
     def _merge_tags_into_vocab(self, new_tags: list[str]) -> None:
         if not new_tags:
-            # Still trigger init so the vocab file exists after first write.
+
             self._ensure_initialized_vocab()
             return
         vocab = self._ensure_initialized_vocab()
@@ -943,7 +925,6 @@ class SkillService:
             new_text = self._rewrite_frontmatter(text, tags=updated)
             (entry / "SKILL.md").write_text(new_text, encoding="utf-8")
 
-    # ── content helpers ────────────────────────────────────────────────
 
     def _normalize_content(
         self,

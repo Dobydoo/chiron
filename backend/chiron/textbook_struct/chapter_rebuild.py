@@ -21,8 +21,7 @@ from .column_blacklist import COLUMN_BLACKLIST
 
 CHAPTER_RE = re.compile(r"^第\s*[一二三四五六七八九十百\d]+\s*[课章节单元]")
 
-# Title blocks whose text is shorter than this are layout noise (figure
-# captions etc.) — never chapters even if they regex-match.
+
 MIN_TITLE_CHARS = 4
 
 
@@ -33,8 +32,8 @@ class Chapter:
     title: str
     page_idx: int
     bbox: list[float]
-    end_page_idx: int | None = None  # filled by assign_page_ranges
-    level: int = 1  # reserved: 1=lesson/chapter (课/章), 2=section (框/节)
+    end_page_idx: int | None = None
+    level: int = 1
     meta: dict = field(default_factory=dict)
 
 
@@ -91,13 +90,13 @@ def rebuild(
         title_blocks = [b for b in page.get("para_blocks", []) if b.get("type") == "title"]
         for block in merge_adjacent(title_blocks, gap=merge_gap):
             text = block.get("text", "")
-            if text in COLUMN_BLACKLIST:  # layer 0 — closed column names
+            if text in COLUMN_BLACKLIST:
                 continue
-            if not CHAPTER_RE.match(text):  # layer 1 — regex first
+            if not CHAPTER_RE.match(text):
                 continue
             if len(text.replace(" ", "")) < MIN_TITLE_CHARS:
                 continue
-            if block["bbox"][1] >= top_band:  # layer 2 — page-top band
+            if block["bbox"][1] >= top_band:
                 continue
             chapters.append(
                 Chapter(
@@ -106,7 +105,7 @@ def rebuild(
                     bbox=list(block["bbox"]),
                 )
             )
-    chapters = _dedupe_keep_last(chapters)  # TOC page duplicates body hits — keep body
+    chapters = _dedupe_keep_last(chapters)
     return assign_page_ranges(chapters, page_count=layout_page_count(layout))
 
 
@@ -116,8 +115,8 @@ def _dedupe_keep_last(chapters: list[Chapter]) -> list[Chapter]:
     order: list[str] = []
     for chapter in chapters:
         if chapter.title in by_title:
-            # Keep the body hit (higher page). Comparing page_idx holds even when
-            # pdf_info is not ascending by page; relying on list order did not.
+
+
             if chapter.page_idx > by_title[chapter.title].page_idx:
                 by_title[chapter.title] = chapter
         else:
@@ -137,11 +136,6 @@ def assign_page_ranges(chapters: list[Chapter], *, page_count: int) -> list[Chap
         )
     return chapters
 
-
-# ── Mid-page section-frame detection (no page-top band constraint) ─────────
-# Measured heading heights: frame ~22-24, exploration ~27, body lines ~21,
-# lesson-title wrap residue ~28. Column names go to the blacklist; stray
-# publisher header lines go to PUBLISHER_NOISE.
 
 PUBLISHER_NOISE = frozenset({"人民教育出版社", "出版社", "思想政治", "目录", "后记"})
 
@@ -171,7 +165,7 @@ def detect_frames(
             if not text or text in COLUMN_BLACKLIST or text in PUBLISHER_NOISE:
                 continue
             if CHAPTER_RE.match(text):
-                continue  # lesson-level handled by the footer path
+                continue
             height = block["bbox"][3] - block["bbox"][1]
             item = {
                 "title": text,
@@ -181,8 +175,8 @@ def detect_frames(
             }
             if height_range[0] <= height <= height_range[1]:
                 if len(text) >= 6:
-                    # front-matter noise + lesson-title wrap residue
-                    # (substring of a lesson title)
+
+
                     if (
                         first_lesson_page_idx is not None
                         and item["page_idx"] < first_lesson_page_idx
@@ -195,8 +189,6 @@ def detect_frames(
                 extras.append(item)
     return frames, extras
 
-
-# ── Level-aware boundaries + printed-offset consistency check ──────────────
 
 UNIT_RE_MAP = {
     "课": re.compile(r"^第\s*[一二三四五六七八九十百\d]+\s*课"),
@@ -220,8 +212,8 @@ def rebuild_from_headers_level(layout: dict, unit: str = "课") -> list[Chapter]
     "第X章/第Y节" pairs), a change at the other level must not start a
     chapter — otherwise pseudo-chapters get split out.
     """
-    # Imported here to avoid a circular import (page_headers imports this
-    # module's CHAPTER_RE / Chapter / assign_page_ranges at top level).
+
+
     from .page_headers import page_facts
 
     unit_re = UNIT_RE_MAP.get(unit)

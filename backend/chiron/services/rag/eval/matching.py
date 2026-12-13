@@ -25,19 +25,19 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
-#: Share of the shorter side's tokens that must overlap for an overlap match.
+
 DEFAULT_MIN_RATIO = 0.5
-#: Shared tokens required before an overlap match is accepted.
+
 DEFAULT_MIN_TOKENS = 4
 
 _WHITESPACE = re.compile(r"\s+")
-# ASCII words and digits, or one token per CJK / Kana / Hangul character.
+
 _TOKEN = re.compile(
     r"[0-9a-z]+"
     r"|[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]"
 )
 
-#: Keys that hold a citation's text across the shipped engines.
+
 SOURCE_TEXT_KEYS = ("content", "text", "snippet", "excerpt", "summary")
 
 
@@ -192,9 +192,8 @@ class RelevanceMatcher:
             return 0.0
         if passage.normalized in normalized:
             return 1.0
-        # A truncated citation is shorter than the passage it quotes, so an
-        # exact reverse containment is only meaningful once it carries enough
-        # tokens to be more than an incidental substring.
+
+
         if chunk_count >= max(1, int(self.policy.min_tokens)) and normalized in passage.normalized:
             return 1.0
 

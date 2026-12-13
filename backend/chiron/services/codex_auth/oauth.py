@@ -194,8 +194,8 @@ class LoopbackCallback:
                 return None
             if len({int(sock.getsockname()[1]) for sock in server.sockets}) == 1:
                 return server
-            # An ephemeral port can land differently on each stack, and the
-            # redirect URI can only name one of them. Fall back to a single bind.
+
+
             server.close()
             await server.wait_closed()
             return None

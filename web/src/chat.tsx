@@ -26,9 +26,6 @@ interface Outline {
 
 interface MsgAttachment { filename: string; type: string; url?: string; mime?: string }
 
-// Host-exec approval card data (admin chat only): the backend pauses the
-// turn when a host command needs the user's one-time approval and sends
-// the exact command + trigger reasons + script excerpts to show.
 interface HostExecCardData {
   command: string
   language: string
@@ -55,7 +52,7 @@ interface AskCardData {
   turnId: string
   intro?: string
   questions: AskQuestion[]
-  // Recorded answers once submitted (live) or rebuilt from history.
+
   answers?: Record<string, string>
   state: 'pending' | 'submitted' | 'expired'
 }
@@ -66,8 +63,7 @@ interface PendingInput {
   allowLabel: string
   denyLabel: string
   card: HostExecCardData
-  // 'expired' = the turn ended (or the conversation was reloaded) with
-  // no decision recorded, so the command never ran.
+
   decision?: 'approved' | 'denied' | 'expired'
 }
 
@@ -77,22 +73,13 @@ interface ActivityStep {
   detail?: string
   status: 'active' | 'done'
   kind: 'stage' | 'tool' | 'progress' | 'sources'
-  // Semantic merge key: consecutive steps with the same group collapse
-  // into one timeline entry (e.g. the whole KB retrieval chatter —
-  // tool call + "Retrieving..." + "Query: ..." + "Searching KB..." —
-  // becomes a single "Mencari di Library" step).
+
   group?: string
-  // Expandable payload (command steps): the full command text shown in
-  // a mono block when the row is clicked open, plus the tool result
-  // text (its summary/exit rides along) when one arrived.
+
   full?: string
   result?: string
 }
 
-// Everything needed to re-dispatch a user turn verbatim (resend after a
-// failure, or as context for a server-side regenerate). Kept in memory
-// only; history-loaded messages do not carry it (their attachments and
-// exact request config are not reconstructible client-side).
 interface TurnRetry {
   text: string
   capability: string
@@ -107,14 +94,9 @@ interface TokenUsage {
   prompt: number
   completion: number
   total: number
-  // True when the server reports at least one LLM call whose usage was
-  // estimated by the transport instead of reported by the provider.
+
   estimated: boolean
-  // Prompt-cache figures, present ONLY when the gateway actually
-  // reported cache data for the turn (the backend collector counts
-  // cache_reported_calls). Absent = not reported; the UI then shows
-  // nothing instead of inventing a number. cacheRate is the share of
-  // prompt tokens served from cache (0..1).
+
   cacheRead?: number
   cacheRate?: number
 }
@@ -126,8 +108,7 @@ interface Msg {
   mode?: string
   outline?: Outline
   attachments?: MsgAttachment[]
-  // Practice task saved by the save_practice_task tool in this turn
-  // (live stream or history reload): opens Task & Practice.
+
   practiceTask?: { id: string; title: string; count: number }
   thinking?: string
   activity?: ActivityStep[]
@@ -136,25 +117,19 @@ interface Msg {
   showThinking?: boolean
   showActivity?: boolean
   durationMs?: number
-  // Client-or-server timestamp (ms epoch) shown under the bubble.
+
   ts?: number
-  // Persisted session-store row id, once known (from the turn's done
-  // event metadata, or from a history load).
+
   serverId?: number
   usage?: TokenUsage
-  // 'send' = the user message never reached the server; 'answer' = the
-  // turn was accepted but failed before completing.
+
   failed?: 'send' | 'answer'
   retry?: TurnRetry
-  // Wall-clock start of the turn (ms epoch): drives the live elapsed
-  // readout in the activity summary while the turn streams.
+
   startedAt?: number
-  // The turn failed because the retained history exceeded its budget:
-  // render the friendly budget card (compact / new conversation)
-  // instead of the raw server error string.
+
   budgetExceeded?: boolean
-  // Raw trace-preview payload on history-loaded rows only; applyLoad
-  // converts it into activity steps + approval card and drops it.
+
   events?: SessionEvent[]
   trace?: { started_at?: number; ended_at?: number }
 }
@@ -177,10 +152,6 @@ interface Mode {
   config?: Record<string, unknown>
 }
 
-// Learning tasks live inside Chat as modes (the way Chiron itself does
-// it): each mode sends the turn with a different backend capability.
-// Mode labels are product names and stay as-is in both UI languages;
-// placeholders and hints are translated (chat.mode.<id>.* keys).
 const MODES: Mode[] = [
   { id: 'explain', label: 'Explain', icon: 'lightbulb', capability: 'chat' },
   { id: 'solve', label: 'Solve', icon: 'calculator', capability: 'deep_solve' },
@@ -209,13 +180,6 @@ const modeHint = (t: TFunc, m: Mode): string => {
 const MAX_ATTACH_BYTES = 10 * 1024 * 1024
 const ACCEPT = 'image/*,.pdf,.doc,.docx,.txt,.md,.csv,.json'
 
-// Friendly labels for the work-progress stream (stage_start / tool_call
-// events), translated per UI language. Stage and tool ids arrive in
-// whatever shape the emitting pipeline used (lowercase ids, display
-// strings like "Exploring", namespaced names like "functions.web_fetch"),
-// so every name is normalized before mapping — and anything unknown
-// falls back to a generic human label. A raw stage id, display string,
-// or tool name must never reach the timeline verbatim.
 const normName = (s: string): string =>
   (s.trim().toLowerCase().split(/[:.]/).pop() ?? '').replace(/[\s-]+/g, '_')
 
@@ -255,9 +219,6 @@ const toolLabel = (t: TFunc, s: string): string => {
   return map[normName(s)] ?? t('chat.tool.fallback')
 }
 
-// Merge groups for the activity timeline. Thinking-ish stages share one
-// group so a turn does not sprout near-identical steps; tool groups let
-// a tool call and its progress chatter merge into a single step.
 const stageGroup = (s: string): string => {
   const n = normName(s)
   if (n === 'exploring' || n === 'exploration' || n === 'planning' || n === 'analyzing' || n === 'thinking') return 'thinking'
@@ -277,13 +238,6 @@ const toolGroup = (s: string): string => {
   return 'tool'
 }
 
-// Map a raw server progress string onto a human timeline step. The RAG
-// tool narrates itself in English ("Retrieving from knowledge base
-// 'library'...", "Query: ...", "Searching KB 'library' with query: ...",
-// "Retrieve complete (79 chars)") — none of that may reach the UI as a
-// label. Known chatter folds into the kb/web/thinking groups; "complete"
-// notes only close their group; anything unknown folds into one generic
-// step, never the raw text.
 function mapProgress(raw: string, t: TFunc): { group: string; label: string; detail?: string; status: 'active' | 'done'; closeOnly?: boolean } {
   const s = raw.trim()
   const queryOf = (text: string): string | undefined => {
@@ -306,9 +260,7 @@ function mapProgress(raw: string, t: TFunc): { group: string; label: string; det
   if (/^(searching( the)? web|web search|searching online)/i.test(s)) {
     return { group: 'web', label: t('chat.tool.web_search'), detail: queryOf(s), status: 'active' }
   }
-  // The agent loop narrates every LLM round with a display label
-  // ("Exploring", "Final response", "Reasoning", "Plan", ...). None of
-  // those may surface verbatim; each folds into a human step.
+
   if (/^rephras/i.test(s)) {
     return { group: 'thinking', label: t('chat.stage.rephrasing'), status: 'active' }
   }
@@ -336,9 +288,7 @@ function mapProgress(raw: string, t: TFunc): { group: string; label: string; det
   if (/^reading\b/i.test(s)) {
     return { group: 'read', label: t('chat.act.reading'), status: 'active' }
   }
-  // Anything else the server narrates is NOT echoed: raw progress
-  // strings are server-side English chatter and must never surface as
-  // a label. Unknown chatter folds into one generic step instead.
+
   return { group: 'progress', label: t('chat.act.processing'), status: 'done' }
 }
 
@@ -355,16 +305,6 @@ function fmtDuration(ms: number, lang: Lang): string {
   return rem ? `${mnt} ${min} ${rem} ${sec}` : `${mnt} ${min}`
 }
 
-// Streaming seam: one assistant turn is assembled from several LLM-call
-// segments (commentary before a tool call, the answer after it, ...).
-// The server streams every segment as raw content chunks with no
-// separator, so naive concatenation glues the last sentence of one
-// segment onto the first of the next ("...koneksinya.Ping langsung...").
-// appendContent inserts a paragraph break ONLY at a segment boundary
-// (the caller flags that tool/stage activity happened since the last
-// content chunk) and only when neither side already carries whitespace.
-// Token chunks inside one segment always stay glued — tokens are
-// routinely split mid-word and must never gain separators.
 export function appendContent(prev: string, delta: string, segmentBoundary: boolean): string {
   if (!delta) return prev
   if (segmentBoundary && prev && !/\s$/.test(prev) && !/^\s/.test(delta)) {
@@ -373,11 +313,6 @@ export function appendContent(prev: string, delta: string, segmentBoundary: bool
   return prev + delta
 }
 
-// The turn's done event carries metadata.usage_summary from the
-// backend's transport-level TurnUsage collector (real provider usage,
-// summed over every LLM call in the turn). Calls the provider did not
-// report usage for are estimated server-side and counted in
-// estimated_calls; that is surfaced honestly instead of hidden.
 export function parseUsage(raw: unknown): TokenUsage | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const u = raw as Record<string, unknown>
@@ -386,11 +321,7 @@ export function parseUsage(raw: unknown): TokenUsage | undefined {
   const completion = num(u.completion_tokens)
   const total = num(u.total_tokens) || prompt + completion
   if (total <= 0) return undefined
-  // Cache: the backend's TurnUsage collector normalises provider
-  // dialects into cache_read_input_tokens + cache_hit_rate and counts
-  // in cache_reported_calls how many calls actually carried cache
-  // data. Accept the OpenAI-style prompt_tokens_details.cached_tokens
-  // shape too, in case a gateway passes it through unnormalised.
+
   const details = (u.prompt_tokens_details && typeof u.prompt_tokens_details === 'object')
     ? u.prompt_tokens_details as Record<string, unknown> : {}
   const cacheRead = num(u.cache_read_input_tokens) || num(details.cached_tokens)
@@ -415,9 +346,6 @@ function fmtCount(n: number, lang: Lang): string {
   return new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'id-ID').format(n)
 }
 
-// Under-bubble timestamp: time only for today, plus a short date for
-// older messages. Follows the UI language and the user's 12/24-hour
-// clock preference.
 function fmtMsgTime(ts: number, lang: Lang, clockFormat: '12' | '24'): string {
   const d = new Date(ts)
   const locale = lang === 'en' ? 'en-US' : 'id-ID'
@@ -445,8 +373,7 @@ function greeting(t: TFunc, name?: string): string {
     : hour >= 15 && hour < 19 ? 'afternoon'
     : 'night'
   const n = (name ?? '').trim()
-  // With a known name the greeting addresses the user ("Selamat pagi,
-  // Widodo."); before the profile lands it stays the plain greeting.
+
   return n
     ? t(`chat.greetName.${bucket}` as 'chat.greetName.morning', { name: n })
     : t(`chat.greet.${bucket}` as 'chat.greet.morning')
@@ -470,7 +397,6 @@ function readBase64(f: File): Promise<string> {
   })
 }
 
-// Minimal Web Speech API surface (not in the standard TS DOM lib).
 interface SpeechRec {
   lang: string
   interimResults: boolean
@@ -482,16 +408,6 @@ interface SpeechRec {
   stop: () => void
 }
 
-
-// Auto-follow for the small live panels in a chat turn (work-progress
-// steps and streamed thinking). While active and open, the panel
-// scrolls to its newest content whenever `dep` changes. Following is
-// intentionally not derived from "near the bottom" on every scroll
-// event: content can grow (or the collapse animation can still be
-// running) after a programmatic scroll, which used to make the panel
-// look manually scrolled-up and permanently stop following. Only an
-// upward manual scroll turns following off; scrolling back down to
-// the bottom turns it on again.
 function useFollowScroll(dep: string, active: boolean, open: boolean) {
   const reducedMotion = usePrefersReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
@@ -518,8 +434,7 @@ function useFollowScroll(dep: string, active: boolean, open: boolean) {
       lastScrollTopRef.current = target
     }
     raf = window.requestAnimationFrame(scrollToLatest)
-    // The collapse/fade animations can change the scroll height after
-    // the first frame; settle once more after they finish.
+
     settleTimer = window.setTimeout(scrollToLatest, reducedMotion ? 0 : 280)
     return () => {
       window.cancelAnimationFrame(raf)
@@ -539,8 +454,7 @@ function useFollowScroll(dep: string, active: boolean, open: boolean) {
     onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
       const startY = touchStartYRef.current
       const currentY = e.touches[0]?.clientY
-      // Finger moving down scrolls the panel up, away from the newest
-      // content: stop following until the user returns to the bottom.
+
       if (startY != null && currentY != null && currentY - startY > 8) stopFollowing()
     },
     onTouchEnd: () => { touchStartYRef.current = null },
@@ -558,10 +472,6 @@ function useFollowScroll(dep: string, active: boolean, open: boolean) {
   return { ref, handlers }
 }
 
-// Collapsible block with the model's streamed reasoning. Open while the
-// turn is still thinking-only; the parent auto-closes it when answer text
-// starts flowing or the turn ends (showThinking flips), and the user can
-// reopen it any time.
 function ThinkingBlock({ msg, onToggle, t }: { msg: Msg; onToggle: () => void; t: TFunc }) {
   const open = !!msg.showThinking
   const follow = useFollowScroll(msg.thinking ?? '', !!msg.streaming, open)
@@ -584,22 +494,9 @@ function ThinkingBlock({ msg, onToggle, t }: { msg: Msg; onToggle: () => void; t
   )
 }
 
-// Work-progress steps as a compact connected timeline under a one-line
-// summary header. The header always shows the per-kind counts of what
-// has run so far ("4 perintah dijalankan · 2 langkah") plus the elapsed
-// time; the steps themselves live in a small scroll viewport (about
-// three rows tall) whose left rail runs the full height of the area.
-// While the turn streams the viewport is open and sticks to the newest
-// step unless the user scrolled up by hand; once the turn ends it folds
-// into the same header, and clicking the header reopens the viewport.
-// A step with a payload (a command step) is itself a row button: it
-// shows a one-line summary of the command, and clicking opens the full
-// command in a mono block plus the result text, inside the same scroll
-// area.
 function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => void; t: TFunc; lang: Lang }) {
   const reducedMotion = usePrefersReducedMotion()
-  // The running-step centaur follows the accent theme like the other
-  // logo surfaces (bundled original until the variant loads).
+
   const accentTheme = useDeviceAccentTheme()
   const runUrl = useLogoVariant(accentTheme, 'run64', centaurRun)
   const stillUrl = useLogoVariant(accentTheme, 'still', centaurStill)
@@ -614,15 +511,13 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
     return () => window.clearInterval(id)
   }, [streaming])
   const open = streaming ? msg.showActivity !== false : !!msg.showActivity
-  // Merged steps often update in place (same count, new label/detail or
-  // active -> done), so count alone is not a sufficient trigger.
+
   const activitySignature = steps
     .map((s) => `${s.id}:${s.status}:${s.label}:${s.detail ?? ''}:${s.result?.length ?? 0}`)
     .join('|')
   const follow = useFollowScroll(activitySignature, streaming, open)
   if (count === 0) {
-    // A turn with no recorded work steps still gets its one-line
-    // summary when it carries token usage or a duration.
+
     if (streaming || (!msg.usage && !msg.durationMs)) return null
     return (
       <div className="activity-summary static">
@@ -725,11 +620,6 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
   )
 }
 
-
-// Parse the backend ask_user payload (metadata.ask_user on the
-// wait_for_input event) into card data. Returns null for host-exec
-// pauses (they carry host_exec and render the approval card instead)
-// and for payloads with no usable question.
 function parseAskCard(askUser: Record<string, unknown>, turnId: string): AskCardData | null {
   if (askUser.host_exec) return null
   const raw = Array.isArray(askUser.questions) ? askUser.questions : []
@@ -767,22 +657,10 @@ function parseAskCard(askUser: Record<string, unknown>, turnId: string): AskCard
   }
 }
 
-// The ask_user tool result content is an internal placeholder
-// ("[awaiting user reply to: ...]") that the pipeline overwrites once
-// the user answers. It must never be shown as a tool RESULT.
 function isInternalToolResult(content: string): boolean {
   return content.trimStart().startsWith('[awaiting user reply')
 }
 
-// Approval card for one host-level exec command. Shows the exact command,
-// why it was flagged, and the script/download excerpts that triggered the
-// gate, so the user judges the real content. Approval is one-time and
-// server-verified; the buttons just send the chosen option label back.
-// While the decision is still pending the card stays fully expanded;
-// once resolved (approved, denied, expired) it folds to a one-line
-// status row by default — including after a reload, because the fold is
-// driven by the resolved state itself, not by session UI state — and a
-// click reopens the full command and details.
 function HostExecCard({ msg, onAnswer, t }: { msg: Msg; onAnswer: (approved: boolean) => void; t: TFunc }) {
   const pi = msg.pendingInput
   const [open, setOpen] = useState(false)
@@ -821,9 +699,6 @@ function HostExecCard({ msg, onAnswer, t }: { msg: Msg; onAnswer: (approved: boo
   )
 }
 
-// The full approval card content (header, reasons, command, excerpts,
-// actions or decision line). Rendered directly while pending, and
-// inside the collapse when a resolved card is reopened.
 function HostExecCardBody({ msg, onAnswer, t }: { msg: Msg; onAnswer: (approved: boolean) => void; t: TFunc }) {
   const pi = msg.pendingInput
   if (!pi) return null
@@ -896,12 +771,6 @@ function HostExecCardBody({ msg, onAnswer, t }: { msg: Msg; onAnswer: (approved:
   )
 }
 
-
-// Question card for a generic ask_user pause: the agent bundled 1-4
-// questions with clickable options (plus free text when allowed) and
-// parked the turn until the user answers. Submitting sends every
-// answer back in one submit_user_reply, which resumes the same turn.
-// Once submitted or expired the card folds to the recorded answers.
 function AskCard({ msg, onSubmit, t }: {
   msg: Msg
   onSubmit: (answers: Record<string, string>) => void
@@ -995,11 +864,6 @@ function AskCard({ msg, onSubmit, t }: {
   )
 }
 
-// Friendly card for the history-budget failure: the retained history
-// outgrew the model's context plan. Explains briefly, in the UI
-// language, and offers the two ways out — compact the conversation
-// (older turns fold into a summary; stored messages stay intact) or
-// start a new conversation. Never shows the raw server error string.
 function BudgetCard({ onCompact, onNewChat, t }: {
   onCompact: () => Promise<void>
   onNewChat: () => void
@@ -1036,15 +900,6 @@ function BudgetCard({ onCompact, onNewChat, t }: {
   )
 }
 
-// Combined mode + thinking-level menu living INSIDE the composer
-// (replaces the old separate "Berpikir" toolbar bar and the mode chip
-// row). One upward-opening panel, two labelled groups: chat modes
-// (with the selected mode's description under the list, so the hint
-// text survives the merge) and thinking levels. The trigger shows the
-// current summary ("Solve · Otomatis").
-// The thinking-level group is ADMIN-ONLY: regular accounts never see
-// it (their turns always run on the server's automatic default), and
-// their trigger shows just the mode name ("Solve").
 function ModeThinkMenu({ mode, thinkLevel, thinkDisabled, thinkTitle, isAdmin, onPickMode, onPickThink, t }: {
   mode: Mode
   thinkLevel: ThinkingLevel
@@ -1058,13 +913,7 @@ function ModeThinkMenu({ mode, thinkLevel, thinkDisabled, thinkTitle, isAdmin, o
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
-  // The panel renders in a portal at document.body with fixed
-  // positioning (the Dropdown portal pattern): absolutely positioned
-  // it was clipped twice over — by the .dd-panel max-height, which cut
-  // the thinking-level section behind a hidden scroll, and by the
-  // overflow of the ancestors between the composer and the window.
-  // Position is measured from the trigger rect; the side with room
-  // wins, and the box is clamped inside the viewport.
+
   const [pos, setPos] = useState<{ left: number; top: number; dir: 'up' | 'down'; maxH?: number } | null>(null)
 
   useLayoutEffect(() => {
@@ -1165,13 +1014,6 @@ function ModeThinkMenu({ mode, thinkLevel, thinkDisabled, thinkTitle, isAdmin, o
   )
 }
 
-// Rebuild a history-loaded assistant row's activity timeline and
-// host-exec approval card from the store's trace preview (terminal +
-// tool + card events). Live turns build the same shapes from the
-// stream; after a reload the shapes must come back too — most visibly
-// the approval card, which returns in its resolved (folded) form: the
-// recorded answer decides approved/denied, and a card with no recorded
-// answer is expired. The raw events/trace are dropped afterwards.
 function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
   if (m.role !== 'assistant' || !m.events?.length) return m
   const steps: ActivityStep[] = []
@@ -1193,7 +1035,7 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
       let full: string | undefined
       let args: unknown = meta.arguments ?? meta.args ?? meta.input
       if (typeof args === 'string' && args.trim().startsWith('{')) {
-        try { args = JSON.parse(args) as unknown } catch { /* keep the raw string */ }
+        try { args = JSON.parse(args) as unknown } catch {  }
       }
       if (typeof args === 'string') detail = args
       else if (args && typeof args === 'object') {
@@ -1269,8 +1111,7 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
   }
   let pendingInput: PendingInput | undefined
   if (waits.length > 0) {
-    // One card per bubble in the live UI (a later wait replaces the
-    // earlier one), so the last wait + its recorded answer wins.
+
     const idx = waits.length - 1
     const w = waits[idx]
     const answer = resolutions[idx]
@@ -1308,7 +1149,6 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
   }
 }
 
-// Chat app: talks to the backend over the unified WebSocket (/ws,
 // protocol 2.0). Auth rides on the session cookie automatically.
 export function ChatApp() {
   const [msgs, setMsgs] = useState<Msg[]>([])
@@ -1316,35 +1156,25 @@ export function ChatApp() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<Mode>(MODES[0])
-  // Agent thinking level (reasoning_effort of the active model profile).
-  // Persisted server-side in the settings catalog, so it survives across
-  // sessions and devices; 'unavailable' = the catalog could not be read.
+
   const [thinkLevel, setThinkLevel] = useState<ThinkingLevel>('auto')
   const [thinkState, setThinkState] = useState<'loading' | 'ready' | 'saving' | 'unavailable'>('loading')
   const [thinkErr, setThinkErr] = useState('')
-  // Interface language from Settings > Tampilan (per user,
-  // chiron-lang:<user>). It drives this window's strings and the STT
-  // locale ONLY — the AI reply language is detected per message from
-  // the text the user sends (see startTurn).
+
   const [me, setMe] = useState('')
-  // Admin accounts get the thinking-level picker in the composer menu;
-  // regular accounts run on the server's automatic default and never
-  // see it (user decision, 28 Nov 2026).
+
   const [isAdmin, setIsAdmin] = useState(false)
-  // Who to address in the empty-state greeting: the account's display
-  // name ("Nama") when set, else the username (namaTampil's rule).
+
   const [myName, setMyName] = useState('')
   const { t, lang } = useT(me)
   const { openApp } = useShell()
-  // Clock format preference (12/24h) drives the under-bubble timestamps.
+
   const [uiPrefs] = useUiPrefs(me)
   const tRef = useRef(t)
   tRef.current = t
-  // Last confidently detected language in THIS conversation: the
-  // fallback when a new message is too short or mixed to detect.
+
   const lastDetectedRef = useRef<string | null>(null)
-  // AI personalization (Settings > AI): a locked reply language wins
-  // over per-message detection; the default mode is applied on mount.
+
   const replyLangRef = useRef<string | null>(null)
   const [pending, setPending] = useState<PendingFile[]>([])
   const [listening, setListening] = useState(false)
@@ -1352,24 +1182,14 @@ export function ChatApp() {
   const sessionRef = useRef<string | null>(null)
   const firstUserTextRef = useRef('')
   const turnStartRef = useRef(0)
-  // Streaming seam state: segBreakRef is set by any tool/stage activity
-  // that lands between two content segments of the running turn;
-  // streamTextRef mirrors the accumulated answer text so the seam
-  // decision is made once, outside the state updater.
+
   const segBreakRef = useRef(false)
   const streamTextRef = useRef('')
-  // True between dispatching a turn and its terminal event; lets a
-  // socket close mid-turn be recognised as an answer failure.
+
   const turnActiveRef = useRef(false)
-  // A regenerate whose old answer was already cleared from the UI: if
-  // the server rejects it, the old answer is restored from here. The
-  // payload is kept so a "still recovering" rejection (the server
-  // briefly refuses regenerate right after a turn's done event) can be
-  // retried automatically (up to twice, with growing waits).
+
   const pendingRegenRef = useRef<{ idx: number; old: Msg; payload?: string; sessionId?: string; retried?: number } | null>(null)
-  // A failed-turn resend running through the server regenerate path:
-  // if the server answers "nothing_to_regenerate", the turn's user row
-  // was never persisted and the resend falls back to a plain dispatch.
+
   const resendFallbackRef = useRef<{ userIdx: number; retry: TurnRetry; payload?: string; sessionId?: string; retried?: number } | null>(null)
   const stepSeqRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -1388,10 +1208,10 @@ export function ChatApp() {
     let alive = true
     getAuthStatus()
       .then((st) => { if (alive) { setMe(st.username ?? ''); setIsAdmin(!!st.is_admin) } })
-      .catch(() => { /* language stays on the device-level value */ })
+      .catch(() => {  })
     getProfile()
       .then((p) => { if (alive) setMyName(namaTampil(p)) })
-      .catch(() => { /* greeting falls back to the username */ })
+      .catch(() => {  })
     fetch('/api/chiron/preferences', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -1402,11 +1222,10 @@ export function ChatApp() {
         const m = MODES.find((x) => x.id === d.ai.default_mode)
         if (m && d.ai.default_mode !== 'explain') setMode(m)
       })
-      .catch(() => { /* personalization stays on defaults */ })
+      .catch(() => {  })
     return () => { alive = false }
   }, [])
 
-  // Load the current thinking level from the settings catalog once.
   useEffect(() => {
     let alive = true
     getCatalog()
@@ -1419,12 +1238,11 @@ export function ChatApp() {
     const level = v as ThinkingLevel
     if (level === thinkLevel || thinkState === 'saving') return
     const prev = thinkLevel
-    setThinkLevel(level) // optimistic
+    setThinkLevel(level)
     setThinkErr('')
     setThinkState('saving')
     try {
-      // Re-read the catalog first so a concurrent Settings save is not
-      // clobbered; only the active model's reasoning_effort changes.
+
       const cat = await getCatalog()
       writeThinkingLevel(cat, level)
       await putCatalog(cat)
@@ -1436,7 +1254,6 @@ export function ChatApp() {
     }
   }
 
-  // Textarea auto-grow.
   useEffect(() => {
     const ta = taRef.current
     if (!ta) return
@@ -1482,8 +1299,6 @@ export function ChatApp() {
     window.dispatchEvent(new CustomEvent('chiron-session-active', { detail: detail.sessionId }))
   }, [])
 
-  // Sidebar integration: "Percakapan baru" resets us; clicking a past
-  // conversation loads it (live event, or a stash when we remount).
   useEffect(() => {
     const onNew = () => resetConversation()
     const onLoad = (e: Event) => applyLoad((e as CustomEvent).detail as { sessionId: string; messages: Msg[] })
@@ -1508,9 +1323,7 @@ export function ChatApp() {
       ws.onerror = () => reject(new Error(tRef.current('chat.wsFailed')))
       ws.onclose = () => {
         if (wsRef.current === ws) wsRef.current = null
-        // A socket that dies mid-turn never delivers a terminal event:
-        // surface it as an answer failure on the streaming bubble so the
-        // user gets a Resend instead of an endlessly spinning turn.
+
         if (wsRef.current === null && turnActiveRef.current) {
           turnActiveRef.current = false
           pendingRegenRef.current = null
@@ -1526,7 +1339,7 @@ export function ChatApp() {
         try { m = JSON.parse(ev.data as string) } catch { return }
         const t = m.type as string
         const meta = (m.metadata ?? {}) as Record<string, unknown>
-        // --- Thinking / work-progress patch helpers (last assistant msg) ---
+
         const nextId = () => `s${(stepSeqRef.current += 1)}`
         const patchLast = (fn: (msg: Msg) => Msg) => {
           setMsgs((prev) => {
@@ -1541,9 +1354,7 @@ export function ChatApp() {
         const closeActives = (msg: Msg): Msg => (msg.activity?.some((s) => s.status === 'active')
           ? { ...msg, activity: msg.activity.map((s) => (s.status === 'active' ? { ...s, status: 'done' as const } : s)) }
           : msg)
-        // A turn that ends while an approval card is still undecided
-        // expires the card: the command never ran, and the card folds
-        // into its resolved one-line form.
+
         const expirePending = (msg: Msg): Msg => {
           let next = msg
           if (next.pendingInput && !next.pendingInput.decision) {
@@ -1554,9 +1365,7 @@ export function ChatApp() {
           }
           return next
         }
-        // Generated images (imagegen tool artifacts) ride tool_result /
-        // sources events; collect them onto the bubble so the picture
-        // shows inline, not just as a filename in the answer text.
+
         const collectImages = (msg: Msg): Msg => {
           const raw: unknown[] = []
           if (t === 'sources' && Array.isArray(meta.sources)) raw.push(...(meta.sources as unknown[]))
@@ -1579,10 +1388,7 @@ export function ChatApp() {
           if (!fresh.length) return msg
           return { ...msg, attachments: [...existing, ...fresh] }
         }
-        // Practice task saved by the save_practice_task tool in this
-        // turn: attach it to the bubble so the card (count + open in
-        // Task & Practice) renders under the reply, instead of the
-        // questions being printed as text.
+
         const collectPracticeTask = (msg: Msg): Msg => {
           if (msg.practiceTask) return msg
           const tm = (meta.tool_metadata ?? {}) as Record<string, unknown>
@@ -1602,9 +1408,7 @@ export function ChatApp() {
           }
           return { ...msg, activity: [...acts, step] }
         }
-        // Timeline upsert: a step whose group matches the LAST step's
-        // group merges into it (latest label/detail win) instead of
-        // appending a near-duplicate row.
+
         const upsertStep = (msg: Msg, step: ActivityStep, closePrev: boolean): Msg => {
           const acts = msg.activity ?? []
           const last = acts[acts.length - 1]
@@ -1631,9 +1435,7 @@ export function ChatApp() {
         if (t === 'session' && typeof m.session_id === 'string') {
           sessionRef.current = m.session_id
           window.dispatchEvent(new CustomEvent('chiron-session-active', { detail: m.session_id }))
-          // Provisional title from the first user message so the list
-          // names the conversation immediately; the LLM title arrives
-          // later as session_meta and replaces it.
+
           const provisional = firstUserTextRef.current.trim().replace(/\s+/g, ' ')
           if (provisional) {
             window.dispatchEvent(new CustomEvent('chiron-session-title', {
@@ -1655,8 +1457,7 @@ export function ChatApp() {
           patchLast((msg) => ({
             ...msg,
             thinking: (msg.thinking ?? '') + delta,
-            // Open while only reasoning exists; never force-open over an
-            // answer that is already flowing.
+
             showThinking: msg.text ? msg.showThinking : true,
           }))
         }
@@ -1696,14 +1497,12 @@ export function ChatApp() {
           let full: string | undefined
           let args = (meta.arguments ?? meta.args ?? meta.input) as unknown
           if (typeof args === 'string' && args.trim().startsWith('{')) {
-            try { args = JSON.parse(args) as unknown } catch { /* keep the raw string */ }
+            try { args = JSON.parse(args) as unknown } catch {  }
           }
           if (typeof args === 'string') detail = args
           else if (args && typeof args === 'object') {
             const a = args as Record<string, unknown>
-            // Command-shaped tools (exec and friends): the row shows a
-            // one-line summary of the command; the full command rides
-            // along so the row can be clicked open (mono block).
+
             const code = a.code ?? a.command ?? a.cmd
             if (typeof code === 'string' && code.trim()) {
               full = code.length > 8000 ? `${code.slice(0, 8000)}…` : code
@@ -1735,8 +1534,7 @@ export function ChatApp() {
                 if (i !== idx) return s
                 const doneStep: ActivityStep = { ...s, status: 'done' }
                 if (t === 'observation' && !doneStep.detail && content && content.length <= 120) doneStep.detail = content
-                // The result text (capped for the UI) rides on the step
-                // so the expanded row can show its summary/exit.
+
                 if (content && !isInternalToolResult(content)) doneStep.result = content.length > 4000 ? `${content.slice(0, 4000)}…` : content
                 return doneStep
               }),
@@ -1777,9 +1575,7 @@ export function ChatApp() {
         }
         if (t === 'wait_for_input') {
           segBreakRef.current = true
-          // The turn parked for user input. Host-exec approvals carry the
-          // card data inside metadata.ask_user.host_exec; generic ask_user
-          // pauses carry questions the user answers on the AskCard.
+
           const askUser = (meta.ask_user ?? {}) as Record<string, unknown>
           const isHost = !!askUser.host_exec
           patchLast((msg) => addStep(msg, {
@@ -1808,11 +1604,7 @@ export function ChatApp() {
           }
         }
         if (t === 'content' && typeof m.content === 'string') {
-          // Segment seam: if tool/stage activity landed since the last
-          // content chunk, this chunk opens a NEW segment of the answer;
-          // appendContent joins it with a paragraph break when needed.
-          // The decision is computed once here (not inside the updater)
-          // against the mirrored accumulated text.
+
           const joined = appendContent(streamTextRef.current, m.content, segBreakRef.current)
           const delta = joined.slice(streamTextRef.current.length)
           if (m.content) segBreakRef.current = false
@@ -1824,8 +1616,7 @@ export function ChatApp() {
               const first = last.text.length === 0 && delta.length > 0
               let next: Msg = { ...last, text: last.text + delta }
               if (first) {
-                // The answer is flowing: work steps finish and the thinking
-                // block folds itself away (the user can reopen it).
+
                 next = closeActives(next)
                 if (next.thinking) next = { ...next, showThinking: false }
               }
@@ -1855,8 +1646,7 @@ export function ChatApp() {
               return copy
             })
           } else {
-            // A finished research (or other capability) result: close any
-            // open outline and adopt the report text if nothing streamed.
+
             const response = typeof meta.response === 'string' ? meta.response : ''
             if (response && !streamTextRef.current) streamTextRef.current = response
             setMsgs((prev) => prev.map((x) => {
@@ -1872,8 +1662,7 @@ export function ChatApp() {
           turnActiveRef.current = false
           pendingRegenRef.current = null
           resendFallbackRef.current = null
-          // The history-budget failure gets the friendly card on the
-          // bubble, never the raw server string in the error line.
+
           const isBudget = meta.error_code === 'history_budget_exceeded'
           if (!isBudget) {
             setError(typeof m.content === 'string' ? m.content : tRef.current('chat.errorTurn'))
@@ -1894,26 +1683,14 @@ export function ChatApp() {
           }))
         }
         if (t === 'protocol_error') {
-          // WS-level rejection (no turn was started/continued). The one
-          // expected case is a regenerate the server refuses: a failed
-          // turn resend falls back to a plain dispatch when the user row
-          // was never persisted; a plain regenerate restores the old
-          // answer it had already cleared from the UI.
+
           const code = typeof m.error_code === 'string' ? m.error_code : ''
           const message = typeof m.message === 'string' ? m.message : ''
           const fallback = resendFallbackRef.current
           const pendingRegen = pendingRegenRef.current
           resendFallbackRef.current = null
           pendingRegenRef.current = null
-          // The server briefly refuses regenerate while the previous
-          // turn is still in its recovery window (retryable). Retry
-          // the exact same payload instead of failing the click; the
-          // streaming placeholder stays up. Live probing measured the
-          // window at a little over 3s after the previous turn's done,
-          // longer than a single 2.5s retry reliably covers, so the
-          // retry now runs up to twice with growing waits (2.5s, then
-          // 4s). Only when both retries are refused does the caller
-          // fall through to restoring the old answer.
+
           if (code === 'regenerate_rejected' && message.includes('active or recovering')) {
             const holder = pendingRegen?.payload ? pendingRegen : (fallback?.payload ? fallback : null)
             if (holder && (holder.retried ?? 0) < 2 && holder.sessionId === sessionRef.current) {
@@ -1960,9 +1737,7 @@ export function ChatApp() {
                 : x)))
             }
           } else if (code === 'regenerate_rejected' && turnActiveRef.current) {
-            // A rejection with no tracked regenerate/resend (e.g. a
-            // history-loaded turn without a stored payload): never
-            // leave the placeholder streaming forever.
+
             turnActiveRef.current = false
             setBusy(false)
             setError(message || tRef.current('chat.errorTurn'))
@@ -1972,9 +1747,7 @@ export function ChatApp() {
           }
         }
         if (t === 'done') {
-          // The list must reflect the finished turn (title, time,
-          // order) without a manual refresh; session_meta follows
-          // with the generated title when there is one.
+
           window.dispatchEvent(new CustomEvent('chiron-sessions-refresh'))
           turnActiveRef.current = false
           pendingRegenRef.current = null
@@ -2010,9 +1783,6 @@ export function ChatApp() {
     })
   }
 
-  // Wire dispatch shared by a fresh send and by resends that reuse the
-  // bubbles already on screen. Throws when the socket cannot be opened
-  // or written; callers translate that into their failure state.
   const dispatchStartTurn = async (r: TurnRetry): Promise<void> => {
     const ws = await ensureWs()
     ws.send(JSON.stringify({
@@ -2025,8 +1795,7 @@ export function ChatApp() {
       ...(r.wireAtts && r.wireAtts.length > 0 ? { attachments: r.wireAtts } : {}),
       session_id: sessionRef.current,
       knowledge_bases: ['library'],
-      // Opt in to long-term memory: without memory_references the
-      // turn executor never injects the consolidated L3 docs.
+
       memory_references: ['recent', 'profile', 'scope', 'preferences'],
     }))
     turnActiveRef.current = true
@@ -2045,9 +1814,7 @@ export function ChatApp() {
     turnStartRef.current = Date.now()
     segBreakRef.current = false
     streamTextRef.current = ''
-    // The reply language follows THIS message: detect it from the text
-    // being sent; when detection is unsure, keep the conversation's
-    // last detected language, and only then the interface language.
+
     const detected = detectLanguage(text)
     if (detected) lastDetectedRef.current = detected
     const turnLang = replyLangRef.current ?? detected ?? lastDetectedRef.current ?? lang
@@ -2059,9 +1826,7 @@ export function ChatApp() {
     try {
       await dispatchStartTurn(retry)
     } catch (ex) {
-      // The message never reached the server: drop the empty assistant
-      // placeholder and pin the failure (with a Resend) on the user
-      // bubble itself.
+
       setError(ex instanceof Error ? ex.message : t('chat.sendFailed'))
       setBusy(false)
       setMsgs((prev) => {
@@ -2089,8 +1854,7 @@ export function ChatApp() {
         wireAtts.push({ type, base64, filename: p.file.name, mime_type: p.file.type || 'application/octet-stream', id: uid() })
         msgAtts.push({ filename: p.file.name, type })
       }
-      // Clear the composer only once the attachments are safely read;
-      // a read failure keeps the draft intact for another try.
+
       setInput('')
       setPending([])
       await startTurn(text, mode.capability, mode.config,
@@ -2110,18 +1874,8 @@ export function ChatApp() {
     }
   }
 
-  // "Jawab ulang": the server's native regenerate re-runs the session's
-  // last user message in place (the old answer is deleted server-side,
-  // the question row is kept, attachments replay from the stored row).
-  // The bubble is swapped for a fresh streaming placeholder; if the
-  // server rejects the request, the old answer is restored untouched.
   const regenerate = async (idx: number) => {
-    // pendingRegenRef is assigned synchronously below, before the
-    // first await, so it doubles as the in-flight guard: a second
-    // invocation in the same tick (double click before the busy state
-    // lands) returns here instead of dispatching a duplicate
-    // regenerate that the server would reject mid-stream, which
-    // could restore the old answer over the streaming bubble.
+
     if (busy || pendingRegenRef.current || idx !== msgs.length - 1) return
     const sid = sessionRef.current
     const old = msgs[idx]
@@ -2160,13 +1914,6 @@ export function ChatApp() {
     }
   }
 
-  // "Kirim ulang" for a failed turn. A send failure never reached the
-  // server, so the stored payload is dispatched again as-is. An answer
-  // failure did reach it: the server's persisted-turn resend (the
-  // regenerate path with replay_snapshot) re-runs the exact original
-  // request against the stored question row; only when the server
-  // reports the row was never persisted does the protocol_error
-  // handler fall back to a plain dispatch of the stored payload.
   const resend = async (idx: number) => {
     if (busy) return
     const m = msgs[idx]
@@ -2200,7 +1947,7 @@ export function ChatApp() {
       }
       return
     }
-    // Answer failure on the assistant bubble at idx; its question is at idx-1.
+
     const userMsg = msgs[idx - 1]
     const sid = sessionRef.current
     setMsgs((prev) => prev.map((x, i) => (i === idx
@@ -2228,7 +1975,7 @@ export function ChatApp() {
         return
       } catch {
         resendFallbackRef.current = null
-        // fall through to the plain dispatch below
+
       }
     }
     if (userMsg?.retry) {
@@ -2242,18 +1989,12 @@ export function ChatApp() {
           : x)))
       }
     } else {
-      // Nothing to replay with (history-loaded turn without a stored
-      // payload and no session): put the failure marker back.
+
       setBusy(false)
       setMsgs((prev) => prev.map((x, i) => (i === idx ? { ...m } : x)))
     }
   }
 
-  // Budget card action: fold the older exchanges into the stored
-  // summary on the server, then resend the failed turn against the
-  // compacted history. Throws when the compact call itself fails so
-  // the card can show its retry note; the resend path reports its own
-  // failures on the bubble as usual.
   const compactAndResend = async (idx: number) => {
     const sid = sessionRef.current
     if (!sid) throw new Error('no active session')
@@ -2265,8 +2006,7 @@ export function ChatApp() {
   const addFiles = (files: File[]) => {
     const next: PendingFile[] = []
     for (const raw of files) {
-      // Clipboard blobs can arrive nameless; give them a usable name so
-      // the chip and the wire attachment carry one.
+
       const f = raw.name
         ? raw
         : new File([raw], `paste-${new Date().toISOString().replace(/[:.]/g, '-')}.${(raw.type.split('/')[1] || 'bin').replace('jpeg', 'jpg')}`, { type: raw.type })
@@ -2285,14 +2025,8 @@ export function ChatApp() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  // Paste + drag-drop of files into the chat window. Pasted file data
-  // (screenshots, copied files) becomes attachments through the same
-  // path as the + button. A paste that is only TEXT shaped like local
-  // file paths (what Linux file managers put on the clipboard as text)
-  // must not land in the message: block it and hint at the + button /
-  // drag-drop instead. Ordinary text paste is never touched.
   const [dragOver, setDragOver] = useState(false)
-  // The path-paste hint goes through the global toast system now.
+
   const showPasteHint = () => toast({ kind: 'info', body: t('chat.paste.pathHint'), duration: 5000 })
   const looksLikePathList = (text: string): boolean => {
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
@@ -2371,9 +2105,6 @@ export function ChatApp() {
     try { rec.start() } catch { setListening(false) }
   }
 
-  // Stage two of a research mode: the user confirmed the proposed outline,
-  // so resubmit the topic with confirmed_outline attached (the backend
-  // then runs the full research instead of returning another preview).
   const confirmOutline = async (msgIndex: number) => {
     const msg = msgs[msgIndex]
     if (!msg?.outline || busy) return
@@ -2399,9 +2130,6 @@ export function ChatApp() {
     setMsgs((prev) => prev.map((x, i) => (i === msgIndex ? { ...x, showActivity: !x.showActivity } : x)))
   }
 
-  // Answer a host-exec approval card: send the exact option label the
-  // server put on the card; the backend verifies it against its own copy
-  // of the request before running anything.
   const answerHostExec = (msgIndex: number, approved: boolean) => {
     const pi = msgs[msgIndex]?.pendingInput
     if (!pi || pi.decision) return
@@ -2428,8 +2156,6 @@ export function ChatApp() {
       : x)))
   }
 
-  // Answer a generic ask_user card: every question's answer goes back
-  // in one submit_user_reply and the parked turn resumes with them.
   const answerAskCard = (msgIndex: number, answers: Record<string, string>) => {
     const card = msgs[msgIndex]?.askCard
     if (!card || card.state !== 'pending') return
@@ -2464,9 +2190,6 @@ export function ChatApp() {
   const canSend = (input.trim().length > 0 || pending.length > 0) && !busy
   const empty = msgs.length === 0
 
-  // Empty-state rotating card: a fresh random tip / fun fact / quote
-  // each time the empty screen opens (and when the UI language
-  // changes while it is open); the shuffle button re-rolls in place.
   const [insight, setInsight] = useState<Insight | null>(null)
   useEffect(() => {
     if (empty) setInsight((cur) => pickInsight(lang, cur))
@@ -2542,12 +2265,9 @@ export function ChatApp() {
       )}
       {empty ? (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '20px 18px' }}>
-          {/* The whole start block (icon, greeting, composer, insight
-              card) is one unit, centred vertically in the chat area by
-              the auto margins: margin auto absorbs the free space
-              equally above and below while the block is shorter than
-              the area, and collapses to 0 (plain top flow + scroll)
-              when it is taller. */}
+          {
+
+}
           <div className="chat-empty-block" style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
           <div className="fade-up" style={{ color: 'var(--accent)', marginBottom: 14 }}>
             <Icon name="book-open" size={40} strokeWidth={1.4} />

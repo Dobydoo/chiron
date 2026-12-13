@@ -27,8 +27,6 @@ const requestId = (): string =>
 
 const isMc = (q: TaskQuestion) => !!q.options && Object.keys(q.options).length >= 2
 
-// Category is not stored per question, so derive it from the question
-// type and text (IELTS-style skills first, then common school subjects).
 const CATEGORY_PATTERNS: Array<[string, RegExp]> = [
   ['Reading', /\breading\b|membaca|passage|bacaan/i],
   ['Writing', /\bwriting\b|menulis|essay writing/i],
@@ -56,14 +54,9 @@ function categoryOf(q: TaskQuestion, sessionTitle: string): string {
 const categoryOfItem = (item: ReviewQueueItem): string =>
   categoryOfText(item.question_type, item.question, item.has_options, item.task_title || item.topic)
 
-// A review question belongs to the theme of the set it came from; the
-// study plan bills themes, so grouping and "start this theme" follow
-// the same derivation the backend reports in review_groups.
 const themeOfItem = (item: ReviewQueueItem): string =>
   item.topic || item.task_title || categoryOfItem(item)
 
-// Backend timestamps may arrive as epoch seconds or ISO strings;
-// format both the same way instead of guessing one shape.
 const toDate = (value: number | string | null | undefined): Date | null => {
   if (value === null || value === undefined || value === '') return null
   const d = typeof value === 'number'
@@ -96,7 +89,7 @@ const fmtTimeOf = (value: number | string | null | undefined, lang: Lang): strin
 interface ResultItem {
   q: TaskQuestion
   answer: string
-  correct: boolean | null // null = essay/speaking, rated in the final review
+  correct: boolean | null
   solution: {
     correct_answer: string; explanation: string
     transcript?: string; rubric?: string
@@ -200,7 +193,6 @@ export function TasksApp() {
 
   useEffect(() => { void refresh() }, [refresh])
 
-  // Poll while any task is still generating its questions.
   useEffect(() => {
     const anyGen = tasks.some((x) => x.gen_status === 'generating')
       || (planState?.sessions.some((x) => x.task_status === 'generating') ?? false)
@@ -217,15 +209,10 @@ export function TasksApp() {
     } catch (ex) { setErr(ex instanceof Error ? ex.message : t('tasks.loadFail')) }
   }
 
-  // Category on/off is a learner preference: questions in a disabled
-  // category leave the session and every count until turned back on.
   const activeQueue = queue.filter((item) => !disabledCats.includes(categoryOfItem(item)))
   const categoryHidden = queue.filter((item) => disabledCats.includes(categoryOfItem(item)))
   const hiddenCount = categoryHidden.length + hiddenQueue.length
 
-  // Due counts follow the study plan: only themes scheduled today are
-  // billed, the rest wait. Without a plan state (backend unreachable)
-  // fall back to the whole active queue, the pre-plan behaviour.
   const dueTodayCount = planState?.due_today_count ?? activeQueue.length
   const dueWaitingCount = planState?.due_waiting_count ?? 0
   const today = new Date()
@@ -250,10 +237,6 @@ export function TasksApp() {
     } catch (ex) { setErr(ex instanceof Error ? ex.message : t('tasks.loadFail')) }
   }
 
-  // Start a planned session: prepare its task when it does not exist
-  // yet (or when doing a finished session again), wait out question
-  // generation by polling the task list like the home page does, then
-  // open the Runner on that task.
   const startSession = async (session: StudySession) => {
     if (startingSessionId) return
     setStartingSessionId(session.id)
@@ -606,14 +589,6 @@ export function TasksApp() {
     </div>
   )
 }
-
-// ── Study Plan page ──────────────────────────────────────────────────
-// Replaces the old Review page. The learner sets a free schedule per
-// theme here (or agrees one with the agent in chat, which lands in the
-// same list); review questions are billed on their theme's scheduled
-// days and wait otherwise. All the old review controls (category
-// switches and deletion, snooze, exclude, hidden list) live below the
-// plan so nothing was lost in the move.
 
 const WEEKDAY_KEYS = [
   'tasks.plan.day.0', 'tasks.plan.day.1', 'tasks.plan.day.2', 'tasks.plan.day.3',
@@ -1464,13 +1439,7 @@ function DailyBars({ daily, lang, compact = false }: {
   )
 }
 
-// ── Voice practice UI: listening player, speaking recorder, streak,
 // import dialog. Listening plays a real licensed recording stored on
-// the instance (never TTS); the transcript stays hidden until review
-// unless the learner explicitly chooses reading mode. Speaking
-// records in the browser and is graded from its transcript; without
-// a configured STT provider or microphone permission, typing the
-// answer is the honest alternative.
 
 function SkillChips({ skills, onChange }: {
   skills: string[]
@@ -1962,8 +1931,6 @@ function CreateTaskForm({ lang, onClose, onCreated }: { lang: Lang; onClose: () 
       .catch(() => setDocs([]))
   }, [])
 
-  // Agent recommendation: sized from the learner's own study habits
-  // (reviews done, accuracy, questions per active day) server-side.
   useEffect(() => {
     if (kind !== 'casual' || countSource !== 'agent' || rec) return
     setRecLoading(true)
@@ -2114,7 +2081,7 @@ async function recordReview(q: TaskQuestion, answer: string, selfReport: boolean
   try {
     await attempt(q.state.version)
   } catch (ex) {
-    // Version conflict (answered elsewhere): refetch state and retry once.
+
     const fresh = await getSanitizedQuestions([q.entry_id]).catch(() => [])
     if (!fresh.length) throw ex
     await attempt(fresh[0].state.version)
@@ -2138,9 +2105,6 @@ function Runner({ runner, setRunner, onExit }: {
     || !!runner.speakingDrafts[q.entry_id]?.blob
   const answeredCount = runner.questions.filter(hasAnswer).length
 
-  // Per-question timing: accumulate how long each question was open.
-  // Professional sessions are time-based; casual records timing too
-  // for analysis but has no forced limit.
   const durationsRef = useRef<Record<number, number>>({})
   const openedRef = useRef<{ entryId: number; at: number } | null>(null)
   const [nowTick, setNowTick] = useState(Date.now())
@@ -2185,10 +2149,6 @@ function Runner({ runner, setRunner, onExit }: {
     return out
   }
 
-  // Answers are collected for the whole session; nothing is checked or
-  // recorded until the last question, so no verdict leaks mid-session.
-  // A professional timeout ends the session legitimately with whatever
-  // was collected; unanswered graded questions count as wrong.
   const finish = async (timedOut = false) => {
     if (!timedOut) {
       const firstOpen = runner.questions.findIndex((q) => !hasAnswer(q))
@@ -2261,7 +2221,7 @@ function Runner({ runner, setRunner, onExit }: {
     patch({ busy: true, err: '' })
     try {
       await recordReview(item.q, item.answer, true, rating)
-      // Recording the review releases the listening transcript.
+
       const solution = await getTaskSolution(item.q.entry_id).catch(() => item.solution)
       const results = runner.results.map((r, j) =>
         (j === i ? { ...r, recorded: true, rating, solution } : r))
@@ -2819,13 +2779,6 @@ function Summary({ runner, setRunner, onExit, onRate }: {
   )
 }
 
-// ── Report ───────────────────────────────────────────────────────────
-// Deep analysis comes from the agent (cached server-side per
-// learning-data fingerprint); the rule-based findings below are the
-// fallback when no AI provider is available. Aggregation from
-// GET /api/chiron/tasks/report. Categories are derived with the same
-// patterns as the session summary; themes come from task topic/title.
-
 interface AggRow {
   name: string
   questions: number
@@ -2864,11 +2817,8 @@ function ReportPage({ tasks, queue, analytics, lang, disabledCats, dueTodayCount
       .finally(() => setDeepLoading(false))
   }, [lang])
 
-  // Opening the Report asks the backend for the deep analysis; the
-  // server answers from cache unless the learning data changed.
   useEffect(() => {
-    // No answers yet: the backend would only say empty, so do not
-    // even ask. The cards explain instead of showing a skeleton.
+
     const hasAnswers = (report?.total_reviews ?? 0) > 0
       || (report?.entries ?? []).some((e) => e.review_count > 0 || e.correct > 0 || e.wrong > 0)
       || tasks.some((x) => x.score !== null || x.answered > 0)
@@ -2889,8 +2839,7 @@ function ReportPage({ tasks, queue, analytics, lang, disabledCats, dueTodayCount
   const totalWrong = entries.reduce((s, e) => s + e.wrong, 0)
   const accuracy = totalCorrect + totalWrong > 0
     ? Math.round((100 * totalCorrect) / (totalCorrect + totalWrong)) : null
-  // Due counts match the review session: snoozed, excluded, and
-  // category-off questions are not counted as due work.
+
   const isActiveDue = (e: ReportEntry) =>
     e.due_at !== null && e.due_at <= now && !e.excluded
     && !(e.snoozed_until && e.snoozed_until > now)
@@ -3287,21 +3236,9 @@ function ReportPage({ tasks, queue, analytics, lang, disabledCats, dueTodayCount
   )
 }
 
-// Essay answer with formula help: insert patterns at the cursor and a
-// live RichText preview once the answer contains a $...$ formula.
-// Visual formula editor for essay answers. The learner types plain
-// text and uses the toolbar for subscripts, superscripts, reaction
-// arrows, and symbols; everything renders as a real formula in the
-// answer area itself. Behind the scenes the answer is serialized to
-// the same text/LaTeX form as before ($_{2}$, $^{2}$, unicode
-// symbols) so grading and the final review render unchanged, and
-// older answers stored as $...$ LaTeX open rendered, not raw.
-
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-// Stored text -> editor HTML. Math spans lose their dollar signs and
-// TeX commands become the visual elements the learner sees.
 function answerToHtml(value: string): string {
   const renderMath = (tex: string): string => {
     let out = ''
@@ -3339,9 +3276,6 @@ function answerToHtml(value: string): string {
   return html
 }
 
-// Editor DOM -> stored text. Sub/superscripts serialize back to
-// $_{...}$ / $^{...}$ so RichText renders them in the final review;
-// everything else stays plain text with unicode symbols.
 function serializeAnswer(root: HTMLElement): string {
   let out = ''
   const walk = (node: Node) => {
@@ -3373,10 +3307,6 @@ function EssayAnswer({ value, disabled, onChange }: {
   const ref = useRef<HTMLDivElement | null>(null)
   const [empty, setEmpty] = useState(!value.trim())
 
-  // The editor DOM is the source of truth while typing; it is only
-  // rewritten when the stored value changes from outside (switching
-  // questions, restored session state) and differs from what is on
-  // screen, so delete-all-then-retype can never lose the rendering.
   useEffect(() => {
     const el = ref.current
     if (!el) return

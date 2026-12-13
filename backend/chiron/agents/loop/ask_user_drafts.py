@@ -36,9 +36,7 @@ from chiron.tools.ask_user import build_ask_user_preview
 
 __all__ = ["ASK_USER_DRAFT_TRACE_KIND", "AskUserDraftEmitter"]
 
-#: ``trace_kind`` the frontend matches to draw a still-streaming card. Kept
-#: distinct from the resolved payload's key so a draft can never be mistaken
-#: for a dispatched call the user may answer.
+
 ASK_USER_DRAFT_TRACE_KIND = "ask_user_draft"
 
 _TOOL_NAME = "ask_user"
@@ -55,11 +53,8 @@ def _call_key(call_id: str) -> str:
     return (call_id or "").split("|", 1)[0]
 
 
-#: Characters the arguments must gain before another preview is worth it.
-#: Roughly a short option label — small enough to look continuous, large
-#: enough that a burst of one-token deltas collapses into one event.
 _MIN_GROWTH_CHARS = 24
-#: Floor on the gap between two previews of the same call.
+
 _MIN_INTERVAL_S = 0.18
 
 
@@ -70,8 +65,8 @@ class _CallState:
     published_length: int = 0
     published_at: float = 0.0
     published_payload: str = ""
-    #: Question count and per-question option counts of the last published
-    #: preview, used to refuse a preview that would shrink the card.
+
+
     published_shape: tuple[int, ...] = ()
 
 
@@ -137,18 +132,16 @@ class AskUserDraftEmitter:
 
         payload = build_ask_user_preview(text)
         if payload is None:
-            # Nothing renderable yet (an opening brace, a key without its
-            # value). Leave the counters alone so the next delta is judged
-            # against the same baseline rather than being throttled out.
+
+
             return
         shape = _payload_shape(payload)
         if _shrinks(state.published_shape, shape):
             return
         serialised = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         if serialised == state.published_payload:
-            # Growth that changed no rendered field — a description still
-            # inside its opening quote, or a provider repeating the final
-            # arguments after the call closed.
+
+
             state.published_length = len(text)
             state.published_at = now
             return

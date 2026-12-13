@@ -40,16 +40,15 @@ CATALOG_PATH = Path(__file__).parent / "vendor" / CATALOG_FILENAME
 DEFAULT_PAGE_SIZE = 24
 MAX_PAGE_SIZE = 100
 
-#: Curated entries first; within a tier, alphabetical. The order has to be
-#: deterministic because the cursor is an offset into it.
+
 _TIER_RANK = {tier: index for index, tier in enumerate(CATALOG_TIERS)}
 
 
 class CatalogPage(NamedTuple):
     entries: tuple[McpCatalogEntry, ...]
-    #: Empty when the last page has been served.
+
     next_cursor: str
-    #: Matches before pagination, so the UI can show "N services".
+
     total: int
 
 
@@ -192,8 +191,8 @@ def _parse_entry(row: Any) -> McpCatalogEntry:
     server = row.get("server")
     if not isinstance(server, dict):
         raise TypeError("entry needs a server template object")
-    # The declared transport is the single source of truth: injecting it here
-    # keeps the template from having to repeat itself, and from disagreeing.
+
+
     template = MCPServerConfig.model_validate({**server, "type": transport})
     return McpCatalogEntry(
         id=str(row["id"]),

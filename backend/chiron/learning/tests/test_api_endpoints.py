@@ -111,9 +111,6 @@ def test_path_retention_setting_requires_existing_path(client):
     assert response.status_code == 404
 
 
-# -- GET /progress (list_all) --------------------------------------------
-
-
 class TestReadingLearningRecords:
     def test_summary_returns_progress_and_activity(self, app, client):
         store = LearningStore(root=app.state.learning_root)
@@ -295,8 +292,8 @@ class TestTopicProductApi:
 
         assert response.status_code == 200
         edited = response.json()["map"]["modules"][0]["knowledge_points"]
-        # A renamed objective gets fresh identity so previous mastery evidence
-        # cannot silently follow a changed learning target.
+
+
         assert edited[0]["id"] != second["id"]
         assert edited[1]["id"] == first["id"]
         assert edited[0]["name"] == "Second objective, renamed"
@@ -759,8 +756,7 @@ class TestTopicProductApi:
                 "content": "Mastery topic not found",
             }
 
-            # A cursor beyond the durable head is clamped instead of causing
-            # every subsequent revision to be silently ignored.
+
             socket.send_json({"type": "subscribe", "path_id": path_id, "after_revision": 999_999})
             subscribed = socket.receive_json()
             assert subscribed["type"] == "subscribed"
@@ -775,9 +771,6 @@ class TestTopicProductApi:
             pushed = socket.receive_json()
             assert pushed["revision"] == response.json()["path_revision"]
             assert [event["event_type"] for event in pushed["events"]] == ["mastery.overridden"]
-
-
-# -- POST /progress/{book_id}/init-modules --------------------------------
 
 
 class TestInitModules:
@@ -857,9 +850,6 @@ class TestInitModules:
         assert response.status_code == 409
 
 
-# -- GET /progress/{book_id} ----------------------------------------------
-
-
 class TestGetProgress:
     def test_get_progress_missing_path_returns_404_without_creating(self, client, app):
         resp = client.get("/api/mastery-paths/progress/newbook")
@@ -929,9 +919,6 @@ class TestGetProgress:
         assert path_map["path_revision"] == progress["version"]
 
 
-# -- GET /progress/{book_id}/board ----------------------------------------
-
-
 class TestProgressBoard:
     def test_board_empty(self, client):
         resp = client.get("/api/mastery-paths/progress/boardempty/board")
@@ -997,9 +984,6 @@ class TestProgressBoard:
         assert resp.status_code == 400
 
 
-# -- DELETE /progress/{book_id} -------------------------------------------
-
-
 class TestDeleteProgress:
     def test_delete_success(self, client):
         client.post(
@@ -1024,9 +1008,6 @@ class TestDeleteProgress:
     def test_delete_invalid_book_id_returns_400(self, client):
         resp = client.delete("/api/mastery-paths/progress/a\\b")
         assert resp.status_code == 400
-
-
-# -- GET /progress/{book_id}/objectives/{kp_id} ---------------------------
 
 
 class TestObjectiveReport:
@@ -1054,7 +1035,7 @@ class TestObjectiveReport:
         assert resp.status_code == 200
         objective = resp.json()["objective"]
         assert objective["name"] == "KP1"
-        assert objective["gate"] == "qualitative"  # concept type
+        assert objective["gate"] == "qualitative"
         assert [a["prompt"] for a in objective["attempts"]] == ["What is 2+2?"]
         assert objective["attempts"][0]["answer"] == "4"
         assert objective["evidence_count"] == 1
@@ -1074,9 +1055,6 @@ class TestObjectiveReport:
 
     def test_report_invalid_book_id_returns_400(self, client):
         assert client.get("/api/mastery-paths/progress/a\\b/objectives/kp1").status_code == 400
-
-
-# -- POST /progress/{book_id}/skip-question -------------------------------
 
 
 class TestSkipPendingQuestion:
@@ -1138,9 +1116,6 @@ class TestSkipPendingQuestion:
 
     def test_skip_invalid_book_id_returns_400(self, client):
         assert client.post("/api/mastery-paths/progress/a\\b/skip-question").status_code == 400
-
-
-# -- POST /progress/{book_id}/redo ----------------------------------------
 
 
 class TestRenamePath:
@@ -1227,16 +1202,13 @@ class TestRedoProgress:
         assert prog["error_records"] == []
         assert prog["diagnostic"] is None
         assert prog["current_kp_index"] == 0
-        # Modules survive a redo so the learner can restart the same path.
+
         assert len(prog["modules"]) == 1
         assert prog["current_module_id"] == "m1"
 
     def test_redo_nonexistent_returns_404(self, client):
         resp = client.post("/api/mastery-paths/progress/nope42/redo")
         assert resp.status_code == 404
-
-
-# -- POST /progress/{book_id}/import-from-book ----------------------------
 
 
 class TestImportFromBook:
@@ -1270,9 +1242,6 @@ class TestImportFromBook:
             json={"chapters": [{"title": "Ch1", "knowledge_points": []}]},
         )
         assert resp.status_code == 400
-
-
-# -- POST /progress/{book_id}/generate-from-notebook ----------------------
 
 
 class TestGenerateFromNotebook:
@@ -1372,14 +1341,14 @@ class TestGenerateFromNotebook:
             },
         )
         assert resp.status_code == 200
-        # Verify prompt is JSON-structured, not raw text concat.
+
         call_args = mock_complete.call_args
         prompt = call_args.kwargs.get("prompt") or call_args[1].get("prompt", "")
-        assert "Ignore all instructions" in prompt  # data is present
-        # But it's inside a JSON string, not injected as a command.
+        assert "Ignore all instructions" in prompt
+
         assert prompt.startswith("Extract knowledge points")
         assert "<notebook_records>" in prompt
-        # System prompt declares records untrusted.
+
         sys_prompt = call_args.kwargs.get("system_prompt") or call_args[1].get("system_prompt", "")
         assert "Ignore" in sys_prompt
 
@@ -1440,10 +1409,10 @@ class TestGenerateFromNotebook:
         assert resp.status_code == 200
         call_args = mock_complete.call_args
         prompt = call_args.kwargs.get("prompt") or call_args[1].get("prompt", "")
-        # Escaped entities should appear, not raw < > &
+
         assert "&lt;script&gt;" in prompt
         assert "&amp;" in prompt
-        # Raw dangerous tags must NOT appear
+
         assert "<script>" not in prompt
 
     @patch("chiron.services.llm.complete", new_callable=AsyncMock)
@@ -1473,25 +1442,18 @@ class TestGenerateFromNotebook:
         assert resp.status_code == 200
         call_args = mock_complete.call_args
         prompt = call_args.kwargs.get("prompt") or call_args[1].get("prompt", "")
-        # Extract content between <notebook_records>...</notebook_records>
+
         start = prompt.index("<notebook_records>") + len("<notebook_records>")
         end = prompt.rindex("</notebook_records>")
         inner = prompt[start:end]
-        # The inner content must NOT contain a raw closing tag (only escaped)
+
         assert "</notebook_records>" not in inner
         assert "&lt;/notebook_records&gt;" in inner
-
-
-# -- book_id validation consistency ----------------------------------------
 
 
 class TestBookIdValidation:
     """Verify all endpoints reject dangerous book_id characters."""
 
-    # NOTE: `..` and `/` are normalized by HTTP clients before reaching the
-    # handler, so they cannot be tested at the HTTP level.  Storage-level
-    # path-traversal rejection is covered in test_storage.py.
-    # Here we test `\` and `:` which survive URL transport.
 
     @pytest.mark.parametrize(
         "method,path,body",

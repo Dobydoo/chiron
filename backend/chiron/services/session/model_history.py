@@ -13,11 +13,10 @@ from typing import Any
 
 MODEL_TURN_KEY = "model_turn"
 MODEL_TURN_VERSION = 1
-# Structured Little Tutor source, written beside ``model_turn`` on the
-# assistant row. Unlike the prompt text, it is a stable identity: the backfill
-# can read it without parsing localized instructions.
+
+
 SOURCE_MESSAGE_METADATA_KEY = "selection_source"
-# Exact legacy runtime envelope, not a general delimiter in user text.
+
 _MASTERY_SNAPSHOT_NOTICE = (
     "[Current-turn mastery_status snapshot]\n"
     "The runtime has already read mastery_status for this turn and active path. "
@@ -177,9 +176,8 @@ def replay_group(
                 content = message.get("content")
                 if message.get("role") != "user" or not isinstance(content, str):
                     continue
-                # Older prepared inputs fused a fresh status read with the
-                # learner's words. Remove only that exact valid suffix, never
-                # a literal quotation present in the original user message.
+
+
                 if _MASTERY_SNAPSHOT_NOTICE not in original_input:
                     prefix, separator, payload = content.rpartition(_MASTERY_SNAPSHOT_NOTICE)
                     if separator:
@@ -190,8 +188,8 @@ def replay_group(
                         if isinstance(state, dict) and isinstance(state.get("path_id"), str):
                             message["content"] = prefix.rstrip()
             if route and record.get("route") and record["route"] != route:
-                # Signed thinking/encrypted response items belong to the route
-                # that produced them. Tool evidence and public text are portable.
+
+
                 for message in messages:
                     for key in ("_provider_response_state", "thinking_blocks", "reasoning_content"):
                         message.pop(key, None)
@@ -212,7 +210,6 @@ def replay_group(
     return _without_completed_thinking(messages)
 
 
-#: Snapshot name the rolling summary rides under when it is replayed.
 SUMMARY_SNAPSHOT_NAME = "conversation_summary"
 
 
@@ -246,7 +243,7 @@ def replay_history(
     messages: list[dict[str, Any]] = []
     for group in history_groups(rows):
         messages.extend(replay_group(group, route))
-    # Preserve the sent prefix, including snapshots superseded by later updates.
+
     return messages
 
 

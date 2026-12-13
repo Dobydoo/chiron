@@ -143,7 +143,7 @@ def _empty_scaffold(root: Path) -> bool:
                 if path.name == "_catalog.sqlite3" and name == "reading_schema":
                     continue
                 quoted = '"' + name.replace('"', '""') + '"'
-                if conn.execute(f"SELECT 1 FROM {quoted} LIMIT 1").fetchone():  # nosec B608 - quoted schema identifier
+                if conn.execute(f"SELECT 1 FROM {quoted} LIMIT 1").fetchone():
                     return False
     return True
 
@@ -216,8 +216,8 @@ def _sessions(paths) -> list[dict]:
             for row in records
             if _in_workspace(row)
         ]
-        # Quizzes and older learning sessions still use the local SQLite
-        # repository when conversations use PocketBase. Preserve both.
+
+
         merged = {row["id"]: row for row in _sqlite_sessions(paths)}
         merged.update({row["id"]: row for row in remote})
         return list(merged.values())
@@ -258,8 +258,8 @@ def discover(workspace_id: str = "") -> dict:
                 )
         sessions = _sessions(paths)
         rows[0]["sessions"] = len(sessions)
-        # Known historical roots are surfaced separately. Never silently import
-        # backups over current data or scan another user's home directory.
+
+
         legacy = []
         if not workspace_id:
             base = get_account_path_service()
@@ -335,8 +335,8 @@ def preview(
             warnings=closure_warnings,
             target_workspace_id=target_id,
         )
-        # Legacy capability artifacts may be keyed by turn IDs. Preserve a
-        # copy of the chat/output trees while transferring only selected rows.
+
+
         if session_ids:
             selected |= {"chat", "outputs", "presentations", "attachments"}
         with workspace_context(target_id) as target_scope:
@@ -382,7 +382,7 @@ def preview(
                     blockers.append("Wait for active conversations before migrating data.")
                     break
         artifacts = _selected_artifact_files(source, session_ids)
-        # An explicitly selected artifact store includes orphaned outputs too.
+
         for feature in set(features) & {"outputs", "presentations", "attachments"}:
             root = _feature_path(source, feature)
             artifacts[feature] = [path.relative_to(root).as_posix() for path in _files(root)]
@@ -397,7 +397,7 @@ def preview(
         for row in rows:
             destination = _feature_path(target, row["feature"])
             if row["feature"] in artifacts:
-                # Existing workspaces can receive nonconflicting chat files.
+
                 conflicts = [
                     name for name in artifacts[row["feature"]] if (destination / name).exists()
                 ]
@@ -460,7 +460,7 @@ def _selected_artifact_files(paths, session_ids: set[str]) -> dict[str, list[str
             )
             for table in ("messages", "turn_events"):
                 conn.row_factory = sqlite3.Row
-                rows = conn.execute(f"SELECT * FROM {table}")  # nosec B608 - fixed table allowlist
+                rows = conn.execute(f"SELECT * FROM {table}")
                 for row in rows:
                     if (
                         row["session_id"] if table == "messages" else row["turn_id"]
@@ -627,10 +627,10 @@ def migrate_data(
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 partial = feature in plan["artifact_files"]
                 if destination.exists() and not partial:
-                    # Empty generated feature scaffolding may contain nested
-                    # empty directories. No files passed the preview gate.
+
+
                     shutil.rmtree(destination)
-                # Persist the cleanup intent BEFORE creating any destination.
+
                 paths_to_install = (
                     [str(destination / relative) for relative in manifests[feature]]
                     if partial
@@ -670,15 +670,15 @@ def migrate_data(
                     )
             result["status"] = "committed"
             atomic_write_json(journal, result)
-            # The verified snapshot remains available for recovery. Remove
-            # source feature trees only after the session transfer commits.
+
+
             for feature in plan["features"]:
                 original = _feature_path(source, feature)
                 if original.exists():
                     if feature in plan["artifact_files"]:
                         for relative in manifests[feature]:
                             if feature == "presentations" and "/blobs/" in relative:
-                                continue  # Immutable blobs may serve other retained items.
+                                continue
                             (original / relative).unlink(missing_ok=True)
                     elif original.is_file():
                         original.unlink()
@@ -733,7 +733,7 @@ def _pocketbase_snapshot(session_ids: list[str]) -> dict:
     result: dict[str, list[dict]] = {"sessions": [], "messages": [], "turns": [], "turn_events": []}
 
     def serialize(row):
-        # PocketBase Record exports public collection fields in __dict__.
+
         return {
             key: value
             for key, value in vars(row).items()
@@ -758,7 +758,7 @@ def _pocketbase_snapshot(session_ids: list[str]) -> dict:
                         query_params={"filter": f"turn_id={json.dumps(row.turn_id)}"}
                     )
                     result["turn_events"].extend(serialize(event) for event in events)
-    # Normalize dates/record values without including client credentials.
+
     return json.loads(json.dumps(result, default=str))
 
 
@@ -835,13 +835,13 @@ def _rebind_feature_urls(root: Path, target_id: str, *, included: set[str] | Non
                     for name in names:
                         column = '"' + name.replace('"', '""') + '"'
                         values = conn.execute(
-                            f"SELECT DISTINCT {column} FROM {quoted} WHERE {column} LIKE '%/files/%' OR {column} LIKE '%/api/reading/%' OR {column} LIKE '%/api/video-learning/%'"  # nosec B608 - quoted schema identifiers
+                            f"SELECT DISTINCT {column} FROM {quoted} WHERE {column} LIKE '%/files/%' OR {column} LIKE '%/api/reading/%' OR {column} LIKE '%/api/video-learning/%'"
                         ).fetchall()
                         for (value,) in values:
                             updated = rebind_local_urls(value, target_id)
                             if updated != value:
                                 conn.execute(
-                                    f"UPDATE {quoted} SET {column}=? WHERE {column}=?",  # nosec B608 - quoted identifiers; values bound
+                                    f"UPDATE {quoted} SET {column}=? WHERE {column}=?",
                                     (updated, value),
                                 )
 
@@ -905,8 +905,8 @@ def _restore_sessions(root: Path, source, target) -> None:
     if target_backup.exists():
         _restore_database(target_backup, target.get_chat_history_db())
     elif target.get_chat_history_db().exists():
-        # The destination did not have a database at admission. The migration
-        # lease prevents another writer from populating the new database.
+
+
         for suffix in ("", "-wal", "-shm"):
             Path(str(target.get_chat_history_db()) + suffix).unlink(missing_ok=True)
 
@@ -1032,8 +1032,8 @@ def recover_operation(operation_id: str) -> dict:
         try:
             result = _read_journal(journal)
         except (OSError, ValueError) as exc:
-            # Neither rollback nor cleanup is safe without the original plan.
-            # Keep the journal discoverable so subsequent migrations stay blocked.
+
+
             logger.warning("Cannot automatically recover unreadable migration journal %s", journal)
             raise WorkspaceError(
                 f"Migration journal is unreadable: {journal}. Automatic recovery is "
@@ -1052,8 +1052,8 @@ def recover_operation(operation_id: str) -> dict:
                 snapshot = root / "snapshot" / feature
                 if original.exists() and snapshot.exists():
                     manifest = json.loads(read_text(root / "manifest.json"))[feature]
-                    # Back up databases through SQLite again: byte hashes of
-                    # a source with WAL pages cannot match the backup file.
+
+
                     check = root / "cleanup-check" / feature
                     if check.exists():
                         shutil.rmtree(check)

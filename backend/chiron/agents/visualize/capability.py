@@ -29,9 +29,7 @@ from chiron.visualizers.store import VisualizerStoreError
 
 logger = logging.getLogger(__name__)
 
-# Default (English) copy for the tool-calling diagnosis, kept beside the code
-# that emits it. StatusI18n prefers the localized strings in this capability's
-# prompt files and falls back to these.
+
 _TOOL_CALLING_DISABLED_WARNING = (
     "Tool calling is disabled for {target}, but a visualization only reaches "
     "the canvas through the submit_visualization tool call. Enable it in "
@@ -53,9 +51,7 @@ _NO_PAYLOAD = (
     "Visualize in Settings → Capabilities → Visualize."
 )
 
-# Stages exposed in the manifest. The first three cover the text-emitting
-# path (svg/chartjs/mermaid/html); the rest cover the manim subprocess
-# path. A given turn only streams a subset of these.
+
 _VISUALIZE_STAGES = [
     "analyzing",
     "generating",
@@ -70,10 +66,7 @@ _VISUALIZE_STAGES = [
 
 _MANIM_RENDER_TYPES = {"manim_video", "manim_image"}
 
-# Visualizer packages contribute model-facing payload documentation. Keep the
-# reused chat loop's read/grounding surface, but never let package instructions
-# unlock state-changing built-ins such as exec, write_memory, write_note, cron,
-# github or deferred tool loading.
+
 _VISUALIZE_SAFE_BUILTINS = (
     "rag",
     "kb_files",
@@ -109,7 +102,7 @@ class VisualizeCapability(TurnCapability):
                     f"Available: {available or 'none'}"
                 )
 
-        # Artifact renderers retain their specialized subprocess pipeline.
+
         if render_mode in _MANIM_RENDER_TYPES:
             from chiron.services.llm.config import get_llm_config
 
@@ -125,23 +118,10 @@ class VisualizeCapability(TurnCapability):
             )
             return
 
-        # The generic capability only marks the turn and owns the final
-        # envelope. Generation, retrieval, repair and tool dispatch all run in
-        # the shared Chat Engine through VisualizationLoopCapability.
+
         from chiron.agents.chat.agentic_pipeline import AgenticChatPipeline
 
-        # A visualization only reaches the canvas through the
-        # submit_visualization tool call, so a provider that is never handed
-        # tool schemas has no way to commit one: it answers in prose, and the
-        # loop capability's output policy discards that prose. Local
-        # OpenAI-compatible servers (LM Studio, Ollama, vLLM, llama.cpp) are
-        # opted out of native tools by default, which used to surface only as
-        # a bare "no valid canvas payload" error after a full five-round loop.
-        # Say so up front, and keep the finding for the failure message.
-        #
-        # This deliberately does not abort the turn: the DSML fallback still
-        # recovers text-format tool calls from some local DeepSeek
-        # deployments, so a run without native tools can still succeed.
+
         tool_calling_disabled_for = self._tool_calling_disabled_for()
         if tool_calling_disabled_for:
             await stream.progress(
@@ -165,11 +145,8 @@ class VisualizeCapability(TurnCapability):
             context.allowed_builtin_tools = [
                 name for name in _VISUALIZE_SAFE_BUILTINS if name in allowed
             ]
-        # Read the visualize budget instead of stating it here: a reasoning
-        # model can spend most of one round on chain-of-thought, which truncated
-        # the submit_visualization arguments mid-JSON and left a blank canvas
-        # with no error (#1546). The defaults are the values this call used to
-        # hardcode, so an untouched install behaves exactly as before.
+
+
         try:
             params = get_visualize_params()
         except Exception as exc:  # pragma: no cover - defensive config read
@@ -209,8 +186,8 @@ class VisualizeCapability(TurnCapability):
 
         result = {
             **envelope,
-            # Legacy compatibility for existing consumers while they migrate
-            # to renderer/payload/presentation.
+
+
             "response": content_md,
             "code": {"language": language_tag, "content": serialized},
             "analysis": {

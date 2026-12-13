@@ -22,16 +22,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-# --------------------------------------------------------------------------- #
-# Object types — what kind of MN4 entity a row represents.
-# --------------------------------------------------------------------------- #
 
-NOTE = "note"  # A highlight, underline, or text selection annotation.
-EXCERPT = "excerpt"  # An excerpt block (longer quoted passage).
-CARD = "card"  # A flashcard with front/back.
-MINDMAP_NODE = "mindmap_node"  # A node in the study mindmap.
-DOCUMENT = "document"  # A source document (PDF, EPUB, web).
-COMMENT = "comment"  # A free-form comment attached to a note or node.
+NOTE = "note"
+EXCERPT = "excerpt"
+CARD = "card"
+MINDMAP_NODE = "mindmap_node"
+DOCUMENT = "document"
+COMMENT = "comment"
 
 ALL_TYPES: frozenset[str] = frozenset({NOTE, EXCERPT, CARD, MINDMAP_NODE, DOCUMENT, COMMENT})
 

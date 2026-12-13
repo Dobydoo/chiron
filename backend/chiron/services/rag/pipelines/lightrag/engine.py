@@ -187,9 +187,8 @@ def _register_parser() -> None:
 
 def workspace_for(working_dir: Path) -> str:
     root = Path(working_dir)
-    # A published version keeps its native LightRAG workspace name when its
-    # containing KB is moved. The name is a hash of the original absolute
-    # version path; recomputing it after a move would open an empty store.
+
+
     meta_path = root / "meta.json"
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))

@@ -29,8 +29,7 @@ class ProviderSpec:
     env_key: str
     display_name: str = ""
 
-    # Which provider implementation to use:
-    # "openai_compat" | "anthropic" | "azure_openai" | "openai_codex" | "github_copilot" | "codebuddy"
+
     backend: str = "openai_compat"
 
     env_extras: tuple[tuple[str, str], ...] = ()
@@ -44,28 +43,23 @@ class ProviderSpec:
     supports_prompt_caching: bool = False
     supports_stream_options: bool = True
     model_overrides: tuple[tuple[str, dict[str, Any]], ...] = ()
-    # Bare model-id families too short or generic for substring-based vendor
-    # detection. See ``_matches_model_family`` for what a family covers.
+
+
     model_id_families: tuple[str, ...] = ()
     is_oauth: bool = False
     is_direct: bool = False
     thinking_style: str = ""
-    # Substring patterns (case-insensitive) marking models whose native
-    # reasoning trace should be surfaced. When the caller does not pass an
-    # explicit reasoning_effort, the provider auto-injects "high" so the
-    # thinking_style flag (e.g. extra_body.thinking.type=enabled) is sent.
+
+
     reasoning_model_patterns: tuple[str, ...] = ()
-    # Exact model ids whose Responses API executes `web_search` server-side.
-    # Exact matching is intentional: providers often expose Responses only on
-    # one model even when sibling models share the same family prefix.
+
+
     native_web_search_models: tuple[str, ...] = ()
-    # Endpoints a vendor exposes for a *non-default* API format, e.g. MiniMax
-    # serving Anthropic Messages at ``/anthropic`` next to its OpenAI-style
-    # ``/v1``. ``default_api_base`` stays the default format's endpoint.
+
+
     api_base_by_format: tuple[tuple[str, str], ...] = ()
-    # Set on entries kept only so stored catalogs keep resolving: the pair is
-    # the (provider, api_format) that expresses the same thing today. Pickers
-    # hide these; ``binding`` values in existing files are never rewritten.
+
+
     legacy_of: tuple[str, ...] = ()
 
     @property
@@ -176,9 +170,6 @@ def canonical_provider_name(name: str | None) -> str | None:
     return PROVIDER_ALIASES.get(key, key)
 
 
-# These Claude families reject explicit temperature and use adaptive thinking.
-# Keep one family list for direct Anthropic calls and OpenAI-compatible gateways.
-# Older Opus/Sonnet families still accept temperature and budget-token thinking.
 ANTHROPIC_EFFORT_BASED_FAMILIES: tuple[str, ...] = (
     "claude-opus-4-7",
     "claude-opus-4-8",
@@ -189,24 +180,17 @@ ANTHROPIC_EFFORT_BASED_FAMILIES: tuple[str, ...] = (
     "claude-mythos-5",
 )
 
-# OpenAI reasoning models accept only their default temperature and answer
-# HTTP 400 to any other value, on Azure deployments as on OpenAI itself. The
-# services providers' ``_supports_temperature`` skips it for the same names;
-# the agentic Chat Completions path relies on these overrides (#2181).
+
 OPENAI_REASONING_FAMILIES: tuple[str, ...] = ("gpt-5", "o1", "o3", "o4")
-# ``find_by_model`` maps gpt-* names to OpenAI but not bare o-series ids such
-# as ``o3-mini``, so the bindings that serve them carry the rule themselves.
+
+
 _OPENAI_REASONING_OVERRIDES: tuple[tuple[str, dict[str, Any]], ...] = tuple(
     (family, {"temperature": None}) for family in OPENAI_REASONING_FAMILIES
 )
 
 
-# ---------------------------------------------------------------------------
-# PROVIDERS — the registry.  Order = priority.
-# ---------------------------------------------------------------------------
-
 PROVIDERS: tuple[ProviderSpec, ...] = (
-    # === Direct (user supplies everything, no auto-detection) ===============
+
     ProviderSpec(
         name="custom",
         keywords=(),
@@ -234,7 +218,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         is_direct=True,
         model_overrides=_OPENAI_REASONING_OVERRIDES,
     ),
-    # === Gateways (detected by api_key / api_base, route any model) ========
+
     ProviderSpec(
         name="openrouter",
         keywords=("openrouter",),
@@ -465,7 +449,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         strip_model_prefix=True,
         thinking_style="thinking_type",
     ),
-    # === Standard providers (matched by model-name keywords) ===============
+
     ProviderSpec(
         name="anthropic",
         keywords=("anthropic", "claude"),
@@ -474,8 +458,8 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         backend="anthropic",
         default_api_base="https://api.anthropic.com/v1",
         supports_prompt_caching=True,
-        # This model rule also applies when Claude is reached through a
-        # generic OpenAI-compatible binding or gateway.
+
+
         model_overrides=tuple(
             (family, {"temperature": None}) for family in ANTHROPIC_EFFORT_BASED_FAMILIES
         ),
@@ -488,8 +472,8 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         backend="openai_compat",
         default_api_base="https://api.openai.com/v1",
         supports_max_completion_tokens=True,
-        # This model rule also applies when GPT-5 is reached through a
-        # generic OpenAI-compatible binding or gateway.
+
+
         model_overrides=_OPENAI_REASONING_OVERRIDES,
     ),
     ProviderSpec(
@@ -576,28 +560,16 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         display_name="Moonshot",
         backend="openai_compat",
         default_api_base="https://api.moonshot.cn/v1",
-        # Kimi-branded models (k2.5, k2.6, k2.7-code, k3, …) lock temperature
-        # server-side: any value other than the model's fixed default is
-        # rejected with HTTP 400 ("invalid temperature: only 1 is allowed for
-        # this model"). Dropping the parameter (value None) lets the API apply
-        # the correct fixed value per model and per thinking/non-thinking mode —
-        # Moonshot's own recommendation. The tunable moonshot-v1-* series does
-        # not contain "kimi" and keeps the caller's temperature. The Kimi
-        # coding endpoint (api.kimi.com/coding/v1) addresses these models by
-        # bare ids ("k3", "k3-256k", ...) without the "kimi-" prefix, so
-        # match the whole family too.
+
+
         model_overrides=(
             ("kimi", {"temperature": None}),
             ("^k3", {"temperature": None}),
         ),
         model_id_families=("k3",),
     ),
-    # MiniMax runs two separate platforms: global (platform.minimax.io /
-    # api.minimax.io) and mainland China (platform.minimaxi.com /
-    # api.minimaxi.com). Keys are issued per platform and are NOT
-    # interchangeable. The global endpoint is the default here; China-platform
-    # users must override base_url to https://api.minimaxi.com/v1 (or
-    # https://api.minimaxi.com/anthropic) *and* use a China-platform key.
+
+
     ProviderSpec(
         name="minimax",
         keywords=("minimax",),
@@ -625,9 +597,8 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         backend="openai_compat",
         default_api_base="https://api.mistral.ai/v1",
     ),
-    # xAI's OpenAI-compatible surface serves the full Grok language-model
-    # catalog from https://api.x.ai/v1; model ids are discovered from
-    # GET /v1/models, so new Grok releases appear without a catalog update.
+
+
     ProviderSpec(
         name="xai",
         keywords=("xai", "grok"),
@@ -653,7 +624,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         backend="openai_compat",
         default_api_base="https://api.xiaomimimo.com/v1",
     ),
-    # === Local deployment ==================================================
+
     ProviderSpec(
         name="vllm",
         keywords=("vllm",),
@@ -712,7 +683,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         is_local=True,
         default_api_base="http://localhost:8000/v3",
     ),
-    # === Auxiliary ==========================================================
+
     ProviderSpec(
         name="nvidia_nim",
         keywords=("nvidia_nim", "nvidia-nim", "nim"),
@@ -749,10 +720,7 @@ NANOBOT_LLM_PROVIDERS: tuple[str, ...] = tuple(spec.name for spec in PROVIDERS)
 WireAPI = Literal["auto", "responses", "chat_completions"]
 WIRE_API_VALUES: frozenset[str] = frozenset({"auto", "responses", "chat_completions"})
 
-# The protocol a profile's endpoint speaks. This is the user-facing concept;
-# ``backend`` (which SDK class talks) and ``wire_api`` (which OpenAI endpoint)
-# are derived from it. ``auto`` keeps the historical heuristics: Chat
-# Completions everywhere except reasoning models on api.openai.com.
+
 ApiFormat = Literal["auto", "openai_chat", "openai_responses", "anthropic"]
 API_FORMAT_VALUES: frozenset[str] = frozenset(
     {"auto", "openai_chat", "openai_responses", "anthropic"}
@@ -895,8 +863,8 @@ def _matches_model_family(family: str, model_lower: str) -> bool:
 
 def _matching_overrides(spec: ProviderSpec, model_lower: str) -> dict[str, Any]:
     for pattern, overrides in spec.model_overrides:
-        # ``^name`` is a bare model-id family; every other pattern is a
-        # vendor-family substring.
+
+
         matched = (
             _matches_model_family(pattern[1:], model_lower)
             if pattern.startswith("^")

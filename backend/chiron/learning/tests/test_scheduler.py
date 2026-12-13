@@ -20,9 +20,6 @@ def scheduler():
     return SpacedRepetitionScheduler()
 
 
-# ── interval sequences ───────────────────────────────────────────────────
-
-
 class TestIntervalSequences:
     def test_memory_sequence(self):
         assert INTERVAL_SEQUENCES[KnowledgeType.MEMORY] == [0, 1, 3, 7, 14, 30, 60]
@@ -37,9 +34,6 @@ class TestIntervalSequences:
         assert INTERVAL_SEQUENCES[KnowledgeType.DESIGN] == [14, 28]
 
 
-# ── get_initial_state ────────────────────────────────────────────────────
-
-
 class TestInitialState:
     def test_memory_initial(self, scheduler):
         state = scheduler.get_initial_state(KnowledgeType.MEMORY)
@@ -52,9 +46,6 @@ class TestInitialState:
         state = scheduler.get_initial_state(KnowledgeType.DESIGN)
         assert state.interval_index == 0
         assert abs(state.next_review_at - time.time() - 14 * 86400) < 5
-
-
-# ── schedule_next: correct advances ──────────────────────────────────────
 
 
 class TestCorrectAdvances:
@@ -93,9 +84,6 @@ class TestCorrectAdvances:
         assert state.next_review_at > due
 
 
-# ── schedule_next: wrong retreats ────────────────────────────────────────
-
-
 class TestWrongRetreats:
     def test_wrong_shortens_stability_and_interval(self, scheduler):
         state = scheduler.get_initial_state(KnowledgeType.MEMORY)
@@ -118,9 +106,6 @@ class TestWrongRetreats:
         assert state.lapse_count == 2
 
 
-# ── schedule_next: boundaries ────────────────────────────────────────────
-
-
 class TestBoundaries:
     def test_cant_go_below_zero(self, scheduler):
         state = scheduler.get_initial_state(KnowledgeType.MEMORY)
@@ -131,14 +116,11 @@ class TestBoundaries:
 
     def test_cant_exceed_sequence(self, scheduler):
         state = scheduler.get_initial_state(KnowledgeType.MEMORY)
-        state.interval_index = 6  # max for MEMORY
+        state.interval_index = 6
         state.stability = 0.0
         scheduler.hydrate(state, KnowledgeType.MEMORY)
         state = scheduler.schedule_next(state, KnowledgeType.MEMORY, True)
         assert state.interval_index == 6
-
-
-# ── different types ──────────────────────────────────────────────────────
 
 
 class TestDifferentTypes:
@@ -151,9 +133,6 @@ class TestDifferentTypes:
         state = scheduler.get_initial_state(KnowledgeType.CONCEPT)
         state = scheduler.schedule_next(state, KnowledgeType.CONCEPT, True)
         assert state.interval_index == 1
-
-
-# ── get_due_tasks ────────────────────────────────────────────────────────
 
 
 class TestGetDueTasks:
@@ -229,9 +208,6 @@ class TestGetDueTasks:
         assert len(due) == 3
 
 
-# ── build_review_queue ───────────────────────────────────────────────────
-
-
 class TestBuildReviewQueue:
     def test_error_records_get_priority_1(self, scheduler):
         now = time.time()
@@ -259,7 +235,7 @@ class TestBuildReviewQueue:
         lp.knowledge_types["kp_design"] = KnowledgeType.DESIGN
         tasks = scheduler.build_review_queue(lp)
         assert len(tasks) == 1
-        # DESIGN has the lowest urgency -> largest priority number, never 1.
+
         assert tasks[0].priority == 5
         assert tasks[0].knowledge_type == KnowledgeType.DESIGN
 
@@ -268,7 +244,7 @@ class TestBuildReviewQueue:
         lp = LearningProgress(book_id="b1")
         lp.repetition_states["kp1"] = RepetitionState(next_review_at=now)
         lp.knowledge_types["kp1"] = KnowledgeType.CONCEPT
-        # Only active/retrying error records boost priority to 1.
+
         lp.error_records = [
             ErrorRecord(
                 id="e1",
@@ -281,7 +257,7 @@ class TestBuildReviewQueue:
         ]
         tasks = scheduler.build_review_queue(lp)
         assert len(tasks) == 1
-        assert tasks[0].priority == 3  # CONCEPT type priority, not 1
+        assert tasks[0].priority == 3
 
     def test_retrying_error_promotes_priority(self, scheduler):
         now = time.time()
@@ -305,7 +281,7 @@ class TestBuildReviewQueue:
         now = time.time()
         lp = LearningProgress(book_id="b1")
         lp.repetition_states["kp1"] = RepetitionState(next_review_at=now)
-        # No entry in knowledge_types -> defaults to MEMORY (priority 2).
+
         tasks = scheduler.build_review_queue(lp)
         assert len(tasks) == 1
         assert tasks[0].knowledge_type == KnowledgeType.MEMORY
@@ -342,9 +318,6 @@ class TestBuildReviewQueue:
         assert task.evidence_id == "reading-attempt-42"
         assert "latest Reading assessment: correct" in task.reason
         assert "reading-attempt-42" not in task.reason
-
-
-# ── adaptive retention baseline ──────────────────────────────────────────
 
 
 def _evidence(
@@ -425,7 +398,7 @@ class TestRetentionBaseline:
                 result="correct",
                 quality=0.9,
             ),
-            _evidence(quality=1.0, ts=start + 60),  # not yet due
+            _evidence(quality=1.0, ts=start + 60),
             _evidence(quality=0.0, result="incorrect", ts=start + 86400),
             _evidence(quality=1.0, ts=start + 86460),
             _evidence(quality=1.0, ts=start + 8 * 86400),
@@ -563,9 +536,6 @@ class TestRetentionBaseline:
         assert "retrievability" in tasks[0].reason
 
 
-# ── qualitative repair follow-ups (#1781) ───────────────────────────────────
-
-
 class TestQualitativeRepairFollowups:
     def test_formative_partial_followups_do_not_compound_lapses_or_stability_loss(self, scheduler):
         """Regression test for #1781: multiple partial clarifications during one
@@ -573,8 +543,8 @@ class TestQualitativeRepairFollowups:
         or compound stability loss.
         """
         start = 1_700_000_000.0
-        # Start with an already-due concept objective matching the issue:
-        # stability 2.0 days, difficulty 0.4, desired retention 0.7, retrievability 0.7.
+
+
         state = RepetitionState(
             interval_index=0,
             consecutive_correct=0,
@@ -592,7 +562,7 @@ class TestQualitativeRepairFollowups:
         )
         assert scheduler.retrievability(state, now=start) == pytest.approx(0.7)
 
-        # +0 min: first partial explanation -> records lapse and reschedules
+
         ev1 = LearningEvidence(
             knowledge_point_id="kp1",
             timestamp=start,
@@ -608,7 +578,7 @@ class TestQualitativeRepairFollowups:
         initial_due = state.next_review_at
         assert (initial_due - start) / 60 == pytest.approx(169.107, rel=1e-3)
 
-        # +4 min: second partial explanation during repair -> must NOT compound lapse or stability
+
         ev2 = LearningEvidence(
             knowledge_point_id="kp1",
             timestamp=start + 4 * 60,
@@ -623,7 +593,7 @@ class TestQualitativeRepairFollowups:
         assert state.next_review_at == initial_due
         assert state.retrievability == pytest.approx(0.2)
 
-        # +8 min: completed explanation -> same-session success refreshes recall without inflating interval
+
         ev3 = LearningEvidence(
             knowledge_point_id="kp1",
             timestamp=start + 8 * 60,
@@ -708,7 +678,7 @@ class TestQualitativeRepairFollowups:
         post_repair_stability = state.stability
         due_time = state.next_review_at
 
-        # Test A: Successful delayed retrieval at due time (e.g. 3 hours later)
+
         success_state = state.model_copy(deep=True)
         ev_success = LearningEvidence(
             knowledge_point_id="kp1",
@@ -725,7 +695,7 @@ class TestQualitativeRepairFollowups:
         assert success_state.scheduled_after_failure is False
         assert success_state.next_review_at > due_time + 60
 
-        # Test B: Independent failure at due time counts as a genuine new lapse
+
         fail_state = state.model_copy(deep=True)
         ev_fail = LearningEvidence(
             knowledge_point_id="kp1",

@@ -24,7 +24,7 @@ from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
 _SOURCES = ("search_engine", "toutiao", "douyin", "moji")
-# Ark pins model ids to a dated release; override via the `model` kwarg.
+
 _DEFAULT_MODEL = "doubao-seed-1-6-251015"
 
 
@@ -99,7 +99,7 @@ class DoubaoProvider(BaseSearchProvider):
             meter.finish(status="failed")
             raise
         meter.usage = data.get("usage")
-        # Non-streaming responses provide no TTFT; only estimate tokens if usage is absent.
+
         meter.output_chars = sum(
             len(str(block.get("text") or ""))
             for item in data.get("output") or []
@@ -107,8 +107,7 @@ class DoubaoProvider(BaseSearchProvider):
         )
         meter.finish()
 
-        # Walk output[] -> message -> content[] -> output_text, collecting the
-        # answer text and the url_citation annotations hanging off it.
+
         answer_parts: list[str] = []
         annotations: list[dict[str, Any]] = []
         for item in data.get("output") or []:
@@ -128,7 +127,7 @@ class DoubaoProvider(BaseSearchProvider):
         seen: set[str] = set()
         for annotation in annotations:
             url = str(annotation.get("url", "") or "")
-            # The same source can be cited from several sentences.
+
             if not url or url in seen:
                 continue
             seen.add(url)

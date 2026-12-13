@@ -23,10 +23,7 @@ from .models import Block, BlockStatus, BlockType, Book, Page, Spine
 
 _SAFE_FILENAME = re.compile(r"[^\w.-]+")
 
-# Structural labels the export adds around generated content. The book's own
-# prose is already in its language; these must follow, or a Chinese book exports
-# with English scaffolding. Keyed by the same language codes the prompt layer
-# uses (chiron/services/prompt/language.py), falling back to English.
+
 _LABELS: dict[str, dict[str, str]] = {
     "pt": {
         "takeaway": "Ideia principal",
@@ -326,7 +323,7 @@ def render_block(block: Block, language: str = "en") -> str:
     parts: list[str] = []
     if bridge:
         parts.append(bridge)
-    # The overview intro already opens with its own H1.
+
     if block.title and block.type not in (BlockType.TEXT, BlockType.SECTION):
         parts.append(f"#### {block.title}")
     parts.append(body)

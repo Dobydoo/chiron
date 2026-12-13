@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 PathService - centralized runtime storage layout for ``data/user``.
 
@@ -162,10 +162,8 @@ class PathService:
 
         if not candidate.is_file():
             return None
-        # Markdown is a valid generated artifact (for example, an exec tool
-        # may write a report.md). Keep the private-suffix guard for settings,
-        # source, and runtime files, but let the explicit public-output
-        # allowlist below decide whether a .md artifact is readable.
+
+
         if candidate.suffix.lower() in self._PRIVATE_SUFFIXES - {".md"}:
             return None
 
@@ -173,9 +171,7 @@ class PathService:
         if parts[:3] == ("workspace", "co-writer", "audio"):
             return candidate
 
-        # Content-workspace runtimes write chat outputs beneath their selected
-        # workspace. Partner execution scopes therefore materialize the legacy
-        # chat shapes as ``workspace/outputs/chat/<session>/<turn>/<kind>/...``.
+
         if (
             len(parts) >= 6
             and parts[:3] == ("workspace", "outputs", "chat")
@@ -197,8 +193,7 @@ class PathService:
         ):
             return candidate
 
-        # Video lessons publish only their self-contained player page; the
-        # lesson source and build workspace beside it stay private.
+
         if (
             len(parts) == 6
             and parts[:3] == ("workspace", "chat", "video_lesson")
@@ -210,17 +205,14 @@ class PathService:
         if len(parts) >= 5 and parts[:2] == ("workspace", "chat") and "code_runs" in parts[3:]:
             return candidate
 
-        # Generated media (imagegen / videogen tools write under <task>/media/).
+
         if len(parts) >= 5 and parts[:2] == ("workspace", "chat") and "media" in parts[3:]:
             return candidate
 
         if len(parts) >= 5 and parts[:3] == ("workspace", "chat", "chat") and parts[4] == "exec":
             return candidate
 
-        # Files a CLI app produced. One directory per turn shared by every app,
-        # not one per app, so a model can render with one and post-process with
-        # another. Listed explicitly rather than folded into the ``exec`` branch:
-        # what is publicly linkable is worth being able to read off this function.
+
         if len(parts) >= 5 and parts[:3] == ("workspace", "chat", "chat") and parts[4] == "cli":
             return candidate
 
@@ -419,7 +411,6 @@ class PathService:
     def get_co_writer_doc_manifest(self, doc_id: str) -> Path:
         return self.get_co_writer_doc_root(doc_id) / "manifest.json"
 
-    # ── Book Engine paths ────────────────────────────────────────────────
 
     def get_book_dir(self) -> Path:
         """Root directory holding all books (one sub-directory per book)."""
@@ -531,8 +522,7 @@ class PathService:
 def get_path_service() -> PathService:
     from chiron.multi_user.paths import get_current_path_service
 
-    # Resolution failure is an error, never permission to read the admin's
-    # data. This also prevents an invalid workspace silently falling back.
+
     return get_current_path_service()
 
 

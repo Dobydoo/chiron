@@ -42,7 +42,7 @@ SETUP_TOOL_NAMES: tuple[str, ...] = (
 )
 
 # Services whose configuration involves a secret. Each maps to the settings
-# route that already owns its provider form.
+
 _CREDENTIAL_ROUTES: dict[str, tuple[str, str]] = {
     "llm": ("/settings/llm", "chat model provider"),
     "embedding": ("/settings/embedding", "embedding model provider"),
@@ -136,10 +136,7 @@ class InspectSetupTool(BaseTool):
                 }
             )
 
-        # Installing an engine or fetching weights changes the machine for
-        # every account, so it carries the same gate as a global setting. The
-        # verdict rides on each job: without it the model reads a job list it
-        # cannot run and offers the user something that will be refused.
+
         jobs_decision = can_write("global")
         jobs = [
             {
@@ -204,9 +201,8 @@ class ApplySettingTool(BaseTool):
                 success=False,
                 metadata={"setup_apply": payload},
             )
-        # ``setup_applied`` tells the frontend which slice of its cached
-        # settings just went stale; the UI re-reads that slice instead of
-        # showing a value the backend no longer holds.
+
+
         return _ok(payload, setup_apply=payload, setup_applied={"key": outcome.key})
 
 
@@ -303,9 +299,7 @@ class RunSetupJobTool(BaseTool):
         from chiron.capabilities.setup.access import can_write
         from chiron.capabilities.setup.jobs import run_job
 
-        # Installing software and writing multi-gigabyte weights changes the
-        # machine for every account on it, so it sits behind the same gate as
-        # the other deployment-wide changes.
+
         decision = can_write("global")
         if not decision.allowed:
             return _err(decision.reason)
@@ -330,8 +324,8 @@ class RunSetupJobTool(BaseTool):
                 success=False,
                 metadata={"setup_job": payload},
             )
-        # An install changes which engines are selectable, so the settings UI
-        # must re-read the parsing slice even though no setting was written.
+
+
         return _ok(payload, setup_job=payload, setup_applied={"key": "document_parsing.engine"})
 
 

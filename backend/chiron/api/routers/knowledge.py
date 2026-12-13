@@ -111,7 +111,7 @@ from chiron.utils.document_validator import DocumentValidator
 from chiron.utils.error_utils import format_exception_message
 from chiron.utils.file_types import FileTypeRouter
 
-# Initialize logger with config
+
 config = load_config_with_main("main.yaml", PROJECT_ROOT)
 log_dir = config.get("paths", {}).get("user_log_dir") or config.get("logging", {}).get("log_dir")
 logger = logging.getLogger(__name__)
@@ -121,7 +121,7 @@ ws_router = APIRouter()
 
 _DEFAULT_EXTRACT_TEXT_FROM_PATH = extract_text_from_path
 
-# Constants for byte conversions
+
 BYTES_PER_GB = 1024**3
 BYTES_PER_MB = 1024**2
 
@@ -139,7 +139,7 @@ def format_bytes_human_readable(size_bytes: int) -> str:
 _kb_base_dir = PROJECT_ROOT / "data" / "knowledge_bases"
 DEFAULT_KB_ALIASES = {"", "default", "current", "selected", "默认", "默认知识库", "当前知识库"}
 
-# Lazy initialization
+
 kb_manager = None
 
 
@@ -396,8 +396,8 @@ def _save_zip_archive(
                 detail=f"'{sanitized_filename}' is not a valid zip archive.",
             ) from exc
         except FileExistsError as exc:
-            # The extractor refuses to replace a document the KB already holds.
-            # Name the member only: the OS error carries the server's path.
+
+
             existing = Path(exc.filename or "").name or "a file"
             raise HTTPException(
                 status_code=400,
@@ -419,9 +419,6 @@ def _save_zip_archive(
             tmp_path.unlink(missing_ok=True)
 
 
-# Folder organization is purely a human-facing layout: folders are real
-# subdirectories under ``raw/`` (no manifest, no retrieval effect). These
-# helpers keep user-supplied relative paths safe before they touch the FS.
 _BAD_PATH_CHARS = re.compile(r'[\\:*?"<>|\x00-\x1f]')
 
 
@@ -497,19 +494,15 @@ def _save_uploaded_files(
                 )
                 file.filename = sanitized_filename
 
-                # Directory uploads carry a relative path (folder/sub/file); the
-                # folder portion is preserved under raw/ so nested structure is
-                # kept verbatim. Single-file uploads have no rel path → root.
+
                 rel = (
                     rel_paths[idx].replace("\\", "/")
                     if rel_paths and idx < len(rel_paths) and rel_paths[idx]
                     else ""
                 )
                 own_subdir = _sanitize_rel_subdir(rel.rsplit("/", 1)[0]) if "/" in rel else ""
-                # A browser folder pick reports paths relative to the chosen
-                # directory, so its ancestors are simply not in the payload.
-                # dest_subdir is how the caller re-attaches the batch to the
-                # place it belongs inside the KB (#866).
+
+
                 subdir = "/".join(part for part in (dest_subdir, own_subdir) if part)
                 dest_dir = target_dir / subdir if subdir else target_dir
                 if subdir:
@@ -517,8 +510,8 @@ def _save_uploaded_files(
                 rel_name = f"{subdir}/{sanitized_filename}" if subdir else sanitized_filename
 
                 if Path(sanitized_filename).suffix.lower() == ".zip":
-                    # Expand the archive in place; register each extracted
-                    # member instead of the zip itself.
+
+
                     for dest in _save_zip_archive(
                         file, sanitized_filename, dest_dir, allowed_extensions
                     ):
@@ -562,7 +555,7 @@ def _save_uploaded_files(
                 uploaded_files.append(rel_name)
                 uploaded_file_paths.append(str(file_path))
 
-                # Mirror file to PocketBase when enabled (best-effort, non-blocking).
+
                 if _pb_sync and kb_name:
                     try:
                         _upload_file_to_pb(kb_name, sanitized_filename, file_path)
@@ -897,7 +890,7 @@ def _resolve_embedding_form(value, provider: str, entry: dict | None = None):
             else (entry or {}).get("embedding_selection") or default_selection()
         )
         if selection is None:
-            return None, None  # Old clients keep the existing default behavior.
+            return None, None
         if not isinstance(selection, dict) or not all(
             isinstance(selection.get(k), str) and selection[k] for k in ("profile_id", "model_id")
         ):
@@ -1037,9 +1030,7 @@ async def run_initialization_task(
         finally:
             reset_current_user(token)
 
-    # FastAPI runs BackgroundTasks after the create route has left its
-    # workspace_context. Keep the selected storage scope for the parser,
-    # indexer, config service, and final status write, including on failure.
+
     if storage_workspace_id is not None:
         from chiron.services.workspace.context import workspace_context
         from chiron.services.workspace.knowledge import library_request
@@ -1237,8 +1228,8 @@ async def run_upload_processing_task(
 
     with capture_task_logs(task_id):
         try:
-            # Snapshot before staging: changes made while indexing must still
-            # appear as modified on the next linked-folder sync.
+
+
             source_mtimes = {}
             if folder_id:
                 for source_path in uploaded_file_paths:
@@ -1265,11 +1256,7 @@ async def run_upload_processing_task(
                 accepted_indexing_snapshot=accepted_indexing_snapshot,
             )
 
-            # Staging blocks: a full-content hash per file, plus a copy for
-            # anything not already under raw/. A BackgroundTasks entry declared
-            # ``async def`` is awaited ON the event loop — starlette only routes
-            # *sync* callables to its threadpool — so doing this inline stalled
-            # every other request for the length of the batch (#777).
+
             staged_files = await asyncio.to_thread(
                 adder.add_documents,
                 uploaded_file_paths,
@@ -1364,10 +1351,8 @@ async def run_upload_processing_task(
             if folder_id:
                 try:
                     manager = get_kb_manager()
-                    # Indexed paths are the staged copies under raw/.
-                    # Folder change detection keys state by the original
-                    # source paths, so persist the complete successful input
-                    # batch instead of the internal staging paths.
+
+
                     manager.update_folder_sync_state(
                         kb_name, folder_id, uploaded_file_paths, source_mtimes
                     )
@@ -1474,8 +1459,8 @@ async def get_rag_providers():
                 stored = kb_config.get_provider_mode(provider["id"])
                 if stored in modes:
                     provider["default_mode"] = stored
-            # Whether an existing index for this engine can be linked in place
-            # (self-contained on disk). Drives the "link existing folder" UI.
+
+
             provider["linkable"] = provider.get("id") in LINKABLE_PROVIDERS
         return {"providers": providers}
     except Exception as e:
@@ -1516,7 +1501,7 @@ async def set_rag_provider_mode(provider: str, payload: ProviderModeUpdate):
 
 
 class PageIndexConfigUpdate(BaseModel):
-    # Tri-state api_key: omit/None keeps the stored key, "" clears it, any other
+
     # value replaces it — so the masked UI never round-trips the real secret.
     api_key: str | None = None
 
@@ -1565,7 +1550,7 @@ async def update_pageindex_pipeline_config(payload: PageIndexConfigUpdate):
 
 class ImaConfigUpdate(BaseModel):
     # Same tri-state as PageIndex for the secret half of the pair: omit/None
-    # keeps the stored key, "" clears it, any other value replaces it. The
+
     # Client ID is not a secret and round-trips in the clear.
     client_id: str | None = None
     api_key: str | None = None
@@ -1677,7 +1662,7 @@ async def update_llamaindex_pipeline_config(payload: LlamaIndexConfigUpdate):
 
         service = get_runtime_settings_service()
         current = service.load_llamaindex(include_process_overrides=False)
-        # Merge only the provided fields so partial saves never wipe others.
+
         updates = payload.model_dump(exclude_none=True)
         return service.save_llamaindex({**current, **updates})
     except Exception as e:
@@ -1889,9 +1874,6 @@ async def get_rag_pipeline_preflight(provider: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# Model kinds an engine page is allowed to read/switch. ``vision`` is not a
-# catalog service (it rides on the active chat model), so it is intentionally
-# excluded here.
 _ENGINE_MODEL_KINDS = ("llm", "embedding")
 
 
@@ -1966,8 +1948,8 @@ async def get_embedding_usage():
     roots = {str(_current_kb_base_dir()): ""}
     roots[str(get_account_path_service().get_knowledge_bases_root())] = ""
     for workspace in get_content_workspace_service().list_workspaces():
-        # System folders hold configuration, not learning data, and cannot be
-        # entered as an application data scope. Archived content still counts.
+
+
         if (
             workspace.get("kind") not in {"general", "workspace"}
             or workspace.get("status") != "ready"
@@ -2132,8 +2114,8 @@ async def update_kb_config(kb_name: str, config: dict):
         config = dict(config or {})
         service = get_kb_config_service()
         current_config = service.get_kb_config(kb_name)
-        # Older clients may send back the full GET payload while editing a
-        # retrieval setting. Preserve those no-op fields, but disallow rebinding.
+
+
         if any(
             key.startswith("embedding_") and value != current_config.get(key)
             for key, value in config.items()
@@ -2216,7 +2198,7 @@ async def set_default_kb(kb_name: str):
     try:
         manager, kb_name, _ = _writable_kb(kb_name)
 
-        # Verify KB exists
+
         if kb_name not in manager.list_knowledge_bases():
             raise HTTPException(status_code=404, detail=f"Knowledge base '{kb_name}' not found")
 
@@ -2257,7 +2239,7 @@ async def connect_obsidian_vault(payload: ConnectObsidianRequest):
             "vault_path": entry["vault_path"],
         }
     except ValueError as e:
-        # Missing/invalid path, disallowed location, or a name clash → 400.
+
         raise HTTPException(status_code=400, detail=str(e))
     except (HTTPException, AccessError):
         raise
@@ -2567,13 +2549,13 @@ async def connect_weknora_route(payload: ConnectWeKnoraRequest):
 
 
 class ListImaRequest(BaseModel):
-    # Empty means "use the account-level credentials from the engine settings",
-    # so the connect flow never has to re-send what is already stored.
+
+
     client_id: str = ""
     api_key: str = ""
     cursor: str = ""
-    # IMA documents this call's page size as 1..50; the picker asks for one
-    # screenful and pages for the rest.
+
+
     limit: int = Field(default=20, ge=1, le=MAX_PAGE_LIMIT)
 
 
@@ -2805,8 +2787,8 @@ async def connect_ima_route(payload: ConnectImaRequest):
     except (HTTPException, AccessError):
         raise
     except Exception as exc:
-        # Never echo or log an upstream message from this credential-bearing
-        # flow. The exception class is enough for server-side diagnosis.
+
+
         logger.error("Error connecting IMA knowledge base (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Could not connect the IMA knowledge base.")
 
@@ -3139,7 +3121,7 @@ def _resolve_raw_file_or_404(raw_dir: Path, filename: str) -> Path:
 def _resolve_kb_raw_file_or_404(kb_name: str, filename: str) -> Path:
     """Resolve a raw KB file while preventing traversal outside raw/."""
     raw_dir = _resolve_kb_raw_dir(kb_name)
-    assert raw_dir is not None  # allow_unsupported=False guarantees a path
+    assert raw_dir is not None
     return _resolve_raw_file_or_404(raw_dir, filename)
 
 
@@ -3259,7 +3241,7 @@ async def serve_kb_raw_file_text_preview(kb_name: str, filename: str):
         if extract_text_from_path is _DEFAULT_EXTRACT_TEXT_FROM_PATH:
             text = await extract_text_from_path_isolated(target, **extraction_kwargs)
         else:
-            # Preserve the router's long-standing monkeypatch/integration seam.
+
             text = await asyncio.to_thread(extract_text_from_path, target, **extraction_kwargs)
     except DocumentExtractionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -3403,8 +3385,8 @@ def _delete_kb(kb_name: str) -> dict[str, str]:
         manager, resolved_name, _ = _writable_kb(kb_name)
         success = manager.delete_knowledge_base(resolved_name, confirm=True)
     except (HTTPException, AccessError):
-        # Re-raised before the catch-all below, which used to turn a 404 from
-        # ``_writable_kb`` into a 500 whose detail read "404: ... not found".
+
+
         raise
     except ValueError:
         raise HTTPException(status_code=404, detail=f"Knowledge base '{kb_name}' not found")
@@ -3480,10 +3462,8 @@ async def upload_files(
     """
     try:
         manager, kb_name, kb_base_dir = _writable_kb(kb_name)
-        # Resolve the storage scope before copying anything or marking the KB
-        # queued: this lookup walks the workspace catalog and may fail, and a
-        # failure here must not leave a "queued" progress entry whose
-        # background task was never registered.
+
+
         storage_workspace_id = workspace_id_for_kb_base_dir(kb_base_dir)
         requested_provider = None
         if rag_provider is not None and str(rag_provider).strip():
@@ -3523,9 +3503,8 @@ async def upload_files(
             )
         _enforce_provider_formats(kb_provider, files)
         allowed_extensions = FileTypeRouter.accepted_upload_extensions()
-        # ``.zip`` is accepted as an upload container; its members are
-        # validated against ``allowed_extensions`` during extraction and the
-        # archive itself is never indexed (``safe_extract_zip`` skips ``.zip``).
+
+
         upload_extensions = allowed_extensions | {".zip"} if allowed_extensions else set()
         _validate_upload_batch(files, allowed_extensions=upload_extensions, rel_paths=rel_paths)
         uploaded_files, uploaded_file_paths = await _save_uploaded_files_off_loop(
@@ -3567,12 +3546,12 @@ async def upload_files(
     except (HTTPException, AccessError):
         raise
     except WorkspaceError as exc:
-        # A workspace problem is not a missing knowledge base; keep the reason.
+
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError:
         raise HTTPException(status_code=404, detail=f"Knowledge base '{kb_name}' not found")
     except Exception as e:
-        # Unexpected failure (Server error)
+
         formatted_error = format_exception_message(e)
         raise HTTPException(status_code=500, detail=formatted_error) from e
 
@@ -3602,8 +3581,7 @@ async def create_knowledge_base(
     )
     from chiron.services.workspace.models import WorkspaceError
 
-    # Direct SDK/test callers receive FastAPI's Form marker when this optional
-    # field is omitted; only an actual submitted string selects a destination.
+
     if not isinstance(storage_workspace_id, str):
         storage_workspace_id = None
     try:
@@ -3735,8 +3713,7 @@ async def _create_knowledge_base_owned(
         task_id = _build_unique_task_id("kb_init", name)
         get_task_stream_manager().ensure_task(task_id)
 
-        # Register KB to kb_config.json immediately with "initializing" status
-        # This ensures the KB appears in the list right away
+
         manager.update_kb_status(
             name=name,
             status="initializing",
@@ -3749,7 +3726,7 @@ async def _create_knowledge_base_owned(
                 "task_id": task_id,
             },
         )
-        # Also store rag_provider in config (reload and update)
+
         manager.config = manager._load_config()
         if name in manager.config.get("knowledge_bases", {}):
             manager.config["knowledge_bases"][name]["rag_provider"] = rag_provider
@@ -3795,8 +3772,7 @@ async def _create_knowledge_base_owned(
             logger.warning(f"KB {name} not found in config, registering manually")
             initializer._register_to_config()
 
-        # Fast path: no files uploaded — create an empty KB ready for web
-        # sources, GitHub sources, or later document uploads.
+
         if not files:
             progress_tracker.update(
                 ProgressStage.COMPLETED,
@@ -3952,14 +3928,10 @@ async def run_reindex_task(
 
             from chiron.services.rag.service import RAGService
 
-            # provider=None → RAGService resolves the KB's Chiron-bound
-            # engine, so re-indexing a PageIndex/LightRAG/GraphRAG KB stays on
-            # that provider rather than forcing the default pipeline.
+
             rag_service = RAGService(kb_base_dir=str(base_path), provider=None)
 
-            # Only files represented in the completed index may receive a
-            # duplicate-detection hash. LlamaIndex may skip one malformed file
-            # while successfully indexing its siblings (#1481).
+
             requested_files = {str(Path(path).resolve()) for path in file_paths}
             indexed_files: set[str] | None = None
             reindexed_hashes: dict[str, str] | None = None
@@ -3982,11 +3954,7 @@ async def run_reindex_task(
                     total=total_batches,
                 )
 
-            # The pipeline now raises the underlying error (embedding API
-            # failure, parse error, etc.) so it surfaces in the task log
-            # rather than being swallowed into a generic wrapper. A False
-            # return is reserved for "no documents to index" — surface that
-            # specifically too.
+
             def persist_terminal_state(candidate_root=None):
                 completed_count = (
                     len(indexed_files) if indexed_files is not None else len(file_paths)
@@ -4046,12 +4014,11 @@ async def run_reindex_task(
                         f"Re-index terminal state was not persisted for '{kb_name}'."
                     )
                 manager = KnowledgeBaseManager(base_dir=str(base_path))
-                # ProgressTracker persists through its own manager instance. Refresh
-                # this cached instance before clearing flags so stale processing
-                # state cannot overwrite the completed status it just wrote.
+
+
                 manager.config = manager._load_config()
-                # Clear the legacy mismatch / needs_reindex flags now that an
-                # index version matching the active config exists on disk.
+
+
                 kb_entry = manager.config.get("knowledge_bases", {}).get(kb_name) or {}
                 if kb_entry.get("status") != ("processing" if candidate_root else "ready"):
                     raise RuntimeError(
@@ -4137,7 +4104,7 @@ async def run_reindex_task(
                 )
             except Exception as progress_err:
                 # The task-level error above stays authoritative; degrade loudly
-                # instead of silently, so a stale KB progress view is explainable.
+
                 logger.warning(
                     "[%s] Re-index of '%s' failed, and persisting its error progress "
                     "also failed (%s); the KB progress view may stay stale.",
@@ -4180,7 +4147,7 @@ async def reindex_knowledge_base(
     """
     try:
         manager, kb_name, kb_base_dir = _writable_kb(kb_name)
-        # See upload_files(): resolve the destination scope before queueing.
+
         storage_workspace_id = workspace_id_for_kb_base_dir(kb_base_dir)
         kb_entry = _load_kb_entry_or_404(manager, kb_name)
         _assert_not_connected_kb(kb_name, kb_entry)
@@ -4517,8 +4484,8 @@ async def websocket_progress(websocket: WebSocket, kb_name: str):
         if parse_kb_id(kb_name) is not None:
             resource = resolve_kb(kb_name)
             base_dir, kb_name = resource.base_dir, resource.name
-            # Qualified catalogs use the durable polling path below, avoiding
-            # the legacy broadcaster's unqualified name channel.
+
+
             subscription_key = f"{base_dir}/{kb_name}"
         else:
             base_dir = _current_kb_base_dir()
@@ -4540,18 +4507,14 @@ async def websocket_progress(websocket: WebSocket, kb_name: str):
             task_metadata = task_manager.get_task_metadata(expected_task_id)
 
             # A terminal snapshot is durable and authoritative. Always replay
-            # it, including completed snapshots for already-ready KBs.
+
             if progress_task_id == expected_task_id and stage in {"completed", "error"}:
                 await websocket.send_json({"type": "progress", "data": initial_progress})
                 return
 
             if not task_metadata:
-                # Task IDs and background asyncio tasks are process-local. If
-                # the browser reconnects with an expected id that this process
-                # does not know, the server was restarted (or the task was
-                # evicted) and it cannot ever produce another event. Convert
-                # that orphan into a durable, retryable terminal state so both
-                # SSE and WebSocket consumers settle immediately.
+
+
                 error_message = (
                     "Knowledge-base processing was interrupted by a server restart. "
                     "Retry the operation to continue."
@@ -4619,8 +4582,7 @@ async def websocket_progress(websocket: WebSocket, kb_name: str):
                 await websocket.send_json({"type": "progress", "data": terminal_progress})
                 return
 
-        # Fast path: no active task — send current state and close immediately
-        # This prevents infinite polling loops for ready or legacy KBs.
+
         has_active_task = False
         initial_ts: object = None
         initial_age_seconds: float | None = None
@@ -4674,8 +4636,8 @@ async def websocket_progress(websocket: WebSocket, kb_name: str):
             elif stage == "error" or not kb_is_ready:
                 should_send = True
             elif stage != "completed" and timestamp:
-                # The same snapshot timestamp may already have been assessed
-                # above; reuse that result so one corrupt timestamp yields one
+
+
                 # warning instead of one per freshness check.
                 age_seconds = (
                     initial_age_seconds
@@ -4761,22 +4723,22 @@ async def websocket_progress(websocket: WebSocket, kb_name: str):
         try:
             await websocket.send_json({"type": "error", "message": str(e)})
         except Exception as send_error:
-            # Usually a client that is already gone; trace it so a genuinely
-            # broken send path cannot vanish.
+
+
             logger.debug("Failed to deliver error frame on progress WS: %s", send_error)
     finally:
         await broadcaster.disconnect(subscription_key, websocket)
         try:
             await websocket.close()
         except Exception as close_error:
-            # Closing an already-disconnected socket is expected; keep a trace
-            # for anything else.
+
+
             logger.debug("Failed to close progress WS: %s", close_error)
         if user_token is not None:
             try:
                 reset_current_user(user_token)
             except Exception as reset_error:
-                # Leaking the user context is a real fault, not a disconnect.
+
                 logger.warning("Failed to reset user context after progress WS: %s", reset_error)
 
 
@@ -4858,8 +4820,8 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
     """
     try:
         manager, kb_name, kb_base_dir = _writable_kb(kb_name)
-        # See upload_files(): resolve the destination scope before queueing so a
-        # failing lookup cannot leave a task-less "starting" progress entry.
+
+
         storage_workspace_id = workspace_id_for_kb_base_dir(kb_base_dir)
         kb_entry = _load_kb_entry_or_404(manager, kb_name)
         _assert_kb_writable_or_409(kb_name, kb_entry)
@@ -4867,7 +4829,7 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
             kb_entry.get("rag_provider") or DEFAULT_PROVIDER
         )
 
-        # Get linked folders and find the one with matching ID
+
         folders = manager.get_linked_folders(kb_name)
         folder_info = next((f for f in folders if f["id"] == folder_id), None)
 
@@ -4876,14 +4838,13 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
 
         folder_path = folder_info["path"]
 
-        # Check for changes (new or modified files)
+
         changes = manager.detect_folder_changes(kb_name, folder_id)
         files_to_process = changes["new_files"] + changes["modified_files"]
 
         if not files_to_process:
-            # A completed scan is a successful sync even when it found no work.
-            # Persisting this timestamp makes the UI's "last successful sync"
-            # truthful for empty and already-current folders as well.
+
+
             manager.update_folder_sync_state(kb_name, folder_id, [])
             return SyncFolderResponse(
                 message="No new or modified files to sync",
@@ -4901,9 +4862,6 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
         task_id = _build_unique_task_id("kb_upload", f"{kb_name}_folder_{folder_id}")
         get_task_stream_manager().ensure_task(task_id)
 
-        # NOTE: We DO NOT update sync state here anymore.
-        # It is updated in run_upload_processing_task only after successful processing.
-        # This prevents marking files as synced if processing fails (race condition fix).
 
         _mark_kb_queued_for_processing(
             manager,
@@ -4912,7 +4870,7 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
             f"Syncing {len(files_to_process)} file(s) from linked folder...",
         )
 
-        # Add background task to process files
+
         accepted_snapshot = _freeze_append_indexing(kb_name, kb_base_dir, kb_provider)
         background_tasks.add_task(
             run_upload_processing_task,
@@ -4922,8 +4880,8 @@ async def sync_folder(kb_name: str, folder_id: str, background_tasks: Background
             uploaded_file_paths=files_to_process,
             task_id=task_id,
             rag_provider=kb_provider,
-            folder_id=folder_id,  # Pass folder_id to update state on success
-            folder_root=folder_path,  # Preserve each file's path relative to this root
+            folder_id=folder_id,
+            folder_root=folder_path,
             owner=get_current_user(),
             storage_workspace_id=storage_workspace_id,
         )

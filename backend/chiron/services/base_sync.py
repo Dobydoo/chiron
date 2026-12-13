@@ -69,7 +69,6 @@ class BaseSourceSyncService(ABC):
     def effective_base_dir(self) -> str:
         return self._base_dir or default_base_dir()
 
-    # -- lifecycle (shared, concrete) --------------------------------
 
     async def start(self) -> None:
         if self._running:
@@ -97,7 +96,6 @@ class BaseSourceSyncService(ABC):
                 logger.exception("%s loop error", self.__class__.__name__)
             await asyncio.sleep(self._check_interval_s)
 
-    # -- to be implemented by subclasses -----------------------------
 
     @abstractmethod
     async def _sync_one_cycle(self) -> None:

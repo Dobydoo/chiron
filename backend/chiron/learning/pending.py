@@ -38,7 +38,7 @@ def _split_labelled(texts: list[str]) -> tuple[list[str], list[str]] | None:
     bodies: list[str] = []
     for text in texts:
         if len(text) == 1 and text.isalnum():
-            # Legacy rows persisted the bare labels themselves.
+
             labels.append(text.upper())
             bodies.append(text)
             continue
@@ -180,8 +180,7 @@ def is_readable_choice_answer(answer: str, options: list[str] | dict[str, str]) 
     if not resolved:
         return False
 
-    # Exact labels (optionally followed by declarative punctuation), labelled
-    # answers, and exact option bodies are unambiguous without extra wording.
+
     if re.fullmatch(rf"{re.escape(resolved)}[。.!！]?", candidate, re.IGNORECASE):
         return True
     prefix_match = OPTION_PREFIX_RE.match(candidate)
@@ -190,8 +189,7 @@ def is_readable_choice_answer(answer: str, options: list[str] | dict[str, str]) 
     if _squeezed(candidate) == _squeezed(option_map[resolved]):
         return True
 
-    # Merely mentioning one label is not an answer. In particular, questions
-    # such as "why is B wrong?" used to resolve to B and freeze the gate.
+
     if re.search(
         r"[?？]|\b(?:why|what|how|can|could|would|explain)\b|"
         r"(?:为什么|为何|怎么|如何|什么|解释一下|请解释)",

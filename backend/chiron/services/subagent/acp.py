@@ -107,16 +107,16 @@ from chiron.services.subagent.types import (
 
 logger = logging.getLogger(__name__)
 
-#: Env var naming the ACP agent argv (JSON array preferred; else shell-quoted).
+
 ACP_COMMAND_ENV = "CHIRON_ACP_COMMAND"
 
-#: ACP protocol version we negotiate (v1 — see the schema-verification note).
+
 _PROTOCOL_VERSION = 1
-#: How long the initialize → session handshake may take before consult fails.
+
 _HANDSHAKE_TIMEOUT_SECONDS = 30.0
-#: How long to wait for the child to exit / drain after the turn ends.
+
 _SHUTDOWN_GRACE_SECONDS = 5.0
-#: Bytes pulled per read while scanning frames — must exceed one line's worth.
+
 _READ_CHUNK_BYTES = 65536
 
 _NOT_CONFIGURED = (
@@ -124,22 +124,20 @@ _NOT_CONFIGURED = (
     '(e.g. ["my-agent", "--acp"]) or provide it as the per-backend extra_args.'
 )
 
-#: Session id key spellings tolerated when reading agent frames (v1 uses
-#: ``sessionId``; the snake_case spellings are kept defensively for forward
-#: compat with builds that leak them).
+
 _SESSION_ID_KEYS = ("sessionId", "session_id", "session.id")
 
-#: ``session/update`` kinds that carry the assistant's answer text pieces.
+
 _AGENT_TEXT_KINDS = frozenset({"agent_message_chunk"})
-#: ``session/update`` kinds that carry the agent's visible thinking.
+
 _THOUGHT_KINDS = frozenset({"agent_thought_chunk"})
-#: ``session/update`` kinds that echo the user's own message back (ignored —
-#: the question was already streamed by the capability that called consult).
+
+
 _USER_TEXT_KINDS = frozenset({"user_message_chunk"})
-#: ``session/update`` kinds that announce a tool invocation / its progress.
+
 _TOOL_CALL_KINDS = frozenset({"tool_call"})
 _TOOL_UPDATE_KINDS = frozenset({"tool_call_update"})
-#: ``session/update`` kinds rendered as plain log lines.
+
 _LOG_UPDATE_KINDS = frozenset(
     {
         "plan",
@@ -155,7 +153,7 @@ _LOG_UPDATE_KINDS = frozenset(
     }
 )
 
-#: ``session/prompt`` stop reasons that mean the agent declined to answer.
+
 _FAILED_STOP_REASONS = frozenset({"refusal", "cancelled"})
 
 
@@ -168,7 +166,7 @@ class AcpBackend(SubagentBackend):
 
     kind = "acp"
     display_name = "ACP (Agent Client Protocol)"
-    # No fixed binary — the command is configured per machine (env / settings).
+
     cli_command = ""
     local_cli = True
     detectable = True
@@ -275,9 +273,6 @@ class AcpBackend(SubagentBackend):
         return result
 
 
-# ---- command resolution ---------------------------------------------------------
-
-
 def acp_host_command(config: BackendConfig | None = None) -> list[str]:
     """The configured ACP agent argv, or ``[]`` when nothing is configured.
 
@@ -316,11 +311,8 @@ def _command_resolves(command: list[str]) -> bool:
     resolved = shutil.which(head, path=os.environ.get("PATH")) if head else None
     if resolved:
         return True
-    # An absolute path that shutil.which could not resolve may still be a file.
+
     return bool(os.path.isabs(head) and os.path.isfile(head))
-
-
-# ---- prompt assembly -------------------------------------------------------------
 
 
 def _build_prompt(
@@ -331,8 +323,8 @@ def _build_prompt(
     resumed: bool = False,
 ) -> str:
     text = question
-    # The delegate instruction rides on the session-creating consult only; a
-    # resumed session already carries it (mirrors the other CLI backends).
+
+
     if system_prompt.strip() and not resumed:
         text = f"{system_prompt.strip()}\n\n{text}"
     if images:
@@ -341,13 +333,10 @@ def _build_prompt(
     return text
 
 
-# ---- process plumbing --------------------------------------------------------------
-
-
 async def _spawn_host(command: list[str], *, cwd: str | None) -> asyncio.subprocess.Process:
     env = {
         **os.environ,
-        # Whatever the agent is, ask it to talk clean UTF-8 text on the pipes.
+
         "PYTHONIOENCODING": "utf-8",
         "PYTHONUNBUFFERED": "1",
     }
@@ -424,9 +413,8 @@ async def _pump_frames(stream: asyncio.StreamReader | None, queue: asyncio.Queue
     pending = bytearray()
     try:
         while True:
-            # One frame can carry a whole tool result, well past the 64 KiB a
-            # StreamReader.readline() gives up on — same reason process.py
-            # buffers instead.
+
+
             raw = await stream.read(_READ_CHUNK_BYTES)
             if not raw:
                 break
@@ -443,9 +431,6 @@ async def _pump_frames(stream: asyncio.StreamReader | None, queue: asyncio.Queue
         await queue.put(("eof", None))
 
 
-# ---- handshake ---------------------------------------------------------------------
-
-
 async def _handshake(session: _HostSession, *, resume: str | None, cwd: str | None) -> str:
     try:
         return await asyncio.wait_for(
@@ -460,12 +445,12 @@ async def _handshake(session: _HostSession, *, resume: str | None, cwd: str | No
 
 
 async def _establish_session(_session: _HostSession, *, resume: str | None, cwd: str | None) -> str:
-    # 1. initialize
+
     request_id = await _session.send_request(
         "initialize", {"protocolVersion": _PROTOCOL_VERSION, "clientCapabilities": {}}
     )
     capabilities = await _await_initialize(_session, request_id)
-    # 2. session/new (fresh) or session/load (resume) — both carry cwd + mcpServers.
+
     workdir = os.path.abspath(cwd) if cwd else os.getcwd()
     if resume:
         if capabilities.get("loadSession") is not True:
@@ -499,7 +484,7 @@ async def _establish_session(_session: _HostSession, *, resume: str | None, cwd:
                 return sid
             raise AcpHostError("ACP agent accepted the session request but returned no sessionId")
         if str(frame.get("method") or "") == "session/update":
-            # Pre-prompt session state (e.g. after a load) is just logged.
+
             await _log_update(frame, _session)
             continue
         await _handle_agent_frame(frame, _session)
@@ -531,14 +516,11 @@ async def _await_initialize(session: _HostSession, request_id: int) -> dict[str,
 
 def _eof_during(phase: str, process: asyncio.subprocess.Process) -> str:
     if process.returncode is None:
-        # The pipe closed before the process was reaped; treat as an exit.
+
         code = "?"
     else:
         code = str(process.returncode)
     return f"ACP agent closed its output during {phase} (exit {code})"
-
-
-# ---- the prompt turn ----------------------------------------------------------------
 
 
 async def _run_turn(
@@ -586,8 +568,8 @@ async def _run_turn(
         await _handle_agent_frame(frame, session)
 
     if not got_response:
-        # EOF does not imply process exit. Fail now so the bounded teardown
-        # can terminate an agent that closed stdout but kept running.
+
+
         code = session.process.returncode
         suffix = f" (exit {code})" if code not in (None, 0) else ""
         await _fail(
@@ -595,9 +577,6 @@ async def _run_turn(
         )
         return
     result.final_text = "".join(chunks)
-
-
-# ---- session/update mapping ------------------------------------------------------------
 
 
 async def _handle_update(
@@ -614,7 +593,7 @@ async def _handle_update(
     kind = str(update.get("sessionUpdate") or update.get("type") or "")
 
     if kind in _USER_TEXT_KINDS:
-        return  # an echo of our own prompt — the capability already streamed it
+        return
     if kind in _AGENT_TEXT_KINDS or kind in _THOUGHT_KINDS:
         text = _content_text(update.get("content"))
         if not text:
@@ -655,7 +634,7 @@ async def _handle_update(
                 {"merge_id": tool_call_id},
             )
         else:
-            # pending / in_progress — the row started by tool_call stays open.
+
             title = str(update.get("title") or "")
             await emit(
                 EVENT_TOOL,
@@ -667,7 +646,7 @@ async def _handle_update(
     if kind in _LOG_UPDATE_KINDS:
         await emit(EVENT_LOG, _update_summary(update), update)
         return
-    # Unknown sessionUpdate kind: keep it visible rather than dropping it.
+
     await emit(EVENT_LOG, truncate_field(_compact(update)), update)
 
 
@@ -702,7 +681,7 @@ def _update_summary(update: dict[str, Any]) -> str:
     """One readable line for lifecycle / status session updates."""
     kind = str(update.get("sessionUpdate") or update.get("type") or "")
     if kind in ("plan", "plan_update"):
-        # Plans carry their own content list of text blocks.
+
         text = _content_text(update.get("content"))
         if text:
             return truncate_field(text)
@@ -730,16 +709,13 @@ def _content_text(content: Any) -> str:
     return ""
 
 
-# ---- other agent-initiated messages ---------------------------------------------------
-
-
 async def _handle_agent_frame(frame: dict[str, Any], session: _HostSession) -> None:
     """Respond to agent requests we cannot serve; log the rest."""
     method = str(frame.get("method") or "")
     request_id = frame.get("id")
     is_request = request_id is not None and "result" not in frame and "error" not in frame
     if not method:
-        return  # a stray response to a request we never tracked
+        return
     if method == "session/update":
         await _log_update(frame, session)
         return
@@ -747,12 +723,11 @@ async def _handle_agent_frame(frame: dict[str, Any], session: _HostSession) -> N
         await _answer_elicitation(session, frame)
         return
     if not is_request:
-        # A notification we do not model (e.g. elicitation/complete) — the
-        # lifecycle it announces is already handled at its request side.
+
+
         return
-    # An unsolicited request (session/request_permission, fs/*, terminal/*,
-    # mcp/* …). This client advertises none of those capabilities, so say so —
-    # never auto-approve a permission or run a tool for the agent.
+
+
     await session.emit(EVENT_LOG, f"ACP agent requested unsupported method {method!r}", frame)
     await session.send_error(request_id, -32601, "method not found")
 
@@ -792,11 +767,8 @@ async def _log_update(frame: dict[str, Any], session: _HostSession) -> None:
         await session.emit(EVENT_LOG, text, frame)
 
 
-# ---- small frame helpers ---------------------------------------------------------------
-
-
 def _is_response(frame: dict[str, Any], request_id: int) -> bool:
-    # Requests in opposite directions have independent ID namespaces.
+
     return "method" not in frame and type(frame.get("id")) is int and frame["id"] == request_id
 
 
@@ -826,9 +798,6 @@ async def _fail(result: ConsultResult, emit: Any, message: str) -> ConsultResult
         result.error = message
         await emit(EVENT_ERROR, message, {})
     return result
-
-
-# ---- teardown ---------------------------------------------------------------------------
 
 
 async def _teardown(process: asyncio.subprocess.Process, reader_task: asyncio.Task | None) -> None:

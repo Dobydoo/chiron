@@ -71,9 +71,8 @@ class ImaCapability:
         bindings = ima_bindings(context)
         if not bindings:
             return kwargs
-        # Server-owned: overwrite any model-supplied value so a turn can only
-        # reach the libraries the user actually attached. Credentials are not
-        # part of this payload — the tools load them per call.
+
+
         updated = dict(kwargs)
         updated[BINDINGS_KWARG] = bindings
         return updated

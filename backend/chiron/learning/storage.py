@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 _schema_lock = threading.RLock()
 _initialized_db_paths: set[Path] = set()
 _T = TypeVar("_T")
-# How long an explanation that needs clarification is kept for the follow-up.
+
 PENDING_EXPLANATION_TTL_SECONDS = 24 * 3600
 _ACTIVE_INTERACTION_STATES = (
     InteractionStatus.REGISTERED.value,
@@ -304,7 +304,7 @@ class LearningTransaction:
             SELECT * FROM mastery_interactions
             WHERE path_id = ? AND status IN ({placeholders})
             ORDER BY created_at DESC LIMIT 1
-            """,  # nosec B608 - placeholders is a generated "?,?" list; every value is bound
+            """,
             (self.progress.book_id, *_ACTIVE_INTERACTION_STATES),
         ).fetchone()
         return self._interaction_from_row(row)
@@ -368,7 +368,7 @@ class LearningTransaction:
             UPDATE mastery_interactions
             SET status = ?, updated_at = ?
             WHERE path_id = ? AND status IN ({placeholders})
-            """,  # nosec B608 - placeholders is a generated "?,?" list; every value is bound
+            """,
             (
                 InteractionStatus.ABANDONED.value,
                 time.time(),
@@ -476,9 +476,8 @@ class LearningStore:
 
     def __init__(self, root: Path | None = None) -> None:
         if root is None:
-            # Explicit roots are used by tests and SDK callers as direct store
-            # directories.  The app-owned default is the only location that
-            # participates in the one-way workspace V1 → V2 migration.
+
+
             from chiron.learning.migration import prepare_mastery_v2_root
 
             learning_root = get_path_service().get_workspace_dir() / "learning"
@@ -674,10 +673,8 @@ class LearningStore:
                     """
                 )
                 self._converge_single_membership(conn)
-                # V2 metadata is a persisted part of every topic, not a
-                # runtime-only fallback. Existing V1 paths receive neutral,
-                # deterministic metadata during schema initialization; their
-                # learning state and session bindings remain untouched.
+
+
                 legacy_topics = conn.execute(
                     """
                     SELECT path_id, created_at, updated_at
@@ -752,8 +749,8 @@ class LearningStore:
             str(row["name"]) for row in conn.execute("PRAGMA table_info(mastery_path_sessions)")
         }
         if "owns_path" in binding_columns:
-            # The owning session is the one that created the scratch path, so
-            # the earliest claim wins if a database somehow carries several.
+
+
             conn.execute(
                 """
                 UPDATE mastery_paths SET owner_session_id = (
@@ -828,10 +825,8 @@ class LearningStore:
         inventing a second evidence identity. Ordinary appends update only
         new rows; shrinking or repairing history removes only the stale tail.
         """
-        # Ordinary writes already loaded the previous aggregate. Compare that
-        # in-memory snapshot, not a second SELECT of every projection row on
-        # every unrelated path edit. Migration/explicit repair passes None and
-        # reconciles against the projection itself.
+
+
         existing = (
             {
                 int(row["ordinal"]): str(row["evidence_json"])
@@ -920,7 +915,7 @@ class LearningStore:
             path.replace(target)
         except OSError:
             # The committed SQLite row remains authoritative.  A later delete
-            # removes any unarchived copy so it cannot resurrect the path.
+
             pass
 
     @staticmethod
@@ -973,8 +968,8 @@ class LearningStore:
         try:
             legacy_text = legacy_path.read_text(encoding="utf-8")
         except FileNotFoundError:
-            # A concurrent process may have committed and archived the same
-            # legacy file after our existence check. Its SQLite row is already
+
+
             # authoritative; only fail if neither representation now exists.
             with self._connect() as conn:
                 imported = conn.execute(
@@ -1075,7 +1070,7 @@ class LearningStore:
             params.append(bounded_limit)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT evidence_json FROM mastery_learning_evidence "  # nosec B608 - fixed clauses; values bound
+                "SELECT evidence_json FROM mastery_learning_evidence "
                 f"WHERE {' AND '.join(clauses)} ORDER BY ordinal DESC{limit_sql}",
                 tuple(params),
             ).fetchall()
@@ -1369,8 +1364,8 @@ class LearningStore:
             legacy.unlink()
         archive_dir = Path(self._root) / ".legacy"
         if archive_dir.exists():
-            # ``abc`` must never delete an archived ``abcd`` path. Timestamped
-            # migration copies use the exact ``abc.<millis>.json`` prefix.
+
+
             for archived in archive_dir.glob("*.json"):
                 if archived.stem == path_id or archived.stem.startswith(f"{path_id}."):
                     archived.unlink(missing_ok=True)
@@ -1401,7 +1396,6 @@ class LearningStore:
         }
         return sorted(stored | legacy)
 
-    # ---- account review interval strategies -------------------------------
 
     @staticmethod
     def _strategy_from_row(row: sqlite3.Row) -> ReviewStrategyTemplate:
@@ -1486,7 +1480,6 @@ class LearningStore:
                 raise
         return cursor.rowcount == 1
 
-    # ---- account Reading learning records --------------------------------
 
     @staticmethod
     def _reading_progress_from_row(row: sqlite3.Row) -> ReadingProgressRecord:
@@ -1663,7 +1656,6 @@ class LearningStore:
             activities=[self._reading_activity_from_row(row) for row in activity_rows],
         )
 
-    # ---- product topic metadata -----------------------------------------
 
     @staticmethod
     def _default_map_seed(path_id: str) -> int:
@@ -1819,7 +1811,7 @@ class LearningStore:
                     SELECT i.* FROM mastery_interactions i
                     JOIN mastery_topic_meta m ON m.path_id = i.path_id
                     WHERE m.status = ? AND i.status IN ({placeholders})
-                    """,  # nosec B608 - generated placeholders; values remain bound
+                    """,
                     (status, *_ACTIVE_INTERACTION_STATES),
                 ).fetchall()
             }
@@ -1871,7 +1863,6 @@ class LearningStore:
             ).fetchone()
         return row is not None
 
-    # ---- explicit path/session ownership ---------------------------------
 
     def bind_session(self, path_id: str, session_id: str, *, owns_path: bool = False) -> None:
         """Make ``path_id`` the one path this conversation is on.
@@ -1949,8 +1940,8 @@ class LearningStore:
                     (path_id, session_id, now, now),
                 )
                 if owns_path:
-                    # Granted once and never transferred: a path has exactly
-                    # one creator, whatever conversations pass through later.
+
+
                     conn.execute(
                         """
                         UPDATE mastery_paths SET owner_session_id = ?
@@ -1976,8 +1967,8 @@ class LearningStore:
             scope=self.event_scope,
         )
         if released_path_id:
-            # The path it left lost a conversation from its list; its screen
-            # is as stale as the one it joined.
+
+
             publish_topic_signal(
                 released_path_id,
                 released_revision,
@@ -2042,8 +2033,8 @@ class LearningStore:
         session_id = str(session_id or "").strip()
         if not session_id:
             return []
-        # Pre-association ad-hoc paths used the session id as their JSON key.
-        # Import that exact legacy candidate before applying the fallback below.
+
+
         try:
             self._import_legacy_if_needed(session_id)
         except ValueError:
@@ -2052,9 +2043,8 @@ class LearningStore:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                # Ownership is a property of the path. The second clause covers
-                # data written before it was: an ad-hoc path was then named
-                # after the conversation that opened it.
+
+
                 owned = conn.execute(
                     """
                     SELECT path_id, state_json FROM mastery_paths
@@ -2089,7 +2079,6 @@ class LearningStore:
                 legacy.unlink()
         return deleted_paths
 
-    # ---- one active mutating turn per path -------------------------------
 
     @staticmethod
     def _lease_from_row(row: sqlite3.Row | None) -> MasteryPathLease | None:
@@ -2126,8 +2115,8 @@ class LearningStore:
         if bind_session:
             self.bind_session(path_id, session_id, owns_path=False)
         else:
-            # Administrative mutations need exclusion without creating a fake
-            # conversation association.
+
+
             with self.transaction(path_id, create=True):
                 pass
         now = time.time()
@@ -2195,7 +2184,6 @@ class LearningStore:
             conn.commit()
         return bool(cursor.rowcount)
 
-    # ---- durable interaction/event reads --------------------------------
 
     def get_interaction(self, path_id: str, interaction_id: str) -> MasteryInteraction | None:
         path_id = self._validate_id(path_id)
@@ -2220,7 +2208,7 @@ class LearningStore:
                 SELECT * FROM mastery_interactions
                 WHERE path_id = ? AND status IN ({placeholders})
                 ORDER BY created_at DESC LIMIT 1
-                """,  # nosec B608 - placeholders is a generated "?,?" list; every value is bound
+                """,
                 (path_id, *_ACTIVE_INTERACTION_STATES),
             ).fetchone()
         return LearningTransaction._interaction_from_row(row)

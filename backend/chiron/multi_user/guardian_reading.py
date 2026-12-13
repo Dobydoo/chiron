@@ -117,8 +117,8 @@ def _read_report(paths: Any) -> dict[str, Any]:
     if chat_db.exists():
         with closing(_open_readonly(chat_db)) as conn:
             conn.execute("BEGIN")
-            # Optional additive evidence from question-linked help. An older
-            # account remains readable; viewing reports never creates this table.
+
+
             if _has_columns(conn, "reading_quiz_help_events", _HELP_FIELDS + ("request_id",)):
                 result["help_status"] = "available"
                 result["help_total"] = conn.execute(
@@ -141,17 +141,17 @@ def _read_report(paths: Any) -> dict[str, Any]:
             ):
                 result["quiz_status"] = "migration_required"
             else:
-                # Match the Question Bank's source and recycle-bin visibility.
+
                 where = "n.source = ? AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = n.session_id AND s.deleted_at IS NOT NULL)"
                 result["quiz_status"] = "available"
                 result["quiz_total"] = conn.execute(
-                    # Only the constant predicate above is interpolated; values are bound.
-                    "SELECT COUNT(*) FROM notebook_entries n WHERE " + where,  # nosec B608
+
+                    "SELECT COUNT(*) FROM notebook_entries n WHERE " + where,
                     ("immersive_reading",),
                 ).fetchone()[0]
                 rows = conn.execute(
-                    # Column names and predicate are module constants; values are bound.
-                    "SELECT "  # nosec B608
+
+                    "SELECT "
                     + ", ".join("n." + field for field in _QUIZ_FIELDS)
                     + " FROM notebook_entries n WHERE "
                     + where

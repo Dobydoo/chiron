@@ -1,26 +1,4 @@
-// Per-message language detection for Chat.
-//
-// The AI's reply language follows the language of the message the
-// user just sent (NOT the interface language): chat.tsx detects the
-// code here and sends it as the start_turn `language`, which the
-// backend turns into a strict "write everything in <language>"
-// directive (chiron/services/prompt/language.py).
-//
-// Method, cheapest first:
-//   1. Script: distinctive Unicode blocks decide immediately
-//      (kana -> ja, Hangul -> ko, Han -> zh, Cyrillic -> ru/uk by
-//      letters, Arabic block -> ar/fa/ur by letters, Devanagari ->
-//      hi/mr, plus bn/ta/te/th/el/he blocks).
-//   2. Latin script: stopword scoring across en, id, es, pt, fr, de,
-//      it, nl, tr, vi, pl, sv, sw, plus small bonuses for distinctive
-//      characters (ñ, ã/õ, ß, ş/ğ/ı, Vietnamese diacritics, ł/ż...).
-// Returns null when unsure (very short or mixed text); the caller
-// then falls back to the previous message's language in the same
-// conversation, and finally to the interface language.
-//
-// Target coverage (top world languages): en, zh, hi, es, fr, ar, bn,
-// pt, ru, ur, id, de, ja, sw, mr, te, tr, ta, ko, it, vi, fa, pl, uk,
-// th — all reachable above (sw best-effort via stopwords).
+
 
 const ARABIC = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/
 const PERSIAN_CHARS = /[پچگژ]/
@@ -75,7 +53,6 @@ const STOPWORDS: Record<string, string[]> = {
   sw: ['ni', 'na', 'ya', 'wa', 'kwa', 'nini', 'jinsi', 'gani', 'tafadhali', 'eleza', 'mimi', 'wewe', 'hii', 'hiyo', 'siyo', 'katika', 'kama', 'zaidi'],
 }
 
-// Distinctive-character bonuses for short Latin-script messages.
 const CHAR_BONUS: Array<[RegExp, string, number]> = [
   [/ñ/, 'es', 3],
   [/[ãõ]/, 'pt', 3],
@@ -90,11 +67,6 @@ const CHAR_BONUS: Array<[RegExp, string, number]> = [
   [/ç/, 'fr', 1],
 ]
 
-/**
- * Detect the language of one outgoing message. Returns an ISO code
- * from the covered set, or null when the text is too short or too
- * mixed to call.
- */
 export function detectLanguage(raw: string): string | null {
   const text = (raw ?? '').trim()
   if (!text) return null
@@ -125,8 +97,7 @@ export function detectLanguage(raw: string): string | null {
     if (score > bestScore) { secondScore = bestScore; bestScore = score; best = lang }
     else if (score > secondScore) { secondScore = score }
   }
-  // Confident when the winner is clear: at least two signals and ahead
-  // of the runner-up (a lone bonus or a tie stays unsure).
+
   if (best && bestScore >= 2 && bestScore > secondScore) return best
   return null
 }

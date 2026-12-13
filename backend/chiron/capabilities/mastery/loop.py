@@ -28,15 +28,10 @@ from chiron.tools.mastery_nav import MASTERY_NAV_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
 
-# Tools that may move the turn onto a different path, and so need a handle on
-# the live binding rather than just the path id it started with.
+
 _PATH_BINDING_TOOLS = frozenset({"mastery_switch", "mastery_leave"})
 
-#: Set on the turn by :class:`~chiron.capabilities.mastery.pipeline.MasteryLoopPipeline`
-#: so this extension knows the playbook is already the foundation of the
-#: prompt and must not contribute a second copy of it. Declared here, next to
-#: its only reader, so the tutor loop can import one string without this
-#: module having to import the loop engine back.
+
 NATIVE_LOOP_FLAG = "mastery_native_loop"
 
 
@@ -64,19 +59,8 @@ class MasteryLoopCapability:
 
     name = "mastery"
     owned_tools = (*MASTERY_TOOL_NAMES, "read_source")
-    # Declared to the dispatcher so a call that repoints the turn runs first
-    # and the rest of the round lands on the new target. Every call in a round
-    # is bound before any of them runs, so without this a ``mastery_switch`` +
-    # ``mastery_build`` round rebuilt the map of the path the conversation was
-    # leaving.
-    #
-    # ``mastery_mode`` belongs here for the same reason and was missing it. It
-    # repoints the turn's mode (``_bind_active_mode``, below), and every
-    # mode-gated tool reads ``_mastery_session_mode`` from the bind — so in the
-    # round the prompt explicitly asks for, "switch to study and get on with
-    # it", ``mastery_quiz`` still saw ``outline`` and was refused. The tutor
-    # had already written the lead-in, the card never appeared, and the turn
-    # carried on: one of the ways a question ends up answered in prose.
+
+
     rebinding_tools = tuple(_PATH_BINDING_TOOLS | {"mastery_mode"})
 
     def is_active(self, context: UnifiedContext) -> bool:
@@ -147,12 +131,11 @@ class MasteryLoopCapability:
                 ),
                 "_present_mastery_sources": present_sources,
             }
-        # ``ask_user`` is deliberately untouched here. It carries clarifying
-        # questions only; the graded ones are posed by ``mastery_quiz``.
+
+
         if tool_name == "read_source":
-            # Deliberately a different key from chat's ``source_index``: that
-            # one wakes the explore_context pre-pass (see the class docstring).
-            # The tutor calls this tool on its own schedule instead.
+
+
             updated = dict(kwargs)
             updated["source_index"] = context.metadata.get("mastery_topic_source_index") or {}
             updated["_mastery_source_context"] = True
@@ -163,8 +146,8 @@ class MasteryLoopCapability:
             if tool_name == "mastery_quiz":
                 state["quiz_requested"] = True
                 state["quiz_awaiting_grade"] = True
-                # Only preparation after the latest failed attempt can earn a
-                # final delivery round; an old packet must not reopen the loop.
+
+
                 state.pop("quiz_recovery_receipt", None)
                 updated["_end_turn_on_card"] = _card_end_marker(context)
             elif tool_name == "mastery_grade":
@@ -175,10 +158,8 @@ class MasteryLoopCapability:
             updated["_inspected_image_hashes"] = list(
                 context.extension("source_visual_evidence").get("image_hashes", [])
             )
-            # Raw, not normalised: "this conversation never recorded a mode"
-            # has to survive down to the tools, or every pre-modes conversation
-            # (and every CLI / SDK turn, which pass none) would be enforced as
-            # a study session and lose tools it has always been able to call.
+
+
             updated["_mastery_session_mode"] = context.metadata.get("mastery_session_mode")
             updated["_session_id"] = str(context.session_id or "").strip()
             updated["_turn_id"] = str(context.metadata.get("turn_id") or "").strip()
@@ -203,8 +184,8 @@ class MasteryLoopCapability:
                 turn_id = str(context.metadata.get("turn_id") or "").strip()
 
                 def teaching_delivery():
-                    # A rebind must not let an earlier tool record teaching on
-                    # the new path or under another session/turn's provenance.
+
+
                     if (
                         str(context.metadata.get("mastery_path_id") or "").strip() != path_id
                         or str(context.session_id or "").strip() != session_id
@@ -219,7 +200,7 @@ class MasteryLoopCapability:
                         "segments": snapshot() if callable(snapshot) else (),
                     }
 
-                # Always override model-supplied private kwargs.
+
                 updated["_teaching_delivery"] = teaching_delivery
 
             if tool_name == "mastery_revise":
@@ -233,8 +214,8 @@ class MasteryLoopCapability:
                 "mastery_assess",
                 "mastery_prepare_lesson",
             }:
-                # A replacement needs a quote from the actual current learner
-                # request, not a model-supplied claim about their intention.
+
+
                 updated["_learner_message"] = context.user_message or ""
             if tool_name == "mastery_prepare_lesson":
                 updated["_language"] = context.language
@@ -263,24 +244,17 @@ class MasteryLoopCapability:
 
                 updated["_bind_lesson_objective"] = bind_lesson
             if tool_name == "mastery_mode":
-                # The narrowest handle on the turn for a tool that changes what
-                # the rest of it may do — the same shape as ``_bind_active_path``
-                # below, and for the same reason: the tool must not have to know
-                # a turn context exists.
+
+
                 updated["_bind_active_mode"] = _mode_binder(context)
             if tool_name in _PATH_BINDING_TOOLS:
-                # The narrowest possible handle on the turn: "point it at this
-                # path". A tool that can switch paths has to change what the
-                # rest of the turn operates on, and this keeps the tool from
-                # needing to know a turn context exists.
+
+
                 updated["_bind_active_path"] = _path_binder(context)
             return updated
         if tool_name in MASTERY_NAV_TOOL_NAMES:
-            # The navigation tools stay mounted inside a mastery session —
-            # sending the learner to a *different* topic is a real thing to
-            # want mid-course. What they could not see is which topic this
-            # turn is already tutoring, so a hand-off card could point back at
-            # this very conversation's topic (#1412).
+
+
             updated = dict(kwargs)
             updated["_tutoring_path_id"] = path_id
             return updated
@@ -382,13 +356,11 @@ class MasteryLoopCapability:
         notice = ""
         if state.get("profile_write_pending"):
             if not final_text.strip() and not state.get("card_posted"):
-                # This hook also runs after every tool batch. An optional
-                # storage notice cannot end work still in progress; append it
-                # only to a real final answer or an accepted question card.
+
+
                 return None
-            # Optional memory failure must not deadlock otherwise valid tutoring.
-            # The native status corrects any unsupported persistence promise;
-            # it does not classify or discard the learner-facing explanation.
+
+
             state["profile_write_pending"] = False
             state["profile_receipt"] = {"status": "not_saved"}
             from chiron.services.prompt import get_prompt_manager
@@ -406,8 +378,8 @@ class MasteryLoopCapability:
         if not state.get("card_posted"):
             return with_notice(None)
         if final_text.strip():
-            # A tool-less finish round already wrote the answer; the card was
-            # posed earlier in the turn and has nothing to override.
+
+
             return with_notice(None)
         state["card_posted"] = False
         return with_notice("")
@@ -438,7 +410,7 @@ class MasteryLoopCapability:
         )
         if not result.success:
             return None
-        # A rebind during the read must not seed the new path with old state.
+
         current = (
             context.metadata.get("mastery_path_id"),
             context.metadata.get("mastery_session_mode"),
@@ -656,8 +628,8 @@ def _mode_binder(context: UnifiedContext) -> Callable[[str], None]:
 
     def bind(mode: str) -> None:
         context.metadata["mastery_session_mode"] = mode
-        # Read back by the turn runtime after the turn, so the conversation
-        # resumes in the mode it ended in rather than the one it began in.
+
+
         context.metadata["mastery_session_mode_changed"] = True
 
     return bind

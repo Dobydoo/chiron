@@ -46,12 +46,7 @@ from chiron.capabilities.mastery.mode import (
 )
 from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
 
-# ``learning.models`` and ``learning.policy`` only depend on pydantic — safe to
-# import at module load. ``learning.service`` / ``storage`` / ``scheduler``
-# reach the path service (and so the runtime + tool registry), so importing
-# them here would close an import cycle through the built-in registry. They
-# are imported lazily inside the call paths instead (same pattern as the other
-# builtin tools).
+
 from chiron.learning.models import (
     InteractionStatus,
     KnowledgePoint,
@@ -90,8 +85,7 @@ if TYPE_CHECKING:
     from chiron.learning.models import LearningProgress
     from chiron.learning.service import LearningService
 
-# Tool names the pipeline mounts together when a mastery path is active. Kept
-# here so the mount policy and the registration list can't disagree.
+
 MASTERY_TOOL_NAMES: tuple[str, ...] = (
     "mastery_prepare_lesson",
     "mastery_status",
@@ -226,8 +220,8 @@ def _read_choice_options(raw_options: Any) -> list[dict[str, str]]:
     if read is not None:
         options, unreadable = read
         if unreadable:
-            # Naming the entry matters: a model that cannot see which one was
-            # unusable rewrites the whole payload the same way and fails again.
+
+
             raise ValueError(
                 "mastery_quiz.options entries must each be an option — "
                 "{'label': 'A', 'body': 'first answer'} or the string "
@@ -660,9 +654,8 @@ def _wrong_mode_result(tool_name: str, kwargs: dict[str, Any]) -> ToolResult | N
     the same either way: the engine refuses, so an outline sitting cannot
     examine them and a lesson cannot replace their course.
     """
-    # The RAW value, never ``_mode_of``: normalising first would turn "this
-    # conversation never recorded a mode" into "study", and every pre-modes
-    # conversation would lose ``mastery_build`` it has always been able to call.
+
+
     raw = kwargs.get("_mastery_session_mode")
     if tool_is_allowed(tool_name, raw):
         return None
@@ -762,7 +755,7 @@ class MasteryStatusTool(BaseTool):
                 q.knowledge_point_id for q in getattr(progress.pending_question, "questions", ())
             )
         points = {kp.id: kp for module in progress.modules for kp in module.knowledge_points}
-        # Preserve the prerequisite closure, even across module boundaries.
+
         todo = list(selected)
         while todo:
             point = points.get(todo.pop())
@@ -830,11 +823,8 @@ class MasteryStatusTool(BaseTool):
             return ToolResult(content="include_teaching_history must be a boolean.", success=False)
         service = _new_service()
         progress = _load_path(service, path_id)
-        # Which goal this is, in the learner's own words. The tutor had no way
-        # to see it before: the map carries a name, and the sentence the
-        # learner actually wrote when they created the goal lived only in the
-        # dashboard — so a conversation standing inside a brand-new goal read
-        # as a conversation standing nowhere.
+
+
         topic = (
             await asyncio.to_thread(service.store.get_topic, path_id, progress=progress)
             if progress is not None
@@ -870,11 +860,8 @@ class MasteryStatusTool(BaseTool):
             "status": "active",
             "path_revision": progress.version,
             **identity,
-            # What this conversation is for. Reported so the tutor reasons from
-            # the same fact its tool surface was narrowed by, rather than
-            # inferring the sitting's purpose from what happens to be mounted.
-            # What this conversation is doing right now. Reported so the tutor
-            # reasons from the same fact its tool calls are checked against.
+
+
             "mode": normalize_mode(kwargs.get("_mastery_session_mode")),
             "next": next_objective(progress).to_dict(),
             "map": map_summary(progress),
@@ -921,13 +908,11 @@ class MasteryStatusTool(BaseTool):
                 )
             elif interaction.status == InteractionStatus.ANSWERED:
                 # The answer is learner-authored state, not the hidden answer
-                # key. Returning it lets a restart grade rather than ask twice.
+
                 pending_interaction["learner_answer"] = interaction.user_answer
             else:
-                # The card is not the only way in. A learner often answers the
-                # question in the composer — that reply never reaches the
-                # interaction, so without this the tutor re-posed the same
-                # question forever and the path stalled on answer_pending.
+
+
                 pending_interaction["instruction"] = (
                     "A question is already open. If the learner has answered it "
                     "anywhere in this conversation — on the card or in an ordinary "
@@ -1181,8 +1166,8 @@ class MasteryQuizTool(BaseTool):
                     name="expected_answer",
                     type="string",
                     description="The correct answer, used only server-side for grading. For choice questions, pass the exact full body text of the correct option, never its letter.",
-                    # The learner is looking at this question, and the trace
-                    # that records the call is theirs to expand.
+
+
                     sensitive=True,
                 ),
                 ToolParameter(
@@ -1238,8 +1223,8 @@ class MasteryQuizTool(BaseTool):
                         "bank instead of being just a score."
                     ),
                     required=False,
-                    # Withheld from the trace for the same reason as
-                    # expected_answer: it names the right answer.
+
+
                     sensitive=True,
                 ),
                 ToolParameter(
@@ -1328,8 +1313,8 @@ class MasteryQuizTool(BaseTool):
             return _no_built_path_result("mastery_quiz")
         pending_action = kwargs.get("pending_action", "retain")
         resume_id = kwargs.get("resume_question_id")
-        # Model adapters may include blank optional strings in tool arguments.
-        # A blank ID is absent; a real ID still requires the resume action.
+
+
         if isinstance(resume_id, str) and not resume_id.strip():
             resume_id = None
         if pending_action == "resume":
@@ -1378,7 +1363,7 @@ class MasteryQuizTool(BaseTool):
                         success=False,
                     )
         raw_questions = kwargs.get("questions")
-        # An empty optional group carries no contracts; use the single question.
+
         if isinstance(raw_questions, list) and not raw_questions:
             raw_questions = None
         if pending_action == "resume":
@@ -1406,8 +1391,8 @@ class MasteryQuizTool(BaseTool):
             }
             leaves = []
             echoed_options = False
-            # Reject malformed assistance anywhere in the batch before the
-            # first leaf performs source/image inspection.
+
+
             from chiron.learning.visual_practice import visual_hint_count
 
             try:
@@ -1485,8 +1470,8 @@ class MasteryQuizTool(BaseTool):
                 objective, _, _ = find_knowledge_point(progress, leaf.knowledge_point_id)
                 leaf_card["objective"]["name"] = objective.name if objective else ""
                 leaf_card["attempt"] = attempt_number(progress, leaf.knowledge_point_id)
-        # The card is now the learner's to answer, which is the same commit the
-        # old pause hook made before parking the turn.
+
+
         await asyncio.to_thread(
             service.mark_question_awaiting,
             path_id,
@@ -1494,8 +1479,8 @@ class MasteryQuizTool(BaseTool):
             session_id=_resolve_session_id(kwargs),
             turn_id=_resolve_turn_id(kwargs),
         )
-        # Diagnostic only. The question itself travels in ``card``, so nothing
-        # here restates it.
+
+
         payload = {
             "status": "registered" if created else "already_pending",
             "path_revision": progress.version,
@@ -1505,10 +1490,8 @@ class MasteryQuizTool(BaseTool):
         }
         end_turn = kwargs.get("_end_turn_on_card")
         if callable(end_turn):
-            # Posing the question ends the turn (see
-            # ``MasteryLoopCapability.final_text_override``). Signalled from
-            # here rather than from the argument binding so a question that
-            # failed to register leaves the turn running.
+
+
             end_turn()
         if created:
             notice = (
@@ -1517,11 +1500,8 @@ class MasteryQuizTool(BaseTool):
                 "with mastery_grade."
             )
         else:
-            # The engine holds one open question per path, so a second call
-            # re-presents the existing card instead of posing anything new.
-            # Saying so plainly matters: reported verbatim as a fresh question,
-            # a model that had already posed one this round could not tell that
-            # its extra call did nothing, and kept making it.
+
+
             notice = (
                 "No new question was posed: the learner already has an open "
                 "question on their card, and this call re-presented that same "
@@ -1531,8 +1511,8 @@ class MasteryQuizTool(BaseTool):
                 "the same round; nothing you plan after it will run."
             )
         if echoed_options:
-            # Said plainly so the next question is written correctly, rather
-            # than silently repairing the same mistake every round.
+
+
             notice += (
                 " Note: your question text also listed the options, so the card "
                 "would have shown each choice twice — once as prose, once as a "
@@ -1547,13 +1527,8 @@ class MasteryQuizTool(BaseTool):
             )
         )
         if qualitative_practice:
-            # The mirror of ``record_qualitative_for_path``, which refuses
-            # outright when mastery_assess is aimed at a quantitative
-            # objective. This direction stays allowed — a question is a fair
-            # way to probe a concept before teaching it — but it must not be
-            # silent: the attempt lands in ``mastery_levels``, the qualitative
-            # gate never reads it, and a tutor that assumes otherwise poses
-            # questions forever at an objective they cannot open.
+
+
             notice += (
                 " The CONCEPT / DESIGN objectives in this practice are gated qualitatively: "
                 "grading their answers will not open their qualitative gate, however right "
@@ -1563,9 +1538,8 @@ class MasteryQuizTool(BaseTool):
 
         metadata = {"mastery_quiz": payload, QUESTION_CARD_KEY: card}
         if pending_action == "resume" and pending.questions and interaction.result.get("results"):
-            # The original grade message may be outside the current history
-            # page. Reuse its public cumulative receipt to restore leaf locks;
-            # this is a replay, never another grading call or mastery credit.
+
+
             result = {
                 key: interaction.result[key]
                 for key in (
@@ -1642,7 +1616,7 @@ class MasteryQuizTool(BaseTool):
             )
         visual_context: dict[str, Any] = {}
         accepted_answers: list[str] = []
-        # A visual that names no source is a forced placeholder; the card is text-only.
+
         if kwargs.get("visual") is not None and not _is_placeholder_visual(kwargs["visual"]):
             from chiron.learning.visual_practice import prepare_visual
 
@@ -1740,7 +1714,7 @@ class MasteryGradeTool(BaseTool):
             else kwargs.get("answer") or ""
         )
         service = _new_service()
-        # Scheduling follows the path's bound review strategy (#1908).
+
         scheduler = scheduler_for_path(service.store, path_id)
         submitted_question_id = str(kwargs.get("question_id") or "").strip()
         interaction = (
@@ -1749,10 +1723,8 @@ class MasteryGradeTool(BaseTool):
             else service.store.get_active_interaction(path_id)
         )
         if interaction is not None and interaction.status == InteractionStatus.ANSWERED:
-            # The pause/resume boundary already committed the learner's exact
-            # reply — unless that commit was unreadable clarifying prose on a
-            # choice card (#1004), in which case a later readable answer may
-            # still recover the gate.
+
+
             from chiron.learning.pending import (
                 is_readable_choice_answer,
                 supersedes_ungraded_reply,
@@ -1760,12 +1732,11 @@ class MasteryGradeTool(BaseTool):
 
             stored = str(interaction.user_answer or "")
             question = interaction.question
-            # Revision needs the runtime's key, not the public ``answer``
-            # parameter. ``_learner_message`` is injected from the turn's real
-            # user message and overrides any same-named model argument; the
+
+
             # public ``answer`` is model-authored. Without this check a model
-            # call outside a mastery turn could replace a committed learner
-            # reply with its own text and credit mastery for it.
+
+
             superseded = (
                 supersedes_ungraded_reply(stored, answer, interaction.result)
                 if "_learner_message" in kwargs
@@ -1774,15 +1745,8 @@ class MasteryGradeTool(BaseTool):
                 else None
             )
             if superseded is not None:
-                # A reply already ruled non-final is a question the learner
-                # asked, not an answer we are holding: they asked for help, the
-                # tutor explained, and they have now answered. Reusing the
-                # stored reply here graded the old help request again — the
-                # judge declined it again as ungraded, and the question could
-                # never be cleared (#2595, the free-text half of #1004).
-                # Revising through the service rewrites ``user_answer`` and
-                # keeps the superseded attempt in the event log as
-                # ``assessment.revised``.
+
+
                 revised = service.record_question_answer(
                     path_id,
                     superseded,
@@ -1819,14 +1783,11 @@ class MasteryGradeTool(BaseTool):
             answer_for_grading = resolve_choice_submission(answer, choice_options)
             if not answer_for_grading:
                 if has_option_bodies(choice_options):
-                    # Grading is a permanent, deterministic record. An answer
-                    # we cannot map onto exactly one option is not a wrong
-                    # answer — it is an unreadable one, and marking it wrong is
-                    # how a learner who typed their choice instead of tapping
-                    # the card lost mastery for being right.
+
+
                     return _unreadable_choice_result(answer, choice_options)
-                # Legacy question with no recoverable bodies: the raw reply is
-                # the only thing there is to compare.
+
+
                 answer_for_grading = answer
         from chiron.learning.service import MasteryInteractionError
 
@@ -1843,9 +1804,8 @@ class MasteryGradeTool(BaseTool):
                 turn_id=_resolve_turn_id(kwargs),
             )
         except MasteryInteractionError as exc:
-            # The common way to land here now is grading something the runtime
-            # already ruled on: an answer sent from a card is graded before the
-            # turn starts, and a graded interaction is no longer the open one.
+
+
             return ToolResult(
                 content=(
                     f"{exc} — if the learner answered on their card, the engine "
@@ -1857,9 +1817,8 @@ class MasteryGradeTool(BaseTool):
             )
         pending = interaction.question
         is_correct = interaction.result.get("is_correct")
-        # Upsert on every call, including an idempotent replay: if the first
-        # best-effort sync timed out, a safe retry repairs the auxiliary
-        # question bank without duplicating the mastery attempt.
+
+
         kp, _, _ = find_knowledge_point(progress, pending.knowledge_point_id)
         evidence_items = getattr(progress, "learning_evidence", None) or ()
         evidence = next(
@@ -1876,8 +1835,8 @@ class MasteryGradeTool(BaseTool):
             session_id=interaction.session_id or _resolve_session_id(kwargs),
             turn_id=interaction.turn_id or _resolve_turn_id(kwargs),
             pending=pending,
-            # Replays must repair the auxiliary question bank with the
-            # committed answer, not whatever a later model round supplied.
+
+
             user_answer=interaction.user_answer,
             is_correct=is_correct,
             choice_options=choice_options,
@@ -1895,14 +1854,8 @@ class MasteryGradeTool(BaseTool):
         )
         mastered = bool(kp and is_mastered(progress, kp))
         gate = gate_kind(kp) if kp else ""
-        # What to do after the verdict. A qualitative objective needs its own
-        # branch: quiz accuracy lands in ``mastery_levels`` without moving that
-        # gate — it can even read a full 1.0 against a 1.0 threshold while
-        # ``mastered`` stays false — so telling the model to pose another
-        # question here is telling it to loop forever on an objective no
-        # question can clear. That loop is invisible from the chat, where the
-        # tutor narrates progress it never actually recorded, and visible on
-        # the outline rail, which correctly never moves.
+
+
         if mastered:
             next_move = "going: this objective is mastered, so continue with mastery_status.next."
         elif gate == "qualitative":
@@ -1930,14 +1883,13 @@ class MasteryGradeTool(BaseTool):
             "question_id": pending.question_id,
             "mastery": round(display_mastery(progress, kp), 3) if kp else 0.0,
             "threshold": round(gate_threshold(kp.type), 3) if kp else 0.0,
-            # Which gate that number is being read against. Without it a
-            # qualitative objective reports mastery 1.0 / threshold 1.0 /
-            # mastered false, which is not a reading anyone can act on.
+
+
             "gate": gate,
             "mastered": mastered,
             "next": next_objective(progress).to_dict(),
-            # The answer key, released to the learner's card now that the gate
-            # has ruled — see ``build_grade_result``.
+
+
             "result": build_grade_result(
                 question_id=pending.question_id,
                 is_correct=is_correct,
@@ -1962,10 +1914,8 @@ class MasteryGradeTool(BaseTool):
                 confidence=interaction.result.get("confidence"),
                 independent=interaction.result.get("independent"),
             ),
-            # A graded card is not an answer to the learner. The verdict and
-            # the explanation are now on it, so the model that stops here
-            # leaves the turn silent behind a card that only says "correct" —
-            # exactly the dead end this instruction exists to prevent.
+
+
             "instruction": (
                 "The card now shows the verdict, the correct option and your "
                 "explanation, so do not restate the answer key. Say what this "
@@ -2018,7 +1968,7 @@ class MasteryGradeTool(BaseTool):
                 ),
                 None,
             )
-            # Repair auxiliary history on replays as well, using committed data.
+
             if result["is_correct"] is not None:
                 await _sync_mastery_attempt_to_question_bank(
                     path_id=path_id,
@@ -2151,8 +2101,8 @@ class MasteryAssessTool(BaseTool):
         feedback = receipt["feedback"]
         kp, _, _ = find_knowledge_point(progress, kp_id)
         assert kp is not None
-        # The graded explanation may include an earlier turn the learner was
-        # asked to clarify, so record what was assessed, not only this message.
+
+
         assessed_answer = next(
             (
                 item.learner_answer
@@ -2597,8 +2547,8 @@ class MasteryBuildTool(BaseTool):
                 "status": "built",
                 "path_revision": progress.version,
                 "mode": mode,
-                # The name in effect, which is not necessarily the one passed:
-                # an already-named path keeps the name the learner sees.
+
+
                 "path_name": path_display_name(progress),
                 "modules_added": len(new_modules),
                 "knowledge_points_added": kp_count,
@@ -2682,9 +2632,8 @@ class MasteryModeTool(BaseTool):
         bind = kwargs.get("_bind_active_mode")
         if callable(bind):
             bind(requested)
-        # Two places, like a path switch: the live turn so the rest of it can
-        # use the new mode's tools, and the conversation so the next turn (and
-        # a reload) resumes in it.
+
+
         from chiron.capabilities.mastery.binding import remember_mode_on_session
 
         await remember_mode_on_session(_resolve_session_id(kwargs), requested)
@@ -2693,8 +2642,8 @@ class MasteryModeTool(BaseTool):
                 "status": "unchanged" if requested == current else "switched",
                 "previous_mode": current,
                 "mode": requested,
-                # The framing for the mode just entered: the system prompt
-                # still describes the one this turn opened in.
+
+
                 "instructions": _mode_instructions(requested),
                 "reason": str(kwargs.get("reason") or "").strip()[:200],
             },
@@ -2901,8 +2850,8 @@ class MasteryProfileTool(BaseTool):
             {
                 "status": "recorded",
                 "path_revision": progress.version,
-                # What actually changed, not what was passed: re-sending an
-                # unchanged answer must not read back as new information.
+
+
                 "updated_fields": changed,
                 **_profile_status(progress),
             },
@@ -3110,8 +3059,8 @@ class MasteryReviseTool(BaseTool):
 
         action = kwargs.get("action")
         if isinstance(action, str) and not action.strip():
-            # A provider that has to fill every field sends "" for "no action";
-            # read it as the omitted action, which is the direct revision.
+
+
             action = None
         if action not in (None, "preview", "commit"):
             return ToolResult(content="Use action preview or commit, or omit it.", success=False)
@@ -3209,8 +3158,8 @@ class MasteryReviseTool(BaseTool):
             return {
                 "module_id": module.id,
                 "module_name": module.name,
-                # Echoed so the tutor reports the revision against the promise
-                # it was allowed to keep, not against its own recollection.
+
+
                 "module_objective": module.objective,
                 "knowledge_points": [
                     {
@@ -3236,8 +3185,8 @@ class MasteryReviseTool(BaseTool):
                 },
                 meta_key="mastery_revise",
             )
-        # One payload — one outline map and one report per touched module —
-        # instead of a full snapshot per module echoing through later rounds.
+
+
         return _json_result(
             {
                 "status": "revised",
@@ -3273,8 +3222,8 @@ class MasteryPathsTool(BaseTool):
         service = _new_service()
         active = _resolve_path_id(kwargs)
         overviews = await asyncio.to_thread(service.list_path_overviews)
-        # A path with no objectives is one nobody has built yet; listing it
-        # would offer the model an id that teaches nothing.
+
+
         paths = [
             {**overview, "active": overview["path_id"] == active}
             for overview in overviews
@@ -3403,16 +3352,13 @@ class MasteryLeaveTool(BaseTool):
         )
 
 
-# Ordered by how well each key names the thing for a learner: a real name
-# first, a description only when there is nothing better, the raw id last.
 _KP_NAME_KEYS = ("name", "title", "label", "objective", "topic", "description", "id")
 _MODULE_NAME_KEYS = ("name", "title", "label", "module", "id")
 _KP_LIST_KEYS = ("knowledge_points", "objectives", "points", "items")
-#: Where a module's one-sentence purpose may arrive. ``objective`` is what the
-#: schema asks for; the rest are the substitutions models actually make. Kept
-#: in the same spirit as ``_MODULE_NAME_KEYS`` — read the meaning, not the key.
+
+
 _MODULE_OBJECTIVE_KEYS = ("objective", "goal", "purpose", "summary", "description")
-#: One sentence, matching ``topic_generation._MAX_MODULE_OBJECTIVE``.
+
 _MAX_MODULE_OBJECTIVE = 300
 
 
@@ -3496,19 +3442,16 @@ def _normalized_module_tree(
         if nested:
             entries.append((_display_name(raw, _MODULE_NAME_KEYS), _module_objective(raw), nested))
         elif nested is None:
-            # No knowledge-point list at all: the model flattened the tree and
-            # this entry is itself an objective.
+
+
             flat.append(raw)
     if flat:
-        # A flattened tree states no module purpose — there was no module layer
-        # to state it on.
+
+
         entries.append((fallback_module_name, "", flat))
     return entries
 
 
-#: Waypoints one module may hold, matching
-#: ``topic_generation._MAX_OBJECTIVES_PER_MODULE``. A module the tutor keeps
-#: adding to stops being a module.
 _MAX_POINTS_PER_MODULE = 7
 
 
@@ -3572,8 +3515,8 @@ def _plan_module_revision(
             progress, target, specs[target.id], taken=taken
         )
         if error:
-            # First rejection refuses the whole request: a coordinated
-            # edit must not half-apply because its third module was bad.
+
+
             raise ValueError(error)
         revised_by_module[target.id] = revised
         resets_by_module[target.id] = resets
@@ -3608,8 +3551,8 @@ def _omitting_idle_placeholders(kwargs: dict[str, Any], *, commit: bool) -> dict
     outside commit only — a commit names one preview or nothing.
     """
     cleaned = dict(kwargs)
-    # None of the revision arguments has a meaningful falsy value, so falsy is
-    # placeholder whatever shape it arrives in (0, "", [], False).
+
+
     for key in ("module_order", "module_id", "modules", "rewrite", "add", "remove"):
         if not cleaned.get(key):
             cleaned.pop(key, None)
@@ -3756,8 +3699,8 @@ def _revise_points(
                 [],
                 {},
             )
-        # An unrecognised type keeps the current one: a targeted edit that
-        # silently retyped a waypoint would change which gate it has to clear.
+
+
         kp_type = str(raw.get("type") or "").strip().lower()
         resolved = KnowledgeType(kp_type) if kp_type in _ALLOWED_KP_TYPES else kp.type
         points.append(

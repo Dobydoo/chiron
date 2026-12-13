@@ -79,9 +79,8 @@ def _build_runtime_provider(
     spec = find_by_name(provider_name)
     backend = effective_backend(spec, llm_config.api_format)
     if backend == "openai_compat" and provider_name == "openai" and llm_config.api_version:
-        # An OpenAI profile carrying an api_version is an Azure deployment typed
-        # under the generic vendor. The agentic client has always sent those to
-        # the Azure SDK; the services path must make the same call.
+
+
         backend = "azure_openai"
 
     native = False
@@ -89,7 +88,7 @@ def _build_runtime_provider(
         from chiron.runtime.ts_engine.config import compatibility_reason
 
         native = not compatibility_reason(llm_config)
-        # These profiles attach SDK-specific prompt caching or model rewrites.
+
         if spec and (spec.supports_prompt_caching or spec.strip_model_prefix):
             native = False
     provider: LLMProvider

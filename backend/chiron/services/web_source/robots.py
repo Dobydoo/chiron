@@ -20,15 +20,14 @@ from chiron.tools.web_fetch import (
 )
 
 DEFAULT_REQUEST_INTERVAL_S = 0.125
-#: A hostile robots.txt can otherwise park a crawl (and the shared per-host
-#: pace lock) on an arbitrarily long sleep; delays beyond a minute are treated
-#: as "no directive" and the default interval applies instead.
+
+
 MAX_HONORED_CRAWL_DELAY_S = 60.0
 _UNRESERVED = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
 
 
 def _normalise_path(value: str) -> str:
-    # Compare UTF-8 octets while preserving escaped reserved characters.
+
     value = quote(value, safe="/%:@!$&'()*+,;=-._~?")
     return re.sub(
         r"%([0-9a-fA-F]{2})",
@@ -56,14 +55,13 @@ class RobotsPolicy:
         for rule, allowed in self.rules:
             anchored = rule.endswith("$")
             pattern = rule[:-1] if anchored else rule
-            # fnmatch's atomic wildcard matching avoids exponential regex
-            # backtracking on an untrusted rule with many stars. Robots only
-            # gives '*' wildcard meaning; brackets and '?' remain literal.
+
+
             glob = pattern.replace("[", "[[]").replace("?", "[?]")
             expression = translate(glob + ("" if anchored else "*"))
             if re.match(expression, path):
                 matches.append((len(rule.encode("utf-8")), allowed))
-        # Longest match wins; Allow wins ties (RFC 9309).
+
         return max(matches, default=(0, True))[1]
 
 
@@ -94,10 +92,8 @@ def parse_robots_txt(raw: str) -> RobotsPolicy:
                     delay = float(value)
                 except ValueError:
                     continue
-                # Ignore absurd delays instead of honoring them: a hostile
-                # robots.txt could otherwise park every request to this host
-                # on one unbounded sleep (RFC 9309 lets crawlers cap
-                # unreasonable values).
+
+
                 if math.isfinite(delay) and 0 <= delay <= MAX_HONORED_CRAWL_DELAY_S:
                     delays.append(delay)
     groups.append((agents, rules, delays))
@@ -133,8 +129,8 @@ class CrawlAccess:
             self._last_request[host] = time.monotonic()
 
     async def _fetch_policy(self, url: str) -> RobotsPolicy:
-        # robots redirects do not recursively request another robots file, but
-        # every hop retains the same SSRF checks as page requests.
+
+
         for _ in range(6):
             parsed = urlsplit(url)
             if (

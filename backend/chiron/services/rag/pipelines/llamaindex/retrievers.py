@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 BM25_PERSIST_DIRNAME = "bm25_retriever"
 _BM25_TOKEN_PATTERN_FILENAME = "token_pattern.txt"
-# Split word runs before adjacent dotted numbers, retaining single-character terms.
-# Check for an identifier only at the start of a digit run to avoid quadratic scans.
+
+
 BM25_TOKEN_PATTERN = r"(?u)\b[vV]\d+(?:\.\d+)+|\d+(?:\.\d+)+|(?:(?!(?<!\d)\d+\.\d)\w)+"
 
 
@@ -108,18 +108,15 @@ def _rebuilt_bm25_retriever(bm25_cls: Any, index: Any, top_k: int) -> Any:
 def build_bm25_retriever(index: Any, storage_dir: Path, *, top_k: int) -> Any | None:
     """Build or load LlamaIndex's official BM25 retriever if available."""
     top_k = max(1, int(top_k))
-    # BM25 raises ("k of N is larger than the number of available scores") when
-    # similarity_top_k exceeds the corpus size — so a small knowledge base (e.g. a
-    # single short document) would crash hybrid retrieval at query time. Clamp to
-    # the node count so it returns what it has instead of erroring.
+
+
     corpus_size = _corpus_size(index)
     if corpus_size:
         top_k = min(top_k, corpus_size)
     bm25_cls = _import_bm25_retriever()
     if bm25_cls is None:
-        # #1792: an INFO line was invisible in normal runs, so deployments on
-        # Python 3.14 (where the BM25 dependency is marker-excluded) ran
-        # vector-only without ever knowing. The configured profile is not the
+
+
         # effective one — say so at warning level.
         logger.warning(
             "LlamaIndex BM25 retriever package is not installed; configured "
@@ -137,7 +134,7 @@ def build_bm25_retriever(index: Any, storage_dir: Path, *, top_k: int) -> Any | 
                 and pattern_path.read_text(encoding="utf-8") == BM25_TOKEN_PATTERN
             ):
                 retriever = bm25_cls.from_persist_dir(str(persist_dir))
-                # The upstream adapter does not persist its token_pattern.
+
                 retriever.token_pattern = BM25_TOKEN_PATTERN
                 return _set_similarity_top_k(retriever, top_k)
             logger.info("Using document-based BM25 for outdated persisted tokenization")
@@ -205,8 +202,8 @@ def build_retriever(
     bm25_top_k = retrieval_config.candidate_top_k(top_k, retrieval_config.bm25_top_k_multiplier)
     bm25_retriever = build_bm25_retriever(index, storage_dir, top_k=bm25_top_k)
     if bm25_retriever is None:
-        # Only reachable for non-vector profiles: the configured stack
-        # degrades to vector-only here, and the operator must know (#1792).
+
+
         logger.warning(
             "Retrieval profile %r requires BM25 but it is unavailable; "
             "running vector-only. Install 'llama-index-retrievers-bm25' "
@@ -312,7 +309,7 @@ def _scoped_index(index: Any, document_keys: tuple[str, ...], raw_root: str = ""
     from .vector_store import storage_context_for_nodes
 
     in_scope = _scope_matcher(document_keys, Path(raw_root) if raw_root else None)
-    # .docs reconstructs all nodes on every access; never call it per vector.
+
     documents = index.docstore.docs
     store = index.vector_store
     data = getattr(getattr(store, "data", None), "embedding_dict", None)
@@ -442,8 +439,8 @@ def _legacy_page_retriever(directory: Path) -> Any:
 
 
 def retrieve_legacy_pages(directory: Path, query: str, *, top_k: int = 8) -> list[Any]:
-    # The sidecar directory's content-addressed identity already includes the
-    # selected files. Never merge in nodes from another source or workspace.
+
+
     return _legacy_page_retriever(directory).retrieve(query)[:top_k]
 
 

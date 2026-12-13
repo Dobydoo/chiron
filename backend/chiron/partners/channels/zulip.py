@@ -191,8 +191,7 @@ class ZulipChannel(BaseChannel):
         if not metadata.get("_progress", False):
             self._stop_typing(msg.chat_id)
 
-        # Raise on delivery failure so the channel manager's retry applies
-        # (zulip's _call_with_retry already retries transient API errors).
+
         for media_path in msg.media or []:
             await self._upload_and_send(msg.chat_id, media_path, metadata)
 
@@ -529,17 +528,13 @@ class ZulipChannel(BaseChannel):
             logger.debug("Zulip _is_mentioned: bot_user_id is None, cannot check mention")
             return False
 
-        # 1. Mention flags — set by Outgoing webhook bots and some Generic bot
-        #    configurations.
+
         for flag in message.get("flags", []):
             if isinstance(flag, str) and flag in MENTION_FLAGS:
                 logger.debug("Zulip _is_mentioned: found flag={}", flag)
                 return True
 
-        # 2. Content fallback — Generic bot + Event Queue API often returns an
-        #    empty ``flags`` array, so scan the message body for the mention
-        #    syntax Zulip renders: ``@**Bot Full Name**`` and, when names are
-        #    ambiguous, the disambiguated ``@**Bot Full Name|user_id**``.
+
         if self._bot_full_name:
             content = message.get("content", "")
             patterns = [f"@**{self._bot_full_name}**"]

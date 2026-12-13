@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 _LEGACY_SUBPATH = ("workspace", "chat", "attachments")
 _VISIBLE_SUBPATH = ("chat", "attachments")
-# Public route prefix served by chiron.api.routers.attachments
+
 _PUBLIC_URL_PREFIX = "/files/attachments"
 
 
@@ -136,8 +136,8 @@ class LocalDiskAttachmentStore:
         raw_candidate = session_dir / name
         if session_dir.is_symlink() or raw_candidate.is_symlink():
             return None
-        # Resolve the candidate even if it doesn't exist yet — prevents a
-        # symlink-based attack that would point outside the root once created.
+
+
         candidate = raw_candidate.resolve()
         try:
             candidate.relative_to(self._root.resolve())
@@ -154,7 +154,7 @@ class LocalDiskAttachmentStore:
         data: bytes,
         mime_type: str = "",
     ) -> str:
-        del mime_type  # not needed for local disk
+        del mime_type
         stored = self._stored_filename(attachment_id, filename)
         target = self._safe_join(session_id, stored)
         if target is None:
@@ -163,10 +163,7 @@ class LocalDiskAttachmentStore:
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self._write_sync, target, data)
 
-        # The router uses the same _coerce_filename rules to look up the file,
-        # so the public URL must use the sanitised pieces. Each path segment
-        # is percent-encoded so spaces/Unicode/punctuation in filenames flow
-        # through fetch / <iframe> consistently across browsers.
+
         sid = quote(_coerce_filename(session_id), safe="")
         aid = quote(attachment_id, safe="")
         name = quote(_coerce_filename(filename), safe="")
@@ -177,7 +174,7 @@ class LocalDiskAttachmentStore:
     @staticmethod
     def _write_sync(target: Path, data: bytes) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        # Concurrent uploads must not replace or clean up each other's staging file.
+
         tmp: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as fh:

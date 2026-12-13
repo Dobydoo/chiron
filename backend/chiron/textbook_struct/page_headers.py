@@ -24,12 +24,6 @@ def _block_text(block: dict) -> str:
     ).strip()
 
 
-#: Running-header variants that embed the chapter token mid-text — some
-#: publishers print the chapter name in the running *header* (embedded
-#: mid-text, e.g. “集合第1章”, “空间向量与立体几何 第6章”), often without a
-#: leading “第”; others print it in the footer. Header variants are extracted
-#: and normalized to the canonical “第N章 章名” shape so the level filter and
-#: dedupe see the same vocabulary the footer path produces.
 HEADER_CHAPTER_RE = re.compile(
     r"^(?P<pre>.{0,20}?)\s*第\s*(?P<num>[一二三四五六七八九十百\d]+)\s*"
     r"(?P<unit>单元|[课章节])\s*(?P<post>.{0,30}?)\s*$"

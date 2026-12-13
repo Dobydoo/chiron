@@ -30,10 +30,7 @@ class GeminiEmbeddingAdapter(OpenAICompatibleEmbeddingAdapter):
 
     SUPPORTS_INPUT_TYPE = True
 
-    # ``multimodal`` states what the model maps into its embedding space, and
-    # is the single place that decides it: ``get_model_info`` reports it to
-    # Settings, and ``_embed_native`` refuses ``contents`` for a model that
-    # says False rather than posting parts the endpoint will reject (#814).
+
     MODELS_INFO: dict[str, object] = {
         "gemini-embedding-2": {
             "default": 3072,
@@ -246,8 +243,8 @@ class GeminiEmbeddingAdapter(OpenAICompatibleEmbeddingAdapter):
             }
             if dimension and self.send_dimensions is not False:
                 item["outputDimensionality"] = dimension
-            # Gemini Embedding 2 removed task_type in favour of prompt
-            # instructions. The text-only 001 model still supports it.
+
+
             if task_type and not self._is_embedding2(model_id):
                 item["taskType"] = task_type
             native_requests.append(item)
@@ -397,9 +394,8 @@ class GeminiEmbeddingAdapter(OpenAICompatibleEmbeddingAdapter):
             not isinstance(vector, list) or not vector for vector in embeddings
         ):
             raise ValueError("Gemini native embedding response contains no usable vectors.")
-        # Count against what was actually posted, not against `request.texts`:
-        # a multimodal turn carries no texts at all, and a fused one collapses
-        # many items into a single vector.
+
+
         expected = len(payload.get("requests", []))
         if len(embeddings) != expected:
             raise ValueError(

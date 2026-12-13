@@ -193,8 +193,8 @@ class EventBus:
                 cls._instance._processor_task.cancel()
         cls._instance = None
         cls._initialized = False
-        # get_event_bus caches its own reference; clear it too so the accessor
-        # does not keep returning the stopped bus after a reset.
+
+
         _event_bus = None
 
 

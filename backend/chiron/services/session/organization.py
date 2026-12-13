@@ -50,8 +50,8 @@ async def validate_parent_assignment(
             break
         current = await store.get_session(ancestor_id)
         if current is None:
-            # An already-orphaned ancestor does not make the proposed edge a
-            # cycle. The caller only promises that the immediate parent exists.
+
+
             break
     return parent
 

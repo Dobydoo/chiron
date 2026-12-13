@@ -7,23 +7,13 @@ from typing import Any, Iterable, Protocol
 
 from chiron.core.context import UnifiedContext
 
-# ── Legacy completion keys ──────────────────────────────────────────────────────────
-#
-# New capabilities use the typed ``interaction`` and ``capability_output``
-# fields. These names remain for one-version compatibility with extensions that
-# still publish completion values through serializable metadata.
 
-#: Set truthy during ``on_user_resume`` to end the turn without another LLM
-#: round — the capability owns the final message from that point on. The user's
-#: reply still reaches the transcript; only feeding it back to the model stops.
 END_LOOP = "end_loop"
 
-#: The body to publish as ``agent_output`` on the turn's CAPABILITY_COMPLETE
-#: event.
+
 AGENT_OUTPUT = "agent_output"
 
-#: A dict of extras to publish alongside it. Only this sub-dict is forwarded,
-#: so a capability states exactly what may leave the turn.
+
 EVENT_METADATA = "event_metadata"
 
 
@@ -106,9 +96,8 @@ class LoopExtension(Protocol):
     """
 
     name: str
-    # Tools this capability registers and contributes when active (added on top
-    # of chat's standard composition). Static — so the settings UI can group
-    # them under their owning capability without a turn context.
+
+
     owned_tools: tuple[str, ...]
 
     def is_active(self, context: UnifiedContext) -> bool:
@@ -153,14 +142,7 @@ class KnowledgeCapability:
     name: str
     exclusive_tools: bool = True
 
-    #: Chat built-ins that stay mounted alongside :attr:`owned_tools` when this
-    #: capability owns the turn. Exclusivity is the capability's policy, so the
-    #: exceptions are declared here rather than hardcoded in the pipeline
-    #: (issue #2612, mirroring the KB coexistence of issue #650). Each name
-    #: still passes its usual gate in
-    #: :func:`~chiron.agents._shared.tool_composition.compose_enabled_tools`
-    #: — the user's composer toggle (``web_search``), the always-on rule
-    #: (``web_fetch``) — and the partner ``builtin_whitelist``. Default: none.
+
     coexisting_tools: tuple[str, ...] = ()
 
     def owned_kbs(self, context: UnifiedContext) -> set[str]:

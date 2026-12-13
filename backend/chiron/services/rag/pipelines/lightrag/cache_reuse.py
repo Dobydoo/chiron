@@ -15,9 +15,8 @@ from .engine import workspace_for
 logger = logging.getLogger(__name__)
 
 _CACHE_FILE = "kv_store_llm_response_cache.json"
-# Query answers and keyword extraction depend on the current graph and must
-# never cross a full rebuild. These types are produced from source content by
-# the pinned LightRAG SDK and include the model identity in their hash.
+
+
 _INDEX_TYPES = frozenset({"extract", "summary", "analysis", "smartheading"})
 _CACHE_KEY = re.compile(r"^[^:]+:([a-z]+):[0-9a-f]{32,64}$")
 
@@ -47,8 +46,8 @@ def _read_policy_identity(root: Path) -> tuple[str, str, str] | None:
     try:
         meta = json.loads((root / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        # Interrupted versions have no publication marker but may already
-        # have a durable cache worth preserving.
+
+
         return None
     return _policy_identity(meta.get("indexing_policy")) if isinstance(meta, dict) else None
 
@@ -102,8 +101,8 @@ def inherit_index_cache(kb_dir: Path, target_root: Path, policy: dict[str, Any])
         if version >= target_version:
             continue
         donor_identity = _read_policy_identity(root)
-        # An unpublished predecessor may already have useful content-addressed
-        # extraction calls. Published versions must match the current roles.
+
+
         if donor_identity is None and version == target_version - 1:
             identity_rank = 3
         elif donor_identity is not None and (

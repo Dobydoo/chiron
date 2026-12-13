@@ -22,14 +22,14 @@ from chiron.tools.builtin import USER_TOGGLEABLE_TOOL_NAMES
 UiLanguage = Literal["en", "zh", "fr", "de", "uk", "pl", "pt", "vi", "ja", "tr", "it", "hu"]
 
 DEFAULT_UI_SETTINGS: dict[str, Any] = {
-    # "system" follows the OS. "snow" is the pure-white Default palette.
+
     "theme": "system",
     "language": "en",
     "response_language": "en",
     "content_font_scale": 100,
     "content_line_spacing": "normal",
-    # When true, TTS verbalizes LaTeX (fractions, powers, Greek). Dollar
-    # delimiters are stripped either way so the voice never says "dollar".
+
+
     "voice_math_speak": True,
 }
 
@@ -78,11 +78,11 @@ def _settings_lock(path: Path) -> threading.Lock:
     multi-user deployment each account has its own ``interface.json``; making
     them contend would serialise unrelated users' preference writes.
     """
-    # Resolve the directory only: resolving the file can open it on Windows
-    # before its lock is acquired, preventing another writer from replacing it.
+
+
     key = os.path.normcase(str(path.parent.resolve() / path.name))
-    # Windows may return an extended path while a directory is being created.
-    # Both spellings must identify the same lock.
+
+
     if os.name == "nt":
         if key.startswith("\\\\?\\unc\\"):
             key = "\\\\" + key[8:]
@@ -98,8 +98,8 @@ def _settings_lock(path: Path) -> threading.Lock:
 
 def _interface_settings_file():
     # Resolved on every call so a per-user PathService (set after auth)
-    # routes reads to the caller's own ``settings/interface.json`` instead
-    # of the admin scope frozen at import time.
+
+
     return get_path_service().get_settings_file("interface")
 
 
@@ -151,7 +151,7 @@ def _normalize_language(language: Any, default: str = "en") -> str:
         if s in {"hungarian", "magyar"} or base == "hu":
             return "hu"
 
-    # Fall back to default
+
     if isinstance(default, str):
         return _normalize_language(default, "en")
     return "en"
@@ -239,7 +239,7 @@ def get_ui_settings() -> dict[str, Any]:
                 **resolve_display_settings(saved),
             }
         except Exception:
-            # On any parse error, fall back to defaults (safe)
+
             return DEFAULT_UI_SETTINGS.copy()
 
     return DEFAULT_UI_SETTINGS.copy()
@@ -300,9 +300,8 @@ def atomic_update(
                 if isinstance(loaded, dict):
                     stored = loaded
             except Exception:
-                # A corrupt file is replaced rather than inherited: reads already
-                # fall back to defaults, so preserving the broken bytes would only
-                # keep the user stuck with settings that do not apply.
+
+
                 stored = {}
         payload = dict(mutate(stored))
         settings_file.parent.mkdir(parents=True, exist_ok=True)

@@ -1,25 +1,5 @@
-// Memory graph view (Settings > Memory, "Graf" tab).
-//
-// Built ONLY from the real long-term memory store: the four L3 docs
-// (recent / profile / scope / preferences) fetched through the same
-// endpoints the Document view uses. Facts are the docs' anchored
-// bullet entries ("- text <!--m_XXX-->"); there is no per-entry
-// timestamp in the store, so a fact's "recorded" date is its
-// document's updated_at — the panel says exactly that, nothing is
-// invented. Category hubs sit in the middle of their facts; facts in
-// different categories that share a significant word (an entity or
-// topic) get a cross-category link.
-//
-// Rendering (13 Dec 2026 redesign): a real 3D scene drawn on a plain
-// canvas — no library. Facts are labelled spheres floating on shells
-// around their category hub, projected with perspective, depth-sorted,
-// shaded with a moving highlight. Drag rotates the scene (with a
-// little inertia), scroll / pinch zooms, a tap or click on a sphere
-// opens its detail, and search dims everything that does not match
-// while matched spheres glow with the user's accent colour. Layout is
-// a tiny deterministic 3D force simulation run once at build time.
-// At most 200 facts are drawn (the most recently updated documents
-// first); the view says so in one line when it trims.
+
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './icons'
 import { useT, type TFunc } from './i18n'
@@ -35,8 +15,6 @@ export interface MemoryDocRowLike {
 const SLOTS = ['recent', 'profile', 'scope', 'preferences'] as const
 type Slot = (typeof SLOTS)[number]
 
-// Category colours stay recognisable in both themes; the user's
-// accent colour is reserved for selection and search matches.
 const SLOT_COLORS: Record<Slot, string> = {
   recent: '#6f9db3',
   profile: '#c96a35',
@@ -56,10 +34,6 @@ function slotLabel(t: TFunc, slot: string): string {
   return map[slot] ?? slot
 }
 
-// The store's fact format is the anchored bullet the Document view
-// parses ("- text <!--m_XXX-->"). Plain bullet lines without an
-// anchor also occur in real docs (hand edits, imports); they are
-// facts too, with a synthetic id derived from their text.
 function parseEntries(content: string): { id: string; text: string }[] {
   const out: { id: string; text: string }[] = []
   const re = /^-\s+(.*?)\s*(?:\[\^\d+\]\s*)*<!--\s*(m_[A-Z0-9]+)\s*-->\s*$/gm
@@ -123,9 +97,7 @@ function buildGraph(facts: Fact[]): { nodes: GNode[]; edges: GEdge[] } {
   const nodes: GNode[] = []
   const edges: GEdge[] = []
   const present = SLOTS.filter((s) => facts.some((f) => f.slot === s))
-  // Hub anchors: one centre, two opposed, a triangle, or a loose
-  // tetrahedron for all four categories, so the scene has real depth
-  // from the first frame instead of a flat ring.
+
   const anchors: Vec[] = present.length === 1
     ? [{ x: 0, y: 0, z: 0 }]
     : present.length === 2
@@ -157,8 +129,7 @@ function buildGraph(facts: Fact[]): { nodes: GNode[]; edges: GEdge[] } {
   let order = present.length
   for (const [slot, arr] of bySlot) {
     const hub = hubPos.get(slot)!
-    // Fibonacci sphere shells around the hub: even coverage in 3D,
-    // three shell radii so facts do not sit on one surface.
+
     const golden = Math.PI * (3 - Math.sqrt(5))
     arr.forEach((f, i) => {
       const n = Math.max(1, arr.length)
@@ -178,8 +149,7 @@ function buildGraph(facts: Fact[]): { nodes: GNode[]; edges: GEdge[] } {
       edges.push({ a: `hub:${slot}`, b: id, cross: false })
     })
   }
-  // Cross-category links: a significant word shared by facts of two
-  // different categories. Capped per node so the map stays readable.
+
   const byToken = new Map<string, Fact[]>()
   for (const f of facts) {
     for (const tok of tokensOf(f.text)) {
@@ -206,9 +176,7 @@ function buildGraph(facts: Fact[]): { nodes: GNode[]; edges: GEdge[] } {
       }
     }
   }
-  // Gentle 3D force relaxation: hub springs keep facts near their
-  // category, cross springs pull related facts together, pairwise
-  // repulsion keeps spheres apart. Hubs stay anchored.
+
   const pos = new Map(nodes.map((n) => [n.id, n]))
   const factNodes = nodes.filter((n) => n.kind === 'fact')
   for (let tick = 0; tick < 70; tick++) {
@@ -234,7 +202,7 @@ function buildGraph(facts: Fact[]): { nodes: GNode[]; edges: GEdge[] } {
       }
     }
     for (const n of factNodes) {
-      // Soft ellipsoid bounds keep the whole scene frameable.
+
       n.pos.x = Math.min(268, Math.max(-268, n.pos.x))
       n.pos.y = Math.min(196, Math.max(-196, n.pos.y))
       n.pos.z = Math.min(210, Math.max(-210, n.pos.z))
@@ -317,8 +285,7 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
     void (async () => {
       const rows = docs.filter((d) => d.layer === 'L3')
       const all: Fact[] = []
-      // Most recently updated documents first, so the 200-fact cap
-      // keeps the freshest facts.
+
       const ordered = [...rows].sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))
       for (const row of ordered) {
         if (!row.exists) continue
@@ -330,7 +297,7 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
           for (const e of parseEntries(content)) {
             all.push({ key: `${row.key}:${e.id}`, slot: row.key as Slot, text: e.text, updatedAt: row.updated_at })
           }
-        } catch { /* a doc that fails to load simply contributes nothing */ }
+        } catch {  }
       }
       if (cancelled) return
       setTotal(all.length)
@@ -368,7 +335,6 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
     const io = new IntersectionObserver((entries) => { visible = entries[0]?.isIntersecting ?? true }, { threshold: 0.02 })
     io.observe(canvas)
 
-    // Faint dust points on a far shell give the rotation parallax.
     const dust: Vec[] = []
     for (let i = 0; i < 90; i++) {
       const yy = 1 - (i / 89) * 2
@@ -406,8 +372,7 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
         const decay = Math.pow(0.06, dt)
         view.vyaw *= decay
         view.vpitch *= decay
-        // A barely-there idle drift keeps the depth readable; it
-        // stops the moment the user grabs the scene.
+
         if (Math.abs(view.vyaw) < 0.021) view.yaw += 0.02 * dt
       }
 
@@ -424,7 +389,6 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
       }
       const entrance = (order: number) => reduced ? 1 : easeOut(clamp((now - born - order * 14) / 620, 0, 1))
 
-      // Dust shell.
       ctx.fillStyle = rgba(theme.muted.startsWith('#') ? theme.muted : '#888888', theme.dark ? 0.35 : 0.28)
       for (const d of dust) {
         const p = project(d, 1)
@@ -434,7 +398,6 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
       }
       ctx.globalAlpha = 1
 
-      // Two tilted orbit rings anchor the scene in space.
       for (const [radius, tilt, alpha] of [[252, 0.5, 0.16], [292, -0.34, 0.1]] as const) {
         ctx.strokeStyle = rgba(theme.accent.startsWith('#') ? theme.accent : '#b0501e', alpha)
         ctx.lineWidth = 1
@@ -459,7 +422,6 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
       canvas.dataset.nodeCount = String(projected.length)
       canvas.dataset.edgeCount = String(edges.length)
 
-      // Links, far ones first and fainter.
       const sortedEdges = [...edges].sort((e1, e2) =>
         ((byId.get(e2.a)!.depth + byId.get(e2.b)!.depth) - (byId.get(e1.a)!.depth + byId.get(e1.b)!.depth)))
       for (const e of sortedEdges) {
@@ -475,8 +437,6 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
       }
       ctx.setLineDash([])
 
-      // Spheres, far to near, shaded from a fixed light so rotation
-      // reads as solid balls rather than flat dots.
       const sorted = [...projected].sort((a, b) => b.depth - a.depth)
       for (const p of sorted) {
         const n = p.node
@@ -507,7 +467,7 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
         ctx.strokeStyle = rgba(theme.surface.startsWith('#') ? theme.surface : '#ffffff', 0.75)
         ctx.lineWidth = n.kind === 'hub' ? 2.2 : 1.3
         ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke()
-        // Specular dot.
+
         ctx.globalAlpha = alpha * 0.85
         ctx.fillStyle = 'rgba(255,255,255,0.9)'
         ctx.beginPath(); ctx.arc(p.x - r * 0.36, p.y - r * 0.42, Math.max(1, r * 0.2), 0, Math.PI * 2); ctx.fill()
@@ -515,9 +475,6 @@ export function MemoryGraph({ docs }: { docs: MemoryDocRowLike[] }) {
         p.r = r
       }
 
-      // Labels: hubs always, facts by priority (selected, search
-      // match, hover, then nearest) with a simple collision pass so
-      // narrow windows stay readable instead of stacking text.
       const maxLabels = rect.width < 420 ? 7 : rect.width < 640 ? 12 : 18
       const labelCandidates = sorted
         .filter((p) => p.node.kind === 'hub'

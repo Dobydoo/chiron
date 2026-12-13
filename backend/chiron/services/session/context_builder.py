@@ -39,19 +39,13 @@ from .token_encoding import get_local_encoding
 
 logger = logging.getLogger(__name__)
 
-#: When the summarizer's output lands within this fraction of its hard token
-#: cap, assume the provider cut it mid-sentence and trim the partial tail.
+
 TRUNCATION_GUARD_RATIO = 0.95
 
-# Retained-history projection caps. A single host-exec or shell tool result
-# can be tens of thousands of characters; replayed verbatim into every later
-# turn it single-handedly exhausts the history plan (the 7364-for-5734-token
-# failure). The projection below bounds what the *request* retains per tool
-# result — the stored conversation is never touched, and the marker says so,
-# so the model knows the full output still exists in the stored history.
+
 TOOL_RESULT_CHAR_CAP = 4_000
-#: Emergency pass (a single exchange still overflows after group dropping):
-#: shrink tool results and message texts hard before giving up.
+
+
 AGGRESSIVE_TOOL_RESULT_CHAR_CAP = 800
 AGGRESSIVE_TEXT_CHAR_CAP = 4_000
 
@@ -138,12 +132,7 @@ def local_history_digest(rows: list[dict[str, Any]], char_cap: int = 8_000) -> s
         text = text[:char_cap].rstrip() + "\n[... digest truncated to fit the context budget ...]"
     return text
 
-# Ratio-only budgets become impractical for models with very large context
-# windows: a 1M-token window would otherwise reserve hundreds of thousands of
-# tokens for chat history and ask the summarizer for a six-figure response.
-# Keep the rolling-summary strategy, but bound its history plan, summary
-# output, and raw-rebuild eligibility threshold. The summary ceiling is also
-# constrained by the active generation limit when that setting is lower.
+
 MAX_HISTORY_PLAN_TOKENS = 131_072
 MAX_SUMMARY_OUTPUT_TOKENS = 16_384
 MAX_RAW_REBUILD_TOKENS = 131_072
@@ -151,20 +140,9 @@ MAX_RAW_REBUILD_TOKENS = 131_072
 logger = logging.getLogger(__name__)
 
 
-# Planning allowance per image, not provider-reported usage. Counting encoded
-# image bytes as text can exhaust the entire history budget on one screenshot.
-# Reserve nonzero headroom for vision while keeping it independent of PNG/JPEG
-# compression and URL length. Apply request projection before counting so only
-# images retained in the request consume this allowance; references remain text.
 IMAGE_CONTEXT_TOKEN_ESTIMATE = 4096
 
 
-# The summarizer's scratchpad has to be removed defensively: a custom
-# OpenAI-compatible route can emit the model's reasoning inline instead of on a
-# separate reasoning channel, and the observed output *began* with the drafting
-# monologue under an unclosed tag. ``clean_thinking_tags`` removes an unclosed
-# block through end of text, which here would have discarded the entire
-# summary, so the tag is only trusted when it is closed.
 _CLOSED_THINK_RE = re.compile(
     r"<\s*think(?:ing)?\b[^>]*>.*?<\s*/\s*think(?:ing)?\s*>", re.DOTALL | re.IGNORECASE
 )
@@ -189,12 +167,12 @@ def sanitize_summary(text: str) -> str:
     if match is None:
         return cleaned
     body = cleaned[match.end() :]
-    # The tag was never closed: cut at the first heading the summarizer was
-    # told to emit, and accept the cut only when a real body survives it.
+
+
     section = _SUMMARY_SECTION_RE.search(body)
     if section is not None and len(body) - section.start() >= _MIN_SALVAGED_CHARS:
         return body[section.start() :].strip()
-    # Unstructured output: drop the marker itself rather than the content.
+
     return _OPEN_THINK_RE.sub("", cleaned).replace("</think>", "").strip() or raw
 
 
@@ -423,14 +401,13 @@ class ContextBuilder:
         return min(ratio_budget, output_cap)
 
     def _recent_budget(self, budget: int) -> int:
-        # Keep the original ratio-based split independent of the summarizer's
-        # output cap. Otherwise lowering that cap expands the verbatim tail and
-        # leaves almost no headroom before the next compaction.
+
+
         return max(128, int(budget * (1 - self.summary_target_ratio)))
 
     def _rebuild_source_budget(self, llm_config: LLMConfig) -> int:
-        # A raw prefix is eligible for drift-free rebuild up to this threshold;
-        # beyond it we degrade to fold-in (existing summary + new turns).
+
+
         ratio_budget = max(1024, self._effective_context_window(llm_config) // 2)
         return min(ratio_budget, MAX_RAW_REBUILD_TOKENS)
 
@@ -476,9 +453,8 @@ class ContextBuilder:
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         groups = history_groups(messages)
         if any(model_turn(row) is not None for row in messages):
-            # Rebuild each group once, then find the longest fitting suffix.
-            # Images are shared across turns: adding per-group costs overcounts
-            # repeats, while replaying every growing tail is quadratic work.
+
+
             replay_groups = [
                 truncate_tool_outputs(replay_history(group, route=route)) for group in groups
             ]
@@ -490,7 +466,7 @@ class ContextBuilder:
                     end = middle
                 else:
                     start = middle + 1
-            # Always retain the newest whole turn, even if it alone overflows.
+
             cutoff = sum(len(group) for group in groups[:start])
             return messages[:cutoff], messages[cutoff:]
 
@@ -519,9 +495,8 @@ class ContextBuilder:
         if any(model_turn(row) is not None for row in messages):
             replayed = truncate_tool_outputs(replay_history(messages, route=route))
             tokens = _count_projected_model_tokens(replayed)
-            # The answer loop appends the summary as a trailing snapshot, but
-            # only when it differs from the revision already replayed with the
-            # history. Count what the request will actually carry.
+
+
             pending = summary_snapshot(summary)
             previous_summary = next(
                 (
@@ -648,8 +623,8 @@ class ContextBuilder:
         fold_transcript = format_messages_as_transcript(fold_rows)
         parts: list[str] = []
         if stored_summary and count_tokens(fold_transcript) > self._rebuild_source_budget(llm_config):
-            # Too much raw material to rebuild from scratch: fold the
-            # existing summary plus only the rows it does not cover yet.
+
+
             parts.append(f"Existing summary:\n{stored_summary}")
             mark = session.get("summary_up_to_msg_id", 0) or 0
             mark_index = next(
@@ -664,9 +639,8 @@ class ContextBuilder:
             if rest:
                 parts.append(f"Older turns to fold in:\n{rest}")
         else:
-            # Same anti-drift rule as build(): while the raw prefix fits
-            # the rebuild budget, summarize from the original messages
-            # rather than folding the previous summary into itself.
+
+
             parts.append(f"Conversation history to summarize:\n{fold_transcript}")
 
         method = "llm"
@@ -802,14 +776,11 @@ class ContextBuilder:
             ),
             on_event,
         )
-        # The instruction targets ~80% of the hard cap so the model's own
-        # length control — not the max_tokens cut — is the binding limit.
+
+
         target_tokens = max(1, int(summary_budget * 0.8))
-        # The summary is replayed as a system row on every later turn, so the
-        # language it is written in keeps steering the answer long after the
-        # turns it condensed have scrolled out. Unstated, a summary of a
-        # foreign-language session comes back in the default language and the
-        # reply follows it — #1511's drift "after a few rounds".
+
+
         user_prompt = (
             f"Update the summary using the material below. "
             f"Keep the total under {target_tokens} tokens.\n\n{source_text}"
@@ -823,8 +794,8 @@ class ContextBuilder:
             outcome = StreamOutcome()
             replay_kwargs: dict[str, Any] = {}
             if replay_request is not None:
-                # Reuse the conversation's warm prefix; only the instruction
-                # is new. Tools are present for cache identity, never executed.
+
+
                 instruction = (
                     f"{system_prompt}\n\nSummarize the conversation above in at most "
                     f"{target_tokens} tokens. Output only the summary; do not call tools."
@@ -888,9 +859,8 @@ class ContextBuilder:
         leaf_message_id: int | None = None,
     ) -> ContextBuildResult:
         session = await self.store.get_session(session_id)
-        # When ``leaf_message_id`` is given (edit-branch turn), only the
-        # ancestor path of that message is included in context — sibling
-        # branches at any depth are excluded.
+
+
         messages = await self.store.get_messages_for_context(
             session_id, leaf_message_id=leaf_message_id
         )
@@ -903,10 +873,8 @@ class ContextBuilder:
 
         stored_summary = str(session.get("compressed_summary", "") or "").strip()
         summary_up_to_msg_id = session.get("summary_up_to_msg_id", 0) or 0
-        # Branch guard: the watermark must sit on this turn's ancestor chain.
-        # After an edit-branch switch it may point into a sibling branch — the
-        # stored summary would then carry content this branch never saw.
-        # Discard both and rebuild from this branch's own messages.
+
+
         summary_position = next(
             (
                 index
@@ -966,15 +934,12 @@ class ContextBuilder:
         older_unsummarized, recent_messages = self._select_recent_messages(
             unsummarized, recent_budget, route=route
         )
-        # Everything not retained verbatim: previously summarized messages
-        # plus the older unsummarized turns.
+
+
         prefix_messages = messages[: len(messages) - len(recent_messages)]
         prefix_transcript = format_messages_as_transcript(prefix_messages)
 
-        # Anti-drift: while the raw prefix still fits the rebuild budget,
-        # re-summarize from the original messages instead of folding the
-        # previous summary into itself — summary-of-summary loses detail
-        # monotonically. Only beyond that budget degrade to fold-in.
+
         rebuild_from_raw = bool(prefix_transcript) and count_tokens(
             prefix_transcript
         ) <= self._rebuild_source_budget(llm_config)
@@ -998,7 +963,7 @@ class ContextBuilder:
             and isinstance(previous_model_turn.get("system"), str)
         ):
             # The current retained prefix is authoritative once model turns
-            # exist; legacy sessions keep their raw-transcript rebuild path.
+
             replay_request = {
                 "messages": [
                     {"role": "system", "content": previous_model_turn["system"]},
@@ -1040,15 +1005,15 @@ class ContextBuilder:
             summarize_ok = False
             new_summary = ""
             events = []
-            # Keep private transcript/provider details out of diagnostics.
+
             logger.warning(
                 "Context condensation failed (%s); bounding recent history without advancing its watermark",
                 type(exc).__name__,
             )
 
         if summarize_ok and new_summary:
-            # Advance the watermark only on a successful summarize — never
-            # past turns that were not actually folded in.
+
+
             up_to_msg_id = summary_up_to_msg_id
             if prefix_messages:
                 up_to_msg_id = prefix_messages[-1].get("id", 0) or 0
@@ -1056,9 +1021,8 @@ class ContextBuilder:
             stored_summary = new_summary
             retained_rows = recent_messages
         else:
-            # Degrade for this turn only: keep the stale summary and as many
-            # unsummarized turns as fit; nothing is marked as summarized, so
-            # the next turn retries with the full material.
+
+
             retained_rows = unsummarized
         retained_groups = history_groups(retained_rows)
         while (
@@ -1073,11 +1037,8 @@ class ContextBuilder:
         try:
             self._check_history_budget(final_tokens, budget)
         except HistoryBudgetExceeded:
-            # A single exchange that group dropping cannot split (the
-            # classic case: one giant tool result). Compact harder —
-            # aggressive caps, then a local digest — before giving up.
-            # Only when even that cannot fit does the error reach the
-            # user, where the frontend renders it as a friendly card.
+
+
             (
                 retained_rows,
                 stored_summary,

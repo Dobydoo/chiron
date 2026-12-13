@@ -27,13 +27,10 @@ from .local import LocalParseReason, parse_document_with_mineru_result
 
 logger = logging.getLogger(__name__)
 
-# PATH-lookup order matches ``check_mineru_installed`` in local.py so the
-# probe reports the same command the parse subprocess will actually use.
+
 _LOCAL_CLI_COMMANDS = ("mineru", "magic-pdf")
 
-#: One actionable message per local-parse failure reason. The install/cloud
-#: hint is deliberately limited to ``CLI_MISSING``: a runtime failure must not
-#: be reported as a missing installation (issue #1612, outcome 4).
+
 _LOCAL_FAILURE_MESSAGES: dict[LocalParseReason, str] = {
     LocalParseReason.TIMEOUT: "Local MinerU parsing timed out: {detail}",
     LocalParseReason.CANCELLED: "Local MinerU parsing was cancelled: {detail}",
@@ -174,7 +171,7 @@ def local_cli_version(command: str, timeout: float = 60.0) -> str:
             return ""
         command = str(candidate)
     try:
-        result = subprocess.run(  # nosec B603 — whitelisted name or validated executable
+        result = subprocess.run(
             [command, "--version"],
             capture_output=True,
             text=True,
@@ -228,11 +225,10 @@ def _parse_local(
             code=str(LocalParseReason.LEGACY_CLI_INPUT),
         )
 
-    # A lazy first-parse model download must honor the configured source and
-    # custom address, not just the explicit Download button.
+
     download_env = model_env_overrides(config.model_download_source, config.model_download_endpoint)
-    # Only the local CLI renders pages in this process tree; cloud mode never
-    # does, so the Windows render-thread guard belongs on this branch alone.
+
+
     subprocess_env = {**download_env, **render_env_overrides()}
 
     logger.info("Parsing %s via local MinerU CLI (%s)", source_path.name, cli_command or "PATH")
@@ -263,8 +259,8 @@ def _parse_local(
         )
     working_dir = output_base / source_path.stem
     if not working_dir.is_dir():
-        # Defensive: the CLI names its output dir after the source stem, but fall
-        # back to the newest sub-directory if that assumption ever breaks.
+
+
         subdirs = sorted(
             (d for d in output_base.iterdir() if d.is_dir()),
             key=lambda d: d.stat().st_mtime,

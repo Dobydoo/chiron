@@ -43,10 +43,6 @@ from .streaming import STAGE_BLOCK, STAGE_COMPILATION, STAGE_PAGE_PLAN, BookStre
 logger = logging.getLogger(__name__)
 
 
-# Failure kinds (from ``blocks.base._classify_failure``) that say something is
-# wrong with the *provider account* rather than with this particular block —
-# a bad API key, an exhausted quota, an outage. One is worth retrying; a page
-# made entirely of them means the next page will fail the same way.
 SYSTEMIC_FAILURE_KINDS = frozenset({"rate_limit", "provider_error", "timeout"})
 
 
@@ -84,8 +80,8 @@ def systemic_failure_reason(page: Page) -> str:
         for b in failed
         if str((b.metadata or {}).get("failure", {}).get("kind", "")) in SYSTEMIC_FAILURE_KINDS
     ]
-    # A single flaky block is normal; a page that is *mostly* provider errors
-    # means the next page will hit the same wall.
+
+
     if len(systemic) * 2 < len(failed):
         return ""
 
@@ -147,7 +143,6 @@ class BookCompiler:
             llm_enabled=self.options.architect_llm_enabled,
         )
 
-    # ── Public API ───────────────────────────────────────────────────────
 
     async def compile_page(
         self,
@@ -168,8 +163,7 @@ class BookCompiler:
             stage=STAGE_COMPILATION,
         )
 
-        # Lazy-load the exploration report from disk if the caller didn't pass
-        # one in. This keeps the compiler usable from background workers.
+
         if exploration is None:
             try:
                 exploration = self.storage.load_exploration(book_id)
@@ -216,7 +210,7 @@ class BookCompiler:
                     previous_block=prev,
                 )
 
-        # Sequential keeps streaming order; concurrent if requested.
+
         if self.options.block_concurrency <= 1:
             prev: Block | None = None
             for block in page.blocks:
@@ -226,7 +220,7 @@ class BookCompiler:
                 await _run(block, prev)
                 prev = block
         else:
-            # Concurrent path uses planning order to derive prev pointers.
+
             pending: list[tuple[Block, Block | None]] = []
             prev = None
             for block in page.blocks:
@@ -260,7 +254,6 @@ class BookCompiler:
         )
         return page
 
-    # ── Block-level helpers ──────────────────────────────────────────────
 
     async def _generate_block(
         self,
@@ -345,7 +338,6 @@ class BookCompiler:
             await asyncio.sleep(delay)
             block.metadata["retry_attempts"] = attempt + 1
 
-    # ── Bridge text attachment ─────────────────────────────────────────
 
     async def attach_bridge_text(
         self,
@@ -397,7 +389,6 @@ class BookCompiler:
             language=language,
         )
 
-    # ── Planning ─────────────────────────────────────────────────────────
 
     async def _plan_if_needed(
         self,
@@ -449,7 +440,6 @@ class BookCompiler:
             stage=STAGE_PAGE_PLAN,
         )
 
-    # ── Status aggregation ─────────────────────────────────────────────
 
     @staticmethod
     def _finalize_page_status(page: Page) -> None:

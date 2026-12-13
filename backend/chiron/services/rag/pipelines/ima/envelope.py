@@ -24,18 +24,17 @@ from __future__ import annotations
 
 from typing import Any
 
-# Accepted spellings of the envelope's status fields, in priority order.
+
 _CODE_KEYS: tuple[str, ...] = ("retcode", "code")
 _MESSAGE_KEYS: tuple[str, ...] = ("errmsg", "msg")
 
-# Credential rejection: the client id / API key pair was refused.
+
 _CREDENTIAL_CODES = frozenset({20004, 200002})
 
-# Rate limiting: the key exceeded its call frequency. Both modules' codes.
+
 _RATE_LIMIT_CODES = frozenset({20002, 110021})
 
-# Transient upstream failures IMA documents as retryable. Mapped to a plain
-# API error, but with a message that says so.
+
 _RETRYABLE_CODES = frozenset({110010, 100003})
 
 
@@ -80,7 +79,7 @@ def unwrap(payload: Any, *, status_code: int) -> dict[str, Any]:
     if code in _RETRYABLE_CODES:
         raise ImaAPIError(message or f"IMA is temporarily unavailable (code {code}). Try again.")
     if code is None:
-        # Neither spelling present: the body is not an IMA envelope at all.
+
         raise ImaAPIError(f"IMA returned an unrecognized response with status {status_code}.")
     raise ImaAPIError(message or f"IMA request failed with code {code}.")
 

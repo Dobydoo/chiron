@@ -130,8 +130,8 @@ def ensure_system_dirs() -> None:
     for child in ("auth", "grants", "audit", "indexes"):
         (SYSTEM_ROOT / child).mkdir(parents=True, exist_ok=True)
     # Per-owner secrets (see ``get_owner_secrets_dir``). Declared here, and its
-    # mode set once at startup, so the per-request path only has to create the
-    # one owner directory below it.
+
+
     secrets_root = SYSTEM_ROOT / USER_SECRETS_DIRNAME
     secrets_root.mkdir(parents=True, exist_ok=True)
     os.chmod(secrets_root, stat.S_IRWXU)
@@ -185,11 +185,11 @@ def _resolve_owner() -> tuple[str, PathService]:
 
     user = get_current_user_or_none()
     if user is None:
-        # No request scope: CLI runs and background jobs act as the deployment.
+
         return LOCAL_ADMIN_ID, PathService.get_instance()
     if is_partner_user_id(user.id):
-        # A partner is a synthetic user, not a person: it has a workspace but no
-        # account, so an asset keyed to an account belongs to its owner.
+
+
         return LOCAL_ADMIN_ID, get_admin_path_service()
     if user.scope.kind == "user":
         ensure_scope_workspace(user.scope)
@@ -222,14 +222,12 @@ def owner_secrets_dir(owner_id: str, *, system_root: Path | None = None) -> Path
     it, and must address them by the owner it was opened for rather than by
     whoever happens to be current.
     """
-    # SYSTEM_ROOT is read per call so a monkey-patched root (tests) is honored.
+
     secrets_root = (system_root if system_root is not None else SYSTEM_ROOT) / USER_SECRETS_DIRNAME
     owner_dir = secrets_root / (owner_id or LOCAL_ADMIN_ID)
     owner_dir.mkdir(parents=True, exist_ok=True)
-    # Re-asserted rather than assumed from ``ensure_system_dirs``: this is the
-    # only guarantee that holds when a directory was created by something else
-    # (an operator, a restore, a caller that skipped startup), and the cost of
-    # being wrong is a world-readable refresh token.
+
+
     for path in (secrets_root, owner_dir):
         os.chmod(path, stat.S_IRWXU)
     return owner_dir.resolve()

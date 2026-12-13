@@ -20,13 +20,13 @@ class LiteParseConfig:
     workdir" (see the engine docstring), so neither is the user's to choose.
     """
 
-    # How images appear in the Markdown: "off" | "placeholder" | "embed".
+
     image_mode: str = "placeholder"
-    # Render hyperlink annotations as [text](url) instead of bare anchor text.
+
     extract_links: bool = True
-    # Write embedded images into the parse's ``images/`` dir.
+
     extract_images: bool = False
-    # Stop after this many pages (0 = whole document).
+
     max_pages: int = 0
 
 
@@ -36,9 +36,8 @@ def _image_mode(value: object) -> str:
 
 
 def _max_pages(value: object) -> int:
-    # The settings slice is JSON, so anything outside these three types could
-    # only ever have raised TypeError inside int() and been caught below.
-    # Narrowing here says the same thing to a reader and to the type checker.
+
+
     if not isinstance(value, (str, int, float)):
         return 0
     try:

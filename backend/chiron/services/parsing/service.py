@@ -40,14 +40,6 @@ def _display_extension(source_path: str | Path, supported: frozenset[str]) -> st
     return Path(source_path).suffix.lower() or "this"
 
 
-# Engines tried, in order, when the *implicitly* selected engine (the global
-# default) does not advertise support for a file's suffix. The global
-# single-select is a default, not a per-file command: a mixed KB (MinerU PDFs
-# plus .txt/.md notes) must not hard-fail the whole ingest batch on the files
-# the chosen engine was never built for (#1502). ``text_only`` leads because
-# it is lossless for text files and needs no model.
-# A remote Tika server is selected explicitly; its default localhost URL
-# does not prove one exists and must not admit arbitrary uploads (#2338).
 _FALLBACK_ENGINE_PREFERENCE = ("text_only", "markitdown")
 
 
@@ -84,8 +76,8 @@ class ParseService:
     def _cache_root(self) -> Path:
         if self._cache_root_override is not None:
             return self._cache_root_override
-        # Resolve lazily per call so the cache root tracks the active
-        # user/workspace (multi-user safety), like get_path_service().
+
+
         from chiron.services.path_service import get_path_service
 
         return get_path_service().get_parse_cache_root()
@@ -183,7 +175,7 @@ class ParseService:
         supported = parser.supported_formats()
         if supported and not _matches_supported_format(source_path, supported):
             if engine is not None:
-                # The caller pinned this engine by name — keep the loud error.
+
                 suffix = _display_extension(source_path, supported)
                 raise ParserError(
                     f"The '{engine_name}' parsing engine doesn't support {suffix} "
@@ -231,7 +223,7 @@ class ParseService:
                     engine=engine_name,
                     workdir=hit,
                 )
-            # A ready stamp alone cannot make missing/empty output usable (#1612).
+
             logger.warning("Invalid parse cache for %s; restarting this document", source_path.name)
             (hit / cache.MANIFEST_FILENAME).unlink(missing_ok=True)
 

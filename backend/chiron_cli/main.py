@@ -44,7 +44,7 @@ workspace_app = typer.Typer(help="Manage the user content workspace.")
 
 app.add_typer(chat_app, name="chat")
 app.add_typer(skill_app, name="skill")
-app.add_typer(skill_app, name="skills")  # alias: `chiron skills …`
+app.add_typer(skill_app, name="skills")
 app.add_typer(plugin_app, name="plugin")
 app.add_typer(config_app, name="config")
 app.add_typer(session_app, name="session")
@@ -179,9 +179,7 @@ def serve(
 
         port = get_backend_port()
 
-    # Windows: uvicorn defaults to SelectorEventLoop which does not support
-    # asyncio.create_subprocess_exec.  Switch to ProactorEventLoop so that
-    # child-process APIs (used by Math Animator renderer, etc.) work correctly.
+
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
@@ -205,8 +203,7 @@ def serve(
         console.print("[bold red]Error:[/] --reload cannot be used when backend_workers > 1.")
         raise typer.Exit(code=2)
 
-    # ws_max_size tracks the configured chat-attachment total so base64
-    # uploads fit in one WS frame (uvicorn defaults to 16MB).
+
     uvicorn.run(
         "chiron.api.main:app",
         host=host,
@@ -214,8 +211,8 @@ def serve(
         reload=reload,
         workers=backend_workers,
         reload_excludes=["web/*", "data/*"] if reload else None,
-        # Keep request.client tied to the actual peer; XFF is client-controlled
-        # unless the deployment explicitly provides a trusted proxy.
+
+
         proxy_headers=False,
         ws_max_size=get_ws_max_size(),
         timeout_keep_alive=HTTP_KEEP_ALIVE_TIMEOUT,
@@ -224,10 +221,8 @@ def serve(
 
 
 def main() -> None:
-    # Piped or redirected output on Windows uses the ANSI code page, and a
-    # character outside it (an emoji in a model reply, CJK text on cp1252)
-    # raised UnicodeEncodeError and aborted the command with exit code 1.
-    # Replace such characters instead, as `chiron start` already does (#702).
+
+
     from chiron.utils.console_encoding import relax_console_encoding
 
     relax_console_encoding()

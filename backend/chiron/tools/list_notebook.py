@@ -24,10 +24,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Defensive ceilings so a freak case (user with thousands of notebooks
-# or a notebook with thousands of records) can't blow up the LLM's
-# context window. The cap is recorded in the rendered output so the
-# model knows truncation happened.
+
 MAX_NOTEBOOKS_RENDERED = 50
 MAX_RECORDS_RENDERED = 80
 MAX_TITLE_PREVIEW = 100
@@ -42,8 +39,8 @@ class ListOutcome:
     ok: bool
     text: str = ""
     error: str = ""
-    # Structured echo for the frontend / downstream tools. Kept tiny:
-    # callers needing the full dump should call the manager directly.
+
+
     summary: dict[str, Any] | None = None
 
 
@@ -185,8 +182,8 @@ def _render_index(manager: Any) -> ListOutcome:
 
 
 def _render_records(manager: Any, notebook_id: str) -> ListOutcome:
-    # Validate the id against the user's actual notebooks first so the
-    # error message can tell the model the right ids to choose from.
+
+
     notebooks = manager.list_notebooks() or []
     matched = next(
         (nb for nb in notebooks if str(nb.get("id") or "").strip() == notebook_id),
@@ -214,8 +211,8 @@ def _render_records(manager: Any, notebook_id: str) -> ListOutcome:
         )
 
     total = len(records)
-    # Newest first — the most-recent record is typically the one the
-    # user wants to find or edit.
+
+
     sorted_records = sorted(
         records,
         key=lambda r: r.get("created_at") or 0,

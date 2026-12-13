@@ -58,8 +58,8 @@ def path_id(tmp_path, monkeypatch):
             elif item["answer"] == "photosynthesis":
                 result = "correct"
             elif "explain the task" in item["answer"] or item["answer"].strip() == "":
-                # A learner asking for help is not an answer: the judge
-                # declines to rule, which is what makes the attempt non-final.
+
+
                 verdicts[item["question_id"]] = semantic_assessment.Verdict(
                     result="ungraded", confidence=0.1, feedback="The learner asked for help."
                 )
@@ -85,7 +85,7 @@ def session_store(tmp_path, monkeypatch):
 
 
 def _store_init_factory(root):
-    def _init(self, root_arg=None):  # mirrors LearningStore.__init__ signature
+    def _init(self, root_arg=None):
         from pathlib import Path
 
         self._root = Path(root) / "learning"
@@ -109,9 +109,6 @@ async def _build_basic(path_id):
             }
         ],
     )
-
-
-# ── naming ──────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -170,9 +167,6 @@ async def test_paths_listing_shows_the_stable_name(path_id):
     assert [p["name"] for p in payload["paths"]] == ["Quadratics"]
 
 
-# ── build ───────────────────────────────────────────────────────────────────
-
-
 @pytest.mark.asyncio
 async def test_build_creates_path(path_id):
     result = await _build_basic(path_id)
@@ -199,7 +193,7 @@ async def test_build_append_keeps_existing(path_id):
         ],
     )
     payload = json.loads(result.content)
-    assert payload["map"]["counts"]["total"] == 3  # 2 existing + 1 appended
+    assert payload["map"]["counts"]["total"] == 3
 
 
 @pytest.mark.asyncio
@@ -210,9 +204,6 @@ async def test_build_unknown_type_defaults_to_concept(path_id):
     )
     kp = json.loads(result.content)["map"]["modules"][0]["knowledge_points"][0]
     assert kp["type"] == "concept"
-
-
-# ── status ───────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -236,9 +227,6 @@ async def test_no_path_id_fails_closed():
     assert result.success is False
 
 
-# ── quiz + grade: the deterministic objective gate ───────────────────────────
-
-
 @pytest.mark.asyncio
 async def test_quiz_then_grade_drives_memory_gate(path_id):
     await _build_basic(path_id)
@@ -258,7 +246,7 @@ async def test_quiz_then_grade_drives_memory_gate(path_id):
         result = json.loads((await grade.execute(_mastery_path_id=path_id, answer="4")).content)
         assert result["is_correct"] is True
         mastered = result["mastered"]
-    # 0.5 -> 0.8 -> 1.0 ≥ 0.9: mastered only after the third correct answer.
+
     assert mastered is True
 
 
@@ -327,16 +315,14 @@ async def test_grade_on_a_qualitative_objective_sends_the_tutor_to_assess(path_i
         )
         assert payload["is_correct"] is True
 
-    # Three correct answers and the gate is still shut — by design, not by bug.
+
     assert payload["mastered"] is False
     assert payload["gate"] == "qualitative"
-    # Which is only an interpretable reading next to the gate it is read
-    # against: on its own, mastery 1.0 against threshold 1.0 says "cleared".
+
+
     assert payload["mastery"] == payload["threshold"] == 1.0
-    # ``next`` is the path-wide cursor, not a verdict on the objective just
-    # graded — here it still points at the untouched memory objective ahead of
-    # this one. Which is exactly why the instruction has to carry the way
-    # forward for *this* objective itself.
+
+
     assert payload["next"]["knowledge_point_id"] != concept_id
     assert "mastery_assess" in payload["instruction"]
     assert "mastery_quiz" not in payload["instruction"]
@@ -358,7 +344,7 @@ async def test_grade_below_a_quantitative_gate_still_asks_for_another_question(p
     payload = json.loads(
         (await MasteryGradeTool().execute(_mastery_path_id=path_id, answer="4")).content
     )
-    assert payload["mastered"] is False  # 0.5 is below the 0.9 gate
+    assert payload["mastered"] is False
     assert payload["gate"] == "quantitative"
     assert "mastery_quiz" in payload["instruction"]
     assert "mastery_assess" not in payload["instruction"]
@@ -521,8 +507,7 @@ async def test_grade_syncs_mastery_attempt_to_question_bank(path_id, session_sto
     assert entry["mastery_path_id"] == path_id
     assert entry["knowledge_point_id"] == kp_id
 
-    # An idempotent retry with a changed model argument must not overwrite the
-    # committed learner answer in the auxiliary question bank.
+
     replay = json.loads(
         (
             await MasteryGradeTool().execute(
@@ -588,8 +573,8 @@ async def test_quiz_infers_choice_and_normalizes_expected_answer(
     pending = LearningStore().load(path_id).pending_question
     assert pending is not None
     assert pending.question_type == "choice"
-    # Registration shuffles the options (#1691), so labels are asserted through
-    # the bodies they carry instead of the order the model registered.
+
+
     assert set(pending.choice_map.values()) == {"red", "blue"}
     assert pending.choice_map[pending.expected_answer] == "blue"
 
@@ -699,7 +684,7 @@ async def test_choice_quiz_accepts_ask_user_key_names(path_id):
     assert result.success is True
     pending = LearningStore().load(path_id).pending_question
     assert pending is not None
-    # Shuffled registration: assert through bodies, not registration order.
+
     assert sorted(pending.choice_map.values()) == [
         "concatenate both lists",
         "overwrite the old value",
@@ -799,8 +784,7 @@ async def test_choice_grade_reads_an_answer_typed_in_the_composer(path_id):
         ],
     )
 
-    # The shuffle re-labels options, so the typed answer targets whatever
-    # label the correct body carries after registration.
+
     expected_label = LearningStore().load(path_id).pending_question.expected_answer
     grade = await MasteryGradeTool().execute(_mastery_path_id=path_id, answer=f"选{expected_label}")
     assert grade.success is True
@@ -826,7 +810,7 @@ async def test_choice_grade_refuses_an_unreadable_answer_instead_of_failing_it(p
     grade = await MasteryGradeTool().execute(_mastery_path_id=path_id, answer="A or B")
     assert grade.success is False
     assert "NOT graded" in grade.content
-    # Nothing was recorded, so the question is still open for a real answer.
+
     progress = LearningStore().load(path_id)
     assert progress.pending_question is not None
     assert progress.quiz_attempts == []
@@ -854,8 +838,7 @@ async def test_choice_quiz_preserves_bodies_and_normalizes_answer(path_id, sessi
     )
     assert quiz.success is True
 
-    # Registration shuffles, so the submission targets the correct body's
-    # post-shuffle label and the notebook assertions follow the stored map.
+
     pending_after_quiz = LearningStore().load(path_id).pending_question
     choice_map = pending_after_quiz.choice_map
     expected_label = pending_after_quiz.expected_answer
@@ -898,12 +881,12 @@ async def test_pending_choice_status_reuses_public_contract_without_answer(path_
 
     pending = status["next"]["pending_question"]
     assert pending == registered["pending_question"]
-    # Posing the question and registering it are the same call: the turn ends
-    # on a card derived from what was just persisted.
+
+
     card = posed_card(result)
     assert card is not None
-    # The card is mastery's own shape on its own key — it no longer doubles as
-    # an ask_user payload.
+
+
     assert "questions" not in card
     assert card["question_id"] == pending["question_id"]
     assert card["prompt"] == "Pick a colour"
@@ -913,7 +896,7 @@ async def test_pending_choice_status_reuses_public_contract_without_answer(path_
     assert sorted(option["body"] for option in card_options) == ["blue", "red"]
     assert card["objective"]["id"] == kp_id
     assert card["attempt"] == 1
-    # The answer key never travels to the learner.
+
     rendered = json.dumps(card, ensure_ascii=False)
     assert "expected_answer" not in rendered
     assert "expected_answer" not in registered
@@ -1038,7 +1021,7 @@ async def test_a_repeat_quiz_call_says_it_posed_nothing(path_id):
     assert "on the learner's answer card" in posed.content
     assert "No new question was posed" in repeated.content
     assert "do not call any further tools after mastery_quiz" in repeated.content
-    # Both still end the turn: the card is in front of the learner either way.
+
     assert tool_payload(repeated)["status"] == "already_pending"
 
 
@@ -1061,7 +1044,7 @@ async def test_quiz_strips_options_restated_in_the_question(path_id):
 
     stem = tool_payload(result)["pending_question"]["prompt"]
     assert stem == "Which one accumulates?"
-    # The options themselves are untouched; only the duplicate prose is gone.
+
     card = posed_card(result)
     assert "your question text also listed the options" in result.content
     assert card is not None
@@ -1208,7 +1191,7 @@ async def test_status_recovers_answered_interaction_without_exposing_answer_key(
     assert "expected_answer" not in json.dumps(recovered)
 
     # The committed learner reply is authoritative even if a later model
-    # round accidentally paraphrases or changes the tool argument.
+
     graded = json.loads(
         (
             await MasteryGradeTool().execute(
@@ -1240,7 +1223,7 @@ async def test_grade_recovers_unreadable_choice_answer(path_id):
     )
     from chiron.learning.service import LearningService
 
-    # Simulate the pre-fix deadlock: clarifying prose already persisted.
+
     LearningService().record_question_answer(
         path_id,
         "先告诉我三角恒等式是什么？",
@@ -1258,8 +1241,7 @@ async def test_grade_recovers_unreadable_choice_answer(path_id):
     assert blocked.success is False
     assert "NOT graded" in blocked.content
 
-    # The shuffle re-labels options, so the recovery answers with whatever
-    # label the correct body ("-8") carries after registration.
+
     expected_label = LearningStore().load(path_id).pending_question.expected_answer
     recovered = json.loads(
         (
@@ -1320,7 +1302,7 @@ async def test_grade_recovers_a_free_text_clarification_answer(path_id):
     assert stuck.status == InteractionStatus.ANSWERED
     assert stuck.result["final"] is False
 
-    # The explanation happened in the chat; this is the answer that followed.
+
     graded = json.loads(
         (
             await MasteryGradeTool().execute(
@@ -1331,7 +1313,7 @@ async def test_grade_recovers_a_free_text_clarification_answer(path_id):
         ).content
     )
     assert graded["is_correct"] is True
-    assert graded["mastered"] is False  # 0.5 is still below the 0.9 gate
+    assert graded["mastered"] is False
     row = LearningStore().get_interaction(path_id, quiz["question_id"])
     assert row is not None
     assert row.status == InteractionStatus.GRADED
@@ -1420,7 +1402,7 @@ async def test_a_model_supplied_answer_cannot_revise_a_committed_one(path_id):
     assert stuck is not None
     assert stuck.result["final"] is False
 
-    # A model-only answer, with no trusted key, must not revise anything.
+
     forged = json.loads(
         (
             await MasteryGradeTool().execute(
@@ -1441,13 +1423,10 @@ async def test_a_model_supplied_answer_cannot_revise_a_committed_one(path_id):
     assert progress.quiz_attempts == []
 
 
-# ── assess: the qualitative gate ─────────────────────────────────────────────
-
-
 @pytest.mark.asyncio
 async def test_assess_passes_concept(path_id):
     await _build_basic(path_id)
-    # Drive past the memory objective so status reaches the concept one.
+
     status = json.loads((await MasteryStatusTool().execute(_mastery_path_id=path_id)).content)
     mem_kp = status["next"]["knowledge_point_id"]
     for _ in range(3):
@@ -1577,7 +1556,7 @@ async def test_assess_clarification_request_keeps_its_own_contract(path_id, monk
 async def test_assess_rejects_quantitative_type(path_id):
     await _build_basic(path_id)
     status = json.loads((await MasteryStatusTool().execute(_mastery_path_id=path_id)).content)
-    mem_kp = status["next"]["knowledge_point_id"]  # a memory objective
+    mem_kp = status["next"]["knowledge_point_id"]
     result = await MasteryAssessTool().execute(
         _mastery_path_id=path_id, knowledge_point_id=mem_kp, passed=True
     )
@@ -1641,9 +1620,6 @@ async def test_assess_syncs_qualitative_record_to_question_bank(path_id, session
     )
 
 
-# ── path switching: a conversation is not bound to one path ───────────────
-
-
 async def _build_named(path_id: str, module_name: str) -> None:
     await MasteryBuildTool().execute(
         _mastery_path_id=path_id,
@@ -1676,8 +1652,8 @@ async def test_paths_tool_reports_every_path_and_marks_the_active_one(path_id):
 @pytest.mark.asyncio
 async def test_paths_tool_hides_paths_with_nothing_to_teach(path_id):
     await _build_named("calculus", "Calculus")
-    # A conversation-owned scratch path exists as soon as a mastery turn runs,
-    # long before anyone builds objectives into it.
+
+
     with LearningStore().transaction("empty_scratch", create=True):
         pass
 
@@ -1706,9 +1682,9 @@ async def test_switch_rebinds_the_running_turn_and_hands_over_the_lease(path_id,
     payload = json.loads(result.content)
     assert payload["previous_path_id"] == "calculus"
     assert payload["active_path_id"] == "algebra"
-    # The rest of THIS turn must operate on the new path...
+
     assert bound == ["algebra"]
-    # ...and exclusion moves with it, rather than being held on both or neither.
+
     assert store.get_path_lease("calculus") is None
     assert store.get_path_lease("algebra").turn_id == "turn-1"
 
@@ -1754,7 +1730,7 @@ async def test_switch_into_a_path_busy_elsewhere_keeps_the_current_one(path_id):
     assert not result.success
     assert "another conversation" in result.content
     assert bound == []
-    # Rolled back onto the path the learner was already on.
+
     assert store.get_path_lease("calculus").turn_id == "turn-1"
     assert store.get_path_lease("algebra").turn_id == "turn-2"
 
@@ -1778,7 +1754,7 @@ async def test_leave_falls_back_to_the_conversation_scratch_path(path_id, sessio
     assert payload["previous_path_id"] == "calculus"
     assert payload["active_path_id"] == "session-1"
     assert bound == ["session-1"]
-    # The course keeps everything and stays resumable.
+
     assert store.load("calculus") is not None
     assert store.get_path_lease("calculus") is None
     assert store.get_path_lease("session-1").turn_id == "turn-1"
@@ -1828,12 +1804,11 @@ async def test_quiz_explanation_reaches_the_question_bank(path_id, session_store
     )
     quiz = tool_payload(posed)
 
-    # The reference explanation is answer-adjacent: it must never ride along
-    # on the card the learner is about to answer.
+
     rendered = json.dumps(posed_card(posed), ensure_ascii=False)
     assert "NOT AND" not in rendered
     assert "NOT AND" not in json.dumps(quiz["pending_question"], ensure_ascii=False)
-    # Difficulty is shown, so it has to reach the card.
+
     assert posed_card(posed)["difficulty"] == "medium"
 
     await MasteryGradeTool().execute(
@@ -1898,9 +1873,6 @@ async def test_pending_question_without_explanation_still_deserializes(path_id):
     assert legacy.difficulty == ""
 
 
-# ── revising one module's waypoints ─────────────────────────────────────────
-
-
 async def _build_with_objective(path_id):
     build = MasteryBuildTool()
     return await build.execute(
@@ -1949,16 +1921,16 @@ async def test_revise_rewrites_a_waypoint_and_resets_only_its_progress(path_id):
     )
     payload = json.loads(revised.content)
     assert payload["status"] == "revised"
-    # The promise the revision had to stay inside is echoed back with it.
+
     assert payload["module_objective"] == "读懂一个真值表并判断两个命题是否等价"
     names = [kp["name"] for kp in payload["knowledge_points"]]
     assert names == ["真值表", "用 XOR 判断两个命题何时等价"]
-    # A restated waypoint is a different waypoint: fresh id, progress reset,
-    # and the tutor is told so it can say so.
+
+
     assert payload["knowledge_points"][1]["id"] != target["id"]
     assert payload["knowledge_points"][1]["type"] == "procedure"
     assert payload["progress_reset"] == ["XOR 的意义"]
-    # The untouched waypoint keeps its identity, and so its evidence.
+
     assert payload["knowledge_points"][0]["id"] == module["knowledge_points"][0]["id"]
 
 
@@ -2159,7 +2131,7 @@ async def test_revise_refuses_to_erase_a_mastered_waypoint(path_id):
     )
     assert refused.success is False
     assert "already mastered" in refused.content
-    # …and nothing moved: the waypoint keeps both its id and its pass.
+
     status = tool_payload(await MasteryStatusTool().execute(_mastery_path_id=path_id))
     survivor = status["map"]["modules"][0]["knowledge_points"][1]
     assert survivor["id"] == concept["id"]
@@ -2178,9 +2150,6 @@ async def test_revise_rejects_an_unknown_module_by_listing_the_real_ones(path_id
     )
     assert result.success is False
     assert "布尔基础" in result.content
-
-
-# ── intake: who is learning this goal ───────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -2232,7 +2201,7 @@ async def test_a_correction_merges_instead_of_wiping_the_other_answers(path_id):
         target_level="能看懂论文里的推导",
         time_budget="一个月",
     )
-    # Months later: only the time changed.
+
     corrected = json.loads(
         (await profile.execute(_mastery_path_id=path_id, time_budget="改成两周")).content
     )
@@ -2245,7 +2214,7 @@ async def test_a_correction_merges_instead_of_wiping_the_other_answers(path_id):
         "teaching_strategy": "probe_first",
         "notes": "",
     }
-    # Advisory teaching projections accompany these durable intake answers.
+
     assert {key: corrected["learner_profile"][key] for key in expected_answers} == expected_answers
 
 

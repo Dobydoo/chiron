@@ -244,9 +244,8 @@ class ConfigTestRunner:
             "info", f"Resolved model `{llm_config.model}` with binding `{llm_config.binding}`."
         )
         run.emit("info", f"Request target: {llm_config.base_url}")
-        # Reasoning models spend part of the budget on internal thinking;
-        # too tight a cap makes them return empty content. Configurable
-        # via diagnostics.llm_probe.max_tokens in agents.yaml.
+
+
         from .loader import get_agent_params
 
         probe_params = get_agent_params("llm_probe")
@@ -322,8 +321,8 @@ class ConfigTestRunner:
             f"Resolved task model `{llm_config.model}` with binding `{llm_config.binding}`.",
         )
         run.emit("info", f"Request target: {llm_config.base_url}")
-        # Mirror the production calls (conversation titles, composer starting
-        # points): short prompt, tiny token budget, no context-window probe.
+
+
         run.emit("info", "Generating a title-style probe response (short, bounded).")
         token_kwargs: dict[str, Any] = get_token_limit_kwargs(llm_config.model, max_tokens=80)
         response = await complete_with_config(
@@ -354,11 +353,8 @@ class ConfigTestRunner:
         run.emit("info", "Loading embedding config from the active catalog selection.")
         resolved = resolve_embedding_runtime_config(catalog=catalog)
         catalog_dim = _coerce_int(model.get("dimension"), 0, minimum=0)
-        # Force the smoke probe to send NO `dimensions=` parameter so we get
-        # the model's native max dim back. If we used the configured dim,
-        # Matryoshka models (OpenAI text-embedding-3-*, Cohere embed-v4,
-        # Jina v3/v4, DashScope qwen3-vl-embedding) would just truncate and
-        # return whatever we asked for — making "detected_dim" meaningless.
+
+
         config = EmbeddingConfig(
             model=resolved.model,
             api_key=resolved.api_key,
@@ -409,10 +405,7 @@ class ConfigTestRunner:
         default_dim = capabilities["default_dim"]
         model_known = capabilities["model_known"]
 
-        # Probe is the source of truth: always overwrite the catalog dim with
-        # the detected value. Matryoshka users who want a truncated variant
-        # can edit the field manually after the test. Source code stays
-        # ``"detected"`` so the UI shows "Source: detected from API probe".
+
         active_dim = detected_dim
         active_source = "detected"
         if catalog_dim and catalog_dim != detected_dim:
@@ -451,11 +444,7 @@ class ConfigTestRunner:
             expected_dimension=catalog_dim or None,
         )
 
-        # Refresh the cached ``supported_dimensions`` CSV on the model entry so
-        # the settings page can populate the dropdown without re-running the
-        # test. Empty list → empty string clears any stale cache. Mutation
-        # happens before the persist call so a single save round-trip carries
-        # both fields.
+
         new_supported_csv = ",".join(str(d) for d in supported)
         if (model.get("supported_dimensions") or "") != new_supported_csv:
             model["supported_dimensions"] = new_supported_csv
@@ -467,8 +456,7 @@ class ConfigTestRunner:
             active_dim_source=active_source,
         )
 
-        # Existing live probes may refresh the cached dimensions. A draft probe
-        # must never promote its catalog (including provider/model selection).
+
         if run.persist_results:
             saved_catalog = self._persist_embedding_dimension(catalog, model, detected_dim)
             run.emit(
@@ -485,8 +473,8 @@ class ConfigTestRunner:
         from chiron.services.settings.provider_probe import test_search_access
 
         resolved = resolve_search_runtime_config(catalog=catalog)
-        # Probe the requested engine and draft credentials; ordinary search's
-        # graceful fallbacks must not turn a broken configuration into success.
+
+
         result = test_search_access(
             resolved.requested_provider,
             resolved.base_url,
@@ -543,9 +531,9 @@ class ConfigTestRunner:
         )
         run.emit("info", f"Request target: {resolved.base_url}")
 
-        # One second of 16 kHz mono silence — a valid WAV that exercises the
+
         # full upload + auth + model path. Most providers return empty/near-empty
-        # text; a clean HTTP 200 confirms the connection is configured correctly.
+
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as wav:
             wav.setnchannels(1)

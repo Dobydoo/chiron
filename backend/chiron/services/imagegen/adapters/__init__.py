@@ -14,9 +14,9 @@ from chiron.services.imagegen.adapters.openai_compat import OpenAICompatImagegen
 from chiron.services.imagegen.base import BaseImagegenAdapter
 
 IMAGEGEN_ADAPTERS: dict[str, BaseImagegenAdapter] = {
-    # OpenAI Images API shape (OpenAI, Volcengine Seedream, compatible gateways).
+
     "openai_compat": OpenAICompatImagegenAdapter(),
-    # Chat-completions image output (OpenRouter Flux / Gemini image, …).
+
     "chat_completions": ChatCompletionsImagegenAdapter(),
     "dashscope": DashScopeImagegenAdapter(),
 }

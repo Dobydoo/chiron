@@ -48,14 +48,6 @@ from ..models import (
 logger = logging.getLogger(__name__)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Static templates (v2). Each entry is (BlockType, params overrides). SECTION
-# blocks carry the long-form chapter content; supporting blocks may declare a
-# ``transition_in`` so the compiler attaches a short ``bridge_text`` paragraph
-# onto that block's payload.
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 _PHASE1_TYPES = {
     BlockType.TEXT,
     BlockType.CALLOUT,
@@ -158,11 +150,6 @@ _TEMPLATES_V2: dict[ContentType, list[tuple[BlockType, dict[str, Any]]]] = {
 _PHASE1_SUBSTITUTES: dict[BlockType, tuple[BlockType, dict[str, Any]]] = {}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Static fallback planner
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def _build_block(
     block_type: BlockType,
     params: dict[str, Any],
@@ -172,9 +159,8 @@ def _build_block(
 ) -> Block:
     transition_in = params.pop("transition_in", "")
     # Every plan — static template or LLM-authored — funnels through here, so
-    # this is the single place the reader's brief/standard/deep choice has to
-    # be applied. Templates used to hard-code ~3,600 words per chapter for
-    # everyone.
+
+
     target = params.get("target_words")
     if isinstance(target, (int, float)):
         params["target_words"] = max(120, round(float(target) * depth_scale(depth)))
@@ -219,11 +205,6 @@ def _static_plan(
             depth=depth,
         )
     ]
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# LLM layer
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 PLANNABLE_BLOCK_TYPES = frozenset(
@@ -282,11 +263,6 @@ def _architect_user_prompt(
     )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Public class
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class SectionArchitect:
     """Pick block sequence for a chapter / page (LLM-aware, with fallback)."""
 
@@ -302,7 +278,7 @@ class SectionArchitect:
         self.phase = phase
         self.llm_enabled = llm_enabled
 
-    # ── Sync (legacy) ────────────────────────────────────────────────
+
     def plan_blocks(
         self,
         chapter: Chapter,
@@ -313,7 +289,7 @@ class SectionArchitect:
         """Static-template plan. Always succeeds."""
         return _static_plan(chapter, phase=self.phase, depth=depth, allowed=allowed)
 
-    # ── Async (LLM-first) ────────────────────────────────────────────
+
     async def plan_blocks_async(
         self,
         chapter: Chapter,
@@ -328,10 +304,8 @@ class SectionArchitect:
 
         try:
             system_prompt, user_template = _architect_prompts(language)
-            # ``llm_json`` rather than ``llm_text`` + a parse: it retries once
-            # with thinking turned down when the first response is all hidden
-            # tokens and no JSON, which is what silently dropped whole chapter
-            # plans back to the static planner (#1316).
+
+
             payload = await llm_json(
                 user_prompt=_architect_user_prompt(
                     chapter=chapter,
@@ -390,8 +364,7 @@ class SectionArchitect:
                 ]
             return self.plan_blocks(chapter, depth=depth)
 
-        # Coverage guarantee: ensure at least one SECTION block, otherwise we
-        # silently lose chapter prose. Inject one at the front if missing.
+
         if self.phase >= 1 and not any(b.type == BlockType.SECTION for b in blocks):
             blocks.insert(
                 0,
@@ -410,8 +383,6 @@ def _safe_dict(value: Any) -> dict[str, Any]:
     return value.copy() if isinstance(value, dict) else {}
 
 
-# Legacy alias used by existing callers (``compiler.py`` historically imported
-# ``PagePlanner``). Calling ``.plan_blocks(chapter)`` keeps the old contract.
 class PagePlanner(SectionArchitect):
     """Backward-compatible alias for :class:`SectionArchitect`."""
 

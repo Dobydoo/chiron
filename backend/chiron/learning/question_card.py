@@ -32,13 +32,10 @@ from typing import Any
 from chiron.learning.models import LearningProgress, PendingQuestion
 from chiron.learning.pending import public_pending_question
 
-#: Tool-metadata key the posed card travels under. Also the discriminator on
-#: the older ``ask_user``-shaped payload, for cards posed before the card got
-#: its own channel.
+
 QUESTION_CARD_KEY = "mastery_question"
 
-#: Metadata key the graded result travels under, so the card that asked the
-#: question can show the verdict instead of leaving it to prose scrollback.
+
 GRADE_META_KEY = "mastery_grade"
 
 
@@ -79,8 +76,8 @@ def build_question_card(
         "difficulty": str(pending.difficulty or ""),
         "attempt": max(1, int(attempt)),
         "options": [{"label": option.label, "body": option.body} for option in public.options],
-        # Every mastery question takes a typed answer: a learner who can only
-        # tap a letter cannot say "I don't know" or show their work.
+
+
         "allow_free_text": True,
     }
     if pending.visual_context:
@@ -121,9 +118,8 @@ def build_grade_result(
         "feedback": feedback,
         "confidence": confidence,
         "learner_answer": str(learner_answer or ""),
-        # The option text behind the picked letter: the card may show the
-        # options in a different order than the tutor registered them, so the
-        # letter alone does not say what the learner chose.
+
+
         "learner_body": str(choice_options.get(picked) or "") if picked else "",
         "correct_label": label,
         "correct_body": str(choice_options.get(label) or "") if label else "",

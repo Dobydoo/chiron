@@ -60,13 +60,12 @@ from chiron.services.subagent.types import (
 logger = logging.getLogger(__name__)
 
 _TOOL_HEADER_CHARS = 160
-# MiMo's first run performs a local DB migration, so give the version probe
-# more headroom than the default.
+
+
 _PROBE_TIMEOUT_SECONDS = 15.0
 _ATTACH_TIMEOUT_SECONDS = 15.0
 
-# No read timeout: per the product contract we wait unconditionally for the
-# agent's own logic to finish — only the run ending closes the request/stream.
+
 _HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=None, write=60.0, pool=10.0)
 
 _TOOL_PRIMARY_ARGS = (
@@ -115,8 +114,8 @@ class OpencodeFamilyBackend(SubagentBackend):
     ) -> ConsultResult:
         config = config or BackendConfig()
         result = ConsultResult(session_id=session_id)
-        # Per-consult stream state: cumulative text per part id, each part's
-        # channel (text vs reasoning), and any session error seen on the bus.
+
+
         state: dict[str, Any] = {"parts": {}, "kinds": {}, "error": ""}
 
         async def emit(
@@ -161,8 +160,8 @@ class OpencodeFamilyBackend(SubagentBackend):
                     response = await client.post(f"/session/{sid}/message", json=body)
                     response.raise_for_status()
                 except asyncio.CancelledError:
-                    # The user aborted the turn — best-effort stop the run so
-                    # the agent doesn't keep working into a dead session.
+
+
                     with_abort = client.post(f"/session/{sid}/abort", timeout=5.0)
                     await asyncio.shield(_swallow(with_abort))
                     raise
@@ -181,7 +180,7 @@ class OpencodeFamilyBackend(SubagentBackend):
             handle.touch()
 
         if not result.final_text:
-            # Fallback: the cumulative text parts streamed over the bus.
+
             texts = [
                 text
                 for pid, text in state["parts"].items()
@@ -222,8 +221,8 @@ class OpencodeFamilyBackend(SubagentBackend):
             body["model"] = {"providerID": provider, "modelID": model_id}
         if config.effort:
             body["variant"] = config.effort
-        # The delegate instruction rides the session-creating prompt as the
-        # native system field; resumed sessions already have it.
+
+
         if fresh_session and config.system_prompt.strip():
             body["system"] = config.system_prompt.strip()
         return body
@@ -298,8 +297,6 @@ class OpencodeFamilyBackend(SubagentBackend):
             await emit(EVENT_ERROR, message, event)
             return
 
-        # message.updated / session.status / heartbeats — lifecycle noise here;
-        # the blocking POST is our end-of-turn signal.
 
     async def _handle_part(self, part: dict[str, Any], state: dict[str, Any], emit: Any) -> None:
         ptype = str(part.get("type") or "")
@@ -313,7 +310,7 @@ class OpencodeFamilyBackend(SubagentBackend):
             if not text.strip():
                 return
             # The updated part carries the authoritative cumulative text —
-            # replaces whatever the deltas accumulated (same merge row).
+
             state["parts"][pid] = text
             prefix, channel = (
                 ("rsn", EVENT_REASONING) if ptype == "reasoning" else ("txt", EVENT_TEXT)
@@ -345,7 +342,6 @@ class OpencodeFamilyBackend(SubagentBackend):
                 await emit(EVENT_TOOL_RESULT, error, part)
             return
 
-        # step-start / step-finish / file / agent parts — no transcript row.
 
     async def _reply_permission(
         self,

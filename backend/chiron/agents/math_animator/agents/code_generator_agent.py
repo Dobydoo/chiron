@@ -19,8 +19,7 @@ from ..utils import (
     extract_json_object,
 )
 
-#: How much of a failed response to keep in the debug log. Enough to see where
-#: a truncated generation stopped, short enough to stay readable (#1545).
+
 _RAW_EXCERPT_CHARS = 200
 
 
@@ -229,8 +228,8 @@ class CodeGeneratorAgent(BaseAgent):
                 )
                 if structured_attempt >= max_retries:
                     break
-                # Once the budget cannot grow, another truncated call repeats
-                # the same failure instead of repairing it (#1914).
+
+
                 if (
                     outcome.truncated
                     and escalated_max_tokens(base_max_tokens, truncations) <= max_tokens
@@ -250,9 +249,8 @@ class CodeGeneratorAgent(BaseAgent):
         if not attempt:
             return ""
         if after_truncation:
-            # Asking again for "structured code" is useless when the previous
-            # response was a complete thought and an incomplete answer: the
-            # budget, not the format, is what ran out (#1547).
+
+
             return (
                 "\n\nYour previous response hit the output token limit before the JSON "
                 "was complete. Keep your internal reasoning to a few sentences and spend "

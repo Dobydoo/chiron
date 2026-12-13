@@ -38,15 +38,14 @@ from chiron.services.subagent.types import (
     SubagentEvent,
 )
 
-if TYPE_CHECKING:  # avoid importing the core/partner packages at module load
+if TYPE_CHECKING:
     from chiron.core.stream import StreamEvent
 
 logger = logging.getLogger(__name__)
 
 PARTNER_BACKEND_KIND = "partner"
 
-# Cap on how much of a tool-call's args / a tool result we echo into the trace
-# line — keeps the sidebar readable without dropping the event.
+
 _MAX_LINE_CHARS = 600
 
 
@@ -59,9 +58,8 @@ class PartnerBackend(SubagentBackend):
     local_cli = False
 
     async def detect(self) -> DetectResult:
-        # Partners are a built-in feature, not a machine-local CLI: ``available``
-        # only gates the connect-CLI modal, which this backend deliberately sits
-        # out (partners are connected from the partner list instead).
+
+
         return DetectResult(
             kind=self.kind,
             display_name=self.display_name,
@@ -84,7 +82,7 @@ class PartnerBackend(SubagentBackend):
         if not pid:
             return ConsultResult(success=False, error="No partner is bound to this connection.")
 
-        # Re-check on every consult: a connection may outlive the grant that
+
         # created it, and stale metadata must never remain an authorization path.
         from chiron.multi_user.partner_access import assert_partner_allowed
 
@@ -100,7 +98,7 @@ class PartnerBackend(SubagentBackend):
         if not manager.partner_exists(pid):
             return ConsultResult(success=False, error=f"Partner '{pid}' no longer exists.")
 
-        # Bring the partner online if it isn't already (auto-start partners are).
+
         instance = manager.get_partner(pid)
         if instance is None or not instance.running:
             try:
@@ -109,22 +107,12 @@ class PartnerBackend(SubagentBackend):
                 logger.warning("Failed to start partner %s for consult: %s", pid, exc)
                 return ConsultResult(success=False, error=f"Could not start partner '{pid}': {exc}")
 
-        # ``session_id`` is the partner session key. None on the first consult of
-        # a Chiron chat → mint a stable, colon-free key; the registry threads
-        # it through every later consult so they all land in one partner session.
+
         session_key = str(session_id or "").strip() or f"dt-{uuid.uuid4().hex[:12]}"
 
         events = 0
-        # Per-stream state shared across the loop's events:
-        # - text/reason: the chat loop streams CONTENT/THINKING as *incremental*
-        #   deltas; we accumulate per call_id and emit the running full text (the
-        #   CLI backends do the same) so the row grows instead of being wiped by
-        #   each chunk.
-        # - pending_tools: the loop dispatches tools in PARALLEL — all TOOL_CALL
-        #   events, then all TOOL_RESULT events — so a call and its result aren't
-        #   adjacent. We hold each call (keyed by its call_id, shared with its
-        #   result) and emit it back-to-back with its result, so the trace reads
-        #   as call → result pairs.
+
+
         state: dict[str, dict[str, str]] = {
             "text": {},
             "reason": {},
@@ -137,12 +125,11 @@ class PartnerBackend(SubagentBackend):
                 events += 1
                 await on_event(out)
 
-        # A user may still be finishing a sidebar follow-up. Do not mistake
-        # that response for the answer to this new consultation question.
+
         existing = manager.subscribe_web_turn(pid, session_key)
         if existing is not None and existing.task is not None:
             with suppress(asyncio.CancelledError):
-                # Shield the user's turn from cancellation of this waiter.
+
                 await asyncio.shield(existing.task)
             if asyncio.current_task().cancelling():
                 raise asyncio.CancelledError
@@ -153,8 +140,8 @@ class PartnerBackend(SubagentBackend):
         reply = ""
         failure = ""
         try:
-            # Publish only after the native turn exists so the sidebar can
-            # attach immediately, replay its backlog and restore after refresh.
+
+
             await on_event(SubagentEvent("log", pid, meta=identity))
             while True:
                 frame = await queue.get()
@@ -192,8 +179,7 @@ class PartnerBackend(SubagentBackend):
                 session_id=session_key, success=False, error=failure, event_count=events
             )
 
-        # Defensive: surface any tool call that never produced a result event so
-        # it isn't silently lost (every tool normally emits one).
+
         for label in state["pending_tools"].values():
             events += 1
             await on_event(SubagentEvent(EVENT_TOOL, label))
@@ -255,7 +241,7 @@ def _to_subagent_events(
         args = _compact(meta.get("args"))
         label = f"{name} {args}" if args else name
         if call_id:
-            # Defer: emit it right before its result so the pair stays adjacent.
+
             pending[call_id] = label
             return []
         return [SubagentEvent(EVENT_TOOL, label)]
@@ -266,14 +252,13 @@ def _to_subagent_events(
             out.append(SubagentEvent(EVENT_TOOL_RESULT, _truncate(body)))
         return out
     if etype == StreamEventType.ERROR:
-        # An error can close out a pending tool call — surface the call first.
+
         out = _flush_pending_call(pending, call_id)
         if text.strip():
             out.append(SubagentEvent(EVENT_ERROR, text.strip()))
         return out
-    # PROGRESS (call-status duplicates the tool rows), RESULT (final answer,
-    # returned separately), SOURCES, DONE, SESSION* and WAIT_FOR_INPUT carry no
-    # trace value here.
+
+
     return []
 
 

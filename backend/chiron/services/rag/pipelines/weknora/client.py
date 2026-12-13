@@ -12,9 +12,7 @@ from .config import WeKnoraConfig
 
 logger = logging.getLogger(__name__)
 
-# An external service is not allowed to make the Chiron process buffer an
-# unbounded body. Four MiB is ample for a page of KB summaries or retrieval
-# chunks while keeping a compromised/misconfigured server cheap to reject.
+
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
@@ -46,8 +44,8 @@ class WeKnoraClient:
         )
 
     async def _request_json(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
-        # Re-resolve on every request. Checking only when the connection is
-        # saved would leave retrieval vulnerable to DNS rebinding later.
+
+
         from chiron.services.mcp.network import validate_mcp_url_async
 
         ok, error = await validate_mcp_url_async(self._config.base_url)

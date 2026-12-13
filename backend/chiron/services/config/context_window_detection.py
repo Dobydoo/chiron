@@ -68,7 +68,7 @@ def _recursive_context_window(value: Any) -> int | None:
             parsed = coerce_positive_int(value.get(key))
             if parsed is not None:
                 return parsed
-        # Search metadata containers only, never unrelated models/endpoints.
+
         for key in ("meta", "metadata", "limits", "capabilities", "model_info"):
             parsed = _recursive_context_window(value.get(key))
             if parsed is not None:
@@ -105,8 +105,8 @@ def _extract_context_window_from_payload(payload: Any, model: str) -> int | None
         return None
 
     records = list(_iter_model_records(payload))
-    # Exact full IDs win over namespace-stripped aliases. Ambiguous aliases
-    # must not select whichever provider/quantization happened to sort first.
+
+
     exact = [
         item
         for item in records

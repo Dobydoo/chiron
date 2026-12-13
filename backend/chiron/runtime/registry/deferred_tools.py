@@ -30,16 +30,10 @@ from chiron.runtime.providers.text import (
 logger = logging.getLogger(__name__)
 
 
-#: Group key for CLI-app tools. Every CLI app is its own provider with exactly
-#: one tool, so per-provider headers would cost one header per app; they share
-#: a single section and carry their provider id on the line instead.
 _CLI_GROUP = ("cli", "")
 _OTHER_GROUP = ("", "")
 
 
-#: Re-exported: the reader lives in ``core.tool_protocol`` because the tool
-#: dispatcher needs the same answer for trace metadata and cannot import from
-#: this layer.
 provider_identity = _provider_identity
 
 
@@ -62,9 +56,8 @@ def render_deferred_tools_manifest(tools: list[BaseTool], *, language: str = "en
     groups: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
     for tool in tools:
         definition = tool.get_definition()
-        # Names and descriptions here come from the provider (an MCP server's
-        # own tool list, a CLI catalog entry), so they are sanitised before
-        # they reach the prompt — see ``providers.text``.
+
+
         groups.setdefault(_group_key(tool), []).append(
             (
                 definition.name,
@@ -132,12 +125,10 @@ class DeferredToolLoader:
         self._registry = registry
         self._session_id = session_id
         self._loaded = set(loaded)
-        # ``None`` = every deferred tool is loadable; a set restricts the
-        # loadable pool (e.g. a partner's configured MCP tool whitelist).
-        # Enforced here, not only at manifest time, so the model cannot load
-        # an off-list tool by guessing its name.
+
+
         self._allowed = set(allowed) if allowed is not None else None
-        # Capability-owned schemas may be deferred without changing global tools.
+
         self._capability_names = set(capability_names or ())
         self._loaded = {name for name in self._loaded if self._is_allowed(name)}
         self._live_schemas: list[dict[str, Any]] | None = None
@@ -168,7 +159,7 @@ class DeferredToolLoader:
                 continue
             schemas.append(tool.get_definition().to_openai_schema())
         if stale:
-            # Server removed/renamed since last turn — drop quietly.
+
             self._loaded -= stale
             self._persist()
         return schemas

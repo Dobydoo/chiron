@@ -25,7 +25,7 @@ from ..base import BaseSearchProvider
 from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
-# mode -> URL path segment
+
 _MODES: dict[str, str] = {
     "search": "search",
     "news": "news",
@@ -137,7 +137,7 @@ def _parse_row(mode: str, row: dict[str, Any]) -> SearchResult:
             source=str(source),
         )
     if mode == "scholar":
-        # Keyed like Serper's scholar rows so the shared academic template renders them.
+
         attributes: dict[str, Any] = {}
         if (row.get("author") or {}).get("names"):
             attributes["publicationInfo"] = row["author"]["names"]

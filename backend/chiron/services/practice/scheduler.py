@@ -20,7 +20,7 @@ def day_bounds(timezone: str, now: float) -> tuple[float, float]:
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError("Unknown timezone") from exc
     today = datetime.fromtimestamp(now, zone).date()
-    # Construct both midnights: a local day is not necessarily 24 hours (DST).
+
     return (
         datetime.combine(today, time.min, zone).timestamp(),
         datetime.combine(today + timedelta(days=1), time.min, zone).timestamp(),

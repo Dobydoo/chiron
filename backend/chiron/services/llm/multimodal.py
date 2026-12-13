@@ -25,11 +25,7 @@ logger = logging.getLogger(__name__)
 MIME_FALLBACK = "image/png"
 _LOCAL_ATTACHMENT_PREFIX = "/files/attachments/"
 
-# Text part inserted immediately before a re-injected prior-turn image
-# (#2632). Without it the image arrives attached to the current user
-# message with no origin marker, so the model treats it as a fresh upload
-# ("in the screenshot you sent...") even when the current message is
-# text-only. Current-turn uploads get no note.
+
 PRIOR_IMAGE_NOTE = (
     "[The following image was attached in an earlier message of this "
     "conversation and is re-included for reference; it was not uploaded "
@@ -48,9 +44,8 @@ class MultimodalResult:
     """
 
     messages: list[dict[str, Any]]
-    # Number of url-only images we had to drop because the provider requires
-    # base64 and we couldn't resolve the URL locally (external URL or missing
-    # file). The caller can surface this to the user.
+
+
     url_images_dropped: int = 0
 
 
@@ -112,8 +107,8 @@ def _resolve_local_attachment_url(url: str) -> tuple[str, str] | None:
         return None
     sid, aid, name = (unquote(p) for p in parts)
     try:
-        # Local import to avoid an import-time cycle: storage already imports
-        # capabilities indirectly via path service.
+
+
         from chiron.services.storage import get_attachment_store
 
         store = get_attachment_store()
@@ -174,9 +169,8 @@ def prepare_multimodal_messages(
         return MultimodalResult(messages=messages)
 
     is_anthropic = (binding or "").lower() in ("anthropic", "claude")
-    # Anthropic adapter only emits base64 source blocks, and providers like
-    # Moonshot / VolcEngine reject URL form outright. In both cases url-only
-    # attachments must be resolved to bytes before injection.
+
+
     require_base64 = is_anthropic or not supports_vision_url(binding, model)
     dropped = _inject_images(
         messages,
@@ -229,11 +223,7 @@ def _inject_images(
         if not b64 and not url:
             continue
 
-        # Local AttachmentStore URLs ("/files/attachments/...") are server-
-        # relative paths and are never valid to send to an external LLM
-        # provider — even providers that accept image URLs would receive a
-        # path they can't fetch. Resolve them to base64 unconditionally so
-        # the inline-base64 branch below takes over.
+
         is_local_attachment_url = url.startswith(_LOCAL_ATTACHMENT_PREFIX) if url else False
         if not b64 and url and (require_base64 or is_local_attachment_url):
             resolved = _resolve_local_attachment_url(url)
@@ -257,9 +247,7 @@ def _inject_images(
                 dropped += 1
                 continue
 
-        # Fall back to the filename guess only after an explicit mime_type and
-        # the MIME resolved from the stored attachment have both been tried, so
-        # a resolved image/jpeg is not overridden by the image/png default.
+
         if not mime:
             mime = _guess_mime_type(getattr(att, "filename", "image.png"))
 
@@ -275,9 +263,8 @@ def _inject_images(
             if historical:
                 content_parts.append({"type": "text", "text": PRIOR_IMAGE_NOTE})
             if b64:
-                # Always prefer inline base64 when available — providers that
-                # reject URL form (Moonshot) accept this; providers that
-                # accept URLs accept this too.
+
+
                 content_parts.append(_build_openai_image_part(base64_data=b64, mime_type=mime))
             else:
                 content_parts.append(

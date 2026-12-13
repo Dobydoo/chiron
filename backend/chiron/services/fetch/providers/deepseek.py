@@ -27,11 +27,7 @@ if TYPE_CHECKING:
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 FETCH_PATH = "/v1/tools/fetch"
 
-# Statuses that say "this backend can't serve right now" — bad key, unpaid
-# balance, throttling, server trouble — versus ones that describe the
-# request itself and would fail identically everywhere (issue #2448
-# semantics). Any other 4xx keeps local extraction in play rather than
-# guessing it means the same for every backend.
+
 _HARD_FAILURE_STATUSES = frozenset({400, 404, 413})
 
 
@@ -130,10 +126,8 @@ class DeepSeekFetchProvider(BaseFetchProvider):
             )
         endpoint = f"{self.base_url}{FETCH_PATH}"
         factory = client_factory or self._default_client_factory
-        # The remote body is bounded by the same cap as the local download
-        # path; a JSON payload of unbounded size must not be buffered whole.
-        # Over the cap the error is retryable (backend anomaly, not the
-        # page's fault) so the dispatcher falls back to local extraction.
+
+
         cap = int(MAX_RESPONSE_BYTES)
         try:
             async with factory(timeout=timeout_s) as client:
@@ -143,11 +137,8 @@ class DeepSeekFetchProvider(BaseFetchProvider):
                     json={"url": url},
                     headers={
                         "Authorization": f"Bearer {self.api_key}",
-                        # Insist on an identity body: the cap below bounds the
-                        # bytes actually buffered, and a gzip/br body would
-                        # expand to many times that while decoding. A server
-                        # that compresses anyway is rejected below instead of
-                        # being decompressed without a bound.
+
+
                         "Accept-Encoding": "identity",
                     },
                 ) as response:
@@ -159,9 +150,8 @@ class DeepSeekFetchProvider(BaseFetchProvider):
                             error=f"HTTP {status} from DeepSeek Fetch for {url}.",
                         )
                     if status >= 400:
-                        # 401/402/403/408/429/5xx (and any other 4xx):
-                        # retryable at the backend level, so the dispatcher
-                        # falls back to local.
+
+
                         raise FetchProviderError(
                             f"HTTP {status} from DeepSeek Fetch.", retryable=True
                         )
@@ -174,10 +164,8 @@ class DeepSeekFetchProvider(BaseFetchProvider):
                         )
                     encoding = _content_encoding(response.headers)
                     if encoding and encoding != "identity":
-                        # The cap bounds bytes held in memory; a compressed
-                        # body would only be safe to read behind a bounded
-                        # decompressor, which this path does not have. Reject
-                        # retryably so local extraction serves the call.
+
+
                         raise FetchProviderError(
                             "DeepSeek Fetch returned a compressed response "
                             f"(Content-Encoding: {encoding}); refusing to "
@@ -185,11 +173,11 @@ class DeepSeekFetchProvider(BaseFetchProvider):
                             retryable=True,
                         )
                     buf = bytearray()
-                    # Raw (undecoded) bytes: aiter_bytes would transparently
-                    # inflate any content encoding, defeating the cap above.
+
+
                     async for chunk in response.aiter_raw():
-                        # Check remaining capacity BEFORE extending so an
-                        # oversized chunk is never copied into memory whole.
+
+
                         if len(buf) + len(chunk) > cap:
                             raise FetchProviderError(
                                 f"DeepSeek Fetch response exceeds the {cap}-byte cap.",
@@ -215,23 +203,22 @@ class DeepSeekFetchProvider(BaseFetchProvider):
             )
         raw_content = payload.get("content")
         if not isinstance(raw_content, str):
-            # An object/array/number where Markdown belongs is a malformed
-            # backend response — retryable, so local extraction serves the call.
+
+
             raise FetchProviderError("DeepSeek Fetch returned non-string content.", retryable=True)
         raw_title = payload.get("title")
         content = raw_content.strip()
         title = raw_title.strip() if isinstance(raw_title, str) else ""
         if not content:
-            # Per the failure semantics: an empty Markdown body is a hard
-            # failure, the same meaning as the local path's HTTP >= 400
-            # branch — it describes the page, not the backend.
+
+
             return FetchOutcome(
                 ok=False,
                 url=url,
                 error=f"DeepSeek Fetch returned no content for {url}.",
             )
-        # Remote backends don't see the post-redirect final URL, so the
-        # requested URL is what citations get (documented trade-off).
+
+
         return FetchOutcome(ok=True, markdown=content, url=url, title=title)
 
     @staticmethod

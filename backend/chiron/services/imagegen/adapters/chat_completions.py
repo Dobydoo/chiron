@@ -54,10 +54,8 @@ class ChatCompletionsImagegenAdapter(BaseImagegenAdapter):
         logger.debug("imagegen(chat) url=%s model=%s", url, config.model)
         try:
             async with httpx.AsyncClient(timeout=config.request_timeout) as client:
-                # A router that has no endpoint for the pair answers 404 naming
-                # the modalities; the image-only request is the same ask without
-                # the text half. The last response is the one to report, so a
-                # second refusal reaches ``raise_for_provider`` as the error.
+
+
                 resp = await client.post(
                     url, headers=headers, json={**payload, "modalities": ["image", "text"]}
                 )
@@ -92,7 +90,7 @@ class ChatCompletionsImagegenAdapter(BaseImagegenAdapter):
                 src = (image.get("image_url") or {}).get("url") or image.get("url")
                 if isinstance(src, str) and src:
                     sources.append(src)
-            # Fallback: some variants nest images in the content parts array.
+
             content = message.get("content")
             if isinstance(content, list):
                 for part in content:

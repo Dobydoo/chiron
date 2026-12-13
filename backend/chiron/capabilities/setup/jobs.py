@@ -28,15 +28,11 @@ from typing import Any, Literal
 
 JobAction = Literal["install_engine", "download_models"]
 
-# A job may legitimately run for a long time (multi-GB weights over a slow
-# link). The cap only bounds how long the *tool call* follows it: the job keeps
-# running in the background afterwards and the user is told how to check back,
-# rather than the turn hanging indefinitely.
+
 _MAX_FOLLOW_SECONDS = 30 * 60
 _POLL_INTERVAL_SECONDS = 1.0
-# Emit a keep-alive after this much silence. Must stay comfortably under the
-# chat client's smallest configurable response timeout (30s), which measures
-# time since the last event rather than total turn duration.
+
+
 _HEARTBEAT_SECONDS = 15.0
 
 
@@ -57,9 +53,8 @@ class JobOutcome:
             "engine": self.engine,
             "state": self.state,
             "message": self.message,
-            # Only the tail is returned to the model: the full log streamed to
-            # the user live, and a pip transcript would otherwise crowd out the
-            # turn's context for no decision-making value.
+
+
             "log_tail": self.lines[-20:],
             "still_running": self.still_running,
         }
@@ -104,10 +99,8 @@ def available_jobs() -> list[dict[str, Any]]:
                     "detail": "Required before this engine can parse locally. Several GB.",
                 }
             )
-    # MinerU downloads its weights through its own CLI rather than the shared
-    # downloader table, so it is not in ``model_downloadable_engines`` today. The
-    # membership check keeps this from becoming a duplicate entry if it is ever
-    # added there — the loop above would already have listed it.
+
+
     if "mineru" not in downloadable and is_engine_available("mineru"):
         out.append(
             {
@@ -229,9 +222,8 @@ async def run_job(
     state = "running"
     final_message = ""
     while waited < _MAX_FOLLOW_SECONDS:
-        # ``status`` only touches an in-memory buffer under a short lock, but it
-        # is still a blocking call — keep it off the event loop so the turn's
-        # other streaming is not stalled by it.
+
+
         status = await asyncio.to_thread(manager.status, cursor)
         cursor = int(status.get("next_cursor") or cursor)
         new_lines = [str(line) for line in status.get("lines") or []]
@@ -245,10 +237,8 @@ async def run_job(
         if state in {"done", "failed", "cancelled"}:
             break
         if quiet >= _HEARTBEAT_SECONDS and on_line is not None:
-            # Long silences are normal — pip downloading a large wheel emits
-            # nothing for minutes. The chat client times out on *time since the
-            # last event*, not total duration, so without a heartbeat the user's
-            # turn is declared dead while the install is healthy and running.
+
+
             await on_line(f"… still working ({int(waited)}s elapsed)")
             quiet = 0.0
         await asyncio.sleep(_POLL_INTERVAL_SECONDS)

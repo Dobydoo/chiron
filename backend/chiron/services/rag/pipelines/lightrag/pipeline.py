@@ -410,10 +410,8 @@ class LightRagPipeline:
             if publish_binding is not None:
                 publish_binding()
         except BaseException:
-            # A same-embedding rebuild would otherwise become the newest
-            # compatible version even though its binding publication failed.
-            # Withdraw only this new candidate's publication marker; retain
-            # its data and the previous version for recovery.
+
+
             (root_dir / "meta.json").unlink()
             raise
 
@@ -462,8 +460,8 @@ class LightRagPipeline:
             )
             self._clear_pending_policy(kb_name)
             if outcome.complete and (indexed_file_callback := kwargs.get("indexed_file_callback")):
-                # Reconciliation confirmed every requested file as processed
-                # before publication, so these paths can be hashed (#1481).
+
+
                 indexed_file_callback(file_paths)
             return outcome.complete
         except asyncio.CancelledError:

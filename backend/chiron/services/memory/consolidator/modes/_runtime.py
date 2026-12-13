@@ -161,8 +161,8 @@ async def call_llm(
             )
         return response
     except Exception as exc:  # noqa: BLE001
-        # Some providers still do not implement streaming. Fall back to the
-        # non-streaming path so memory jobs remain usable.
+
+
         logger.warning("consolidator streaming LLM call failed; falling back: %s", exc)
         try:
             response = await llm_complete(

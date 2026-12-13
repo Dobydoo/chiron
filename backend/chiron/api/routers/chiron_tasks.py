@@ -69,10 +69,7 @@ def _uid(user: Any) -> str:
 MAX_TASKS = 200
 GEN_TIMEOUT_S = 20 * 60
 
-# Two practice kinds (user decision 13 Dec 2026). Casual carries a
-# learner level; professional is time-based, goal-driven, and has no
-# level — its question count and time limit come from the agent's
-# research into the goal's international standard.
+
 PRACTICE_TYPES = {"casual", "professional"}
 CASUAL_LEVELS = ["first-timer", "newbie", "intermediate", "advanced", "proficient"]
 LEVEL_DIFFICULTY = {
@@ -104,12 +101,8 @@ def _practice_meta(task: dict[str, Any]) -> dict[str, Any]:
         "last_session": task.get("last_session"),
     }
 
-# Running generation jobs, keyed (user_id, task_id), so a delete can
-# cancel one and a duplicate create cannot double-run.
+
 _jobs: dict[tuple[str, str], asyncio.Task] = {}
-
-
-# ── Sidecar store ────────────────────────────────────────────────────
 
 
 def _user_dir(user_id: str) -> Path:
@@ -150,9 +143,6 @@ def _update_task(user_id: str, task_id: str, **fields: Any) -> dict[str, Any] | 
     return None
 
 
-# ── Progress + score (from the practice store) ───────────────────────
-
-
 def _stats_sync(db_path: Path, entry_ids: list[int]) -> dict[str, Any]:
     """Answered count + last score for a set of notebook entries.
 
@@ -177,7 +167,7 @@ def _stats_sync(db_path: Path, entry_ids: list[int]) -> dict[str, Any]:
             placeholders = ",".join("?" for _ in entry_ids)
             rows = conn.execute(
                 f"SELECT entry_id, outcome_json FROM practice_review_events "
-                f"WHERE entry_id IN ({placeholders}) ORDER BY reviewed_at ASC",  # nosec B608 - placeholders only
+                f"WHERE entry_id IN ({placeholders}) ORDER BY reviewed_at ASC",
                 [int(e) for e in entry_ids],
             ).fetchall()
         latest: dict[int, Any] = {}
@@ -261,8 +251,8 @@ def _sanitize(
         src = (voice or {}).get("source") or {}
         voice_out = {
             "kind": kind,
-            # Real recording stored on the instance; the transcript
-            # is released only in review (or explicit reading mode).
+
+
             "has_audio": bool((voice or {}).get("audio_file")),
             "has_script": bool((voice or {}).get("audio_text")),
             "rubric": (voice or {}).get("rubric", "") if kind == "speaking" else "",
@@ -304,8 +294,6 @@ async def _sanitized_for(user_id: str, entry_ids: list[int]) -> list[dict[str, A
         out.append(_sanitize(entry, state, voices.get(str(int(eid)))))
     return out
 
-
-# ── Generation (one deep_question turn, in-process) ──────────────────
 
 _DIFF_ID = {"easy": "mudah", "medium": "sedang", "hard": "sulit"}
 
@@ -367,8 +355,8 @@ def _prompt(task: dict[str, Any]) -> str:
 
 
 def _collect_qa_pairs(node: Any, out: list[dict[str, Any]], seen: set[str]) -> None:
-    # Dedupe by question TEXT: the pipeline reuses per-template ids
-    # ("q_1", "q_2", ...) across events, so ids are not a safe key.
+
+
     if isinstance(node, dict):
         qa = node.get("qa_pair")
         if isinstance(qa, dict) and qa.get("question"):
@@ -438,10 +426,8 @@ async def _run_generation_turn(
 
     async def _consume() -> None:
         nonlocal last_error
-        # Consume until the stream itself ends (the turn's terminal
-        # state closes the subscription). Stage/tool events can carry
-        # type "done"/"error", so they are not safe stop signals; the
-        # outer wait_for bounds the wait.
+
+
         async for event in app.stream_turn(turn_id):
             _collect_qa_pairs(event, qa_pairs, seen)
             if isinstance(event, dict) and event.get("type") == "error":
@@ -449,7 +435,6 @@ async def _run_generation_turn(
 
     await asyncio.wait_for(_consume(), timeout=GEN_TIMEOUT_S)
     return qa_pairs, session_id, last_error
-
 
 
 def _voice_allocation(task: dict[str, Any]) -> dict[str, int]:
@@ -585,7 +570,7 @@ async def _generate_voice_questions(
                 q["audio_file"] = cand["audio_file"]
                 out.append(q)
 
-    # ── Speaking prompts with rubric ──
+
     speaking_wanted = allocation.get("speaking", 0)
     if speaking_wanted:
         prompt = (
@@ -653,8 +638,8 @@ async def _generate(user_id: str, task_id: str) -> None:
                 )
         written_count = int(task.get("count") or 5) - len(voice_pairs)
         if written_count > 0:
-            # One retry: the question pipeline explores with tools and a
-            # transient upstream failure otherwise fails the whole task.
+
+
             for attempt in range(2):
                 qa_pairs, sid, last_error = await _run_generation_turn(
                     task, count_override=written_count
@@ -683,8 +668,8 @@ async def _generate(user_id: str, task_id: str) -> None:
             }
             for q in voice_pairs
         ]
-        # The pipeline sometimes repeats a question inside one set;
-        # keep the first copy so the bank never gains twins from here.
+
+
         seen_keys: set = set()
         unique_pairs: list[dict[str, Any]] = []
         for qa in qa_pairs:
@@ -701,8 +686,8 @@ async def _generate(user_id: str, task_id: str) -> None:
         store = get_sqlite_session_store()
         entry_ids: list[int] = []
         for i, qa in enumerate(qa_pairs):
-            # Own stable ids per task: pipeline question_ids repeat
-            # across questions and would collapse the origin dedupe.
+
+
             qid = f"task-{task_id}-{i + 1}"
             item = {
                 "session_id": "",
@@ -756,9 +741,6 @@ async def _generate(user_id: str, task_id: str) -> None:
             except Exception:
                 pass
         _jobs.pop((user_id, task_id), None)
-
-
-# ── Endpoints ────────────────────────────────────────────────────────
 
 
 class CreateTaskRequest(BaseModel):
@@ -1111,9 +1093,6 @@ async def update_review_prefs(
     return {"disabled_categories": disabled}
 
 
-# Category derivation mirrors the frontend patterns in tasks.tsx
-# (category is derived, never stored), so deleting a category here
-# removes exactly the questions the UI labels with that category.
 _CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Reading", re.compile(r"\breading\b|membaca|passage|bacaan", re.I)),
     ("Writing", re.compile(r"\bwriting\b|menulis|essay writing", re.I)),
@@ -1182,7 +1161,7 @@ async def delete_review_category(
         if label == category:
             doomed.append(int(entry["id"]))
     deleted = await asyncio.to_thread(practice.delete_entries, doomed)
-    # Keep task records honest: drop deleted ids, keep the set itself.
+
     if doomed:
         gone = set(doomed)
         changed = False
@@ -1329,8 +1308,8 @@ def _report_sync(db_path: Path, owner: dict[int, dict[str, str]], timezone: str)
             "correct": counts["correct"],
             "wrong": counts["wrong"],
         }
-        # Duplicate bank entries of one question report as a single
-        # question, so the Report due count matches the review queue.
+
+
         key = question_key(row["question"], options)
         group_key: object = key if key is not None else ("__entry__", eid)
         existing = merged.get(group_key)
@@ -1359,8 +1338,8 @@ def _report_sync(db_path: Path, owner: dict[int, dict[str, str]], timezone: str)
         "daily_accuracy": [{"date": d, **c} for d, c in daily.items()],
         "total_reviews": total_reviews,
         "generated_at": now,
-        # Real review moments; the streak is computed from these in
-        # the learner's timezone, never from scheduled intentions.
+
+
         "activity_timestamps": [float(ev["reviewed_at"]) for ev in events][-3000:],
     }
 
@@ -1408,14 +1387,6 @@ async def practice_report(
     return report
 
 
-
-# ── Report deep analysis (LLM, cached per learning-data fingerprint) ──
-# The Report page asks for an analysis when opened. The cache key is a
-# fingerprint of the learner's practice data, so reopening the page
-# reuses the cached analysis with no model call, and only a real change
-# (new reviews, bank edits, finished sets) triggers a fresh analysis
-# that replaces the cache.
-
 _CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Reading", re.compile(r"\breading\b|membaca|passage|bacaan", re.I)),
     ("Writing", re.compile(r"\bwriting\b|menulis|essay writing", re.I)),
@@ -1442,8 +1413,6 @@ def _category_of(entry: dict[str, Any]) -> str:
     return "Multiple choice" if entry.get("has_options") else "Essay"
 
 
-# Bump when the analysis prompt/presentation changes: old cached
-# analyses (e.g. the raw-data dump format) must not survive it.
 ANALYSIS_FORMAT_VERSION = 3
 
 
@@ -1800,9 +1769,8 @@ async def practice_report_analysis(
         report = await asyncio.to_thread(_report_sync, store.db_path, owner, payload.timezone)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    # No answers yet means no analysis: a bank full of unanswered
-    # questions must not spend a model call concluding the obvious,
-    # and the empty state must never overwrite a cached analysis.
+
+
     entries = report.get("entries") or []
     has_answers = (
         int(report.get("total_reviews") or 0) > 0
@@ -1839,7 +1807,7 @@ async def practice_report_analysis(
                 ),
                 payload.language,
             )
-        except Exception as exc:  # provider missing/down: honest fallback
+        except Exception as exc:
             logger.warning("chiron report analysis failed: %s", exc)
             reason = ("provider_not_configured"
                       if "not configured" in str(exc).lower()
@@ -1857,13 +1825,6 @@ async def practice_report_analysis(
         return {"status": "ok", "cached": False,
                 "analysis": analysis, "generated_at": generated_at}
 
-
-# ── Session weakness analysis (LLM, cached per session result) ──
-# The result screen of one finished session shows its own weakness
-# analysis. The cache key is a fingerprint of that session's results,
-# so reopening the same result never calls the model again; rating
-# an essay afterwards changes the fingerprint and refreshes it. This
-# is deliberately separate from the overall Report analysis above.
 
 class SessionAnalysisRequest(BaseModel):
     language: str = Field(default="en", pattern=r"^(id|en)$")
@@ -1930,7 +1891,7 @@ def _read_session_cache(user_id: str) -> dict[str, Any]:
 
 
 def _write_session_cache(user_id: str, cache: dict[str, Any]) -> None:
-    # Keep only the most recent session analyses.
+
     if len(cache) > 50:
         cache = dict(sorted(cache.items(),
                             key=lambda kv: kv[1].get("generated_at", 0))[-50:])
@@ -2132,7 +2093,7 @@ async def practice_session_analysis(
         status, reason = "ok", None
         try:
             analysis = await _run_session_analysis(payload, rows)
-        except Exception as exc:  # provider missing/down: honest fallback
+        except Exception as exc:
             logger.warning("chiron session analysis failed: %s", exc)
             status = "unavailable"
             reason = ("provider_not_configured"
@@ -2166,10 +2127,8 @@ async def question_solution(entry_id: int, user: TokenPayload = Depends(require_
     entry = await store.get_notebook_entry(entry_id)
     if entry is None:
         raise HTTPException(404, "Question not found")
-    # Self-rated questions (essay/short answer, no objective key) show
-    # their explanation in the final review BEFORE the learner rates
-    # difficulty, so the review-count gate only applies to objectively
-    # graded questions.
+
+
     kind = str(entry.get("question_type") or "")
     options = entry.get("options")
     if not options and entry.get("options_json"):
@@ -2188,8 +2147,8 @@ async def question_solution(entry_id: int, user: TokenPayload = Depends(require_
         "entry_id": entry_id,
         "correct_answer": entry.get("correct_answer", ""),
         "explanation": entry.get("explanation", ""),
-        # Released only after a recorded review: the listening
-        # script must not leak mid-session through this endpoint.
+
+
         "transcript": (
             voice.get("audio_text", "")
             if int(state.get("review_count") or 0) > 0 else ""
@@ -2197,15 +2156,6 @@ async def question_solution(entry_id: int, user: TokenPayload = Depends(require_
         "rubric": voice.get("rubric", ""),
         "source": voice.get("source") or {},
     }
-
-
-# ── Voice practice, streak, import, export ──────────────────────────
-# Listening/speaking questions share the bank and the runner. Voice
-# providers come from the admin catalog (services.tts / services.stt)
-# and may simply not be configured: every endpoint below answers that
-# state honestly so the UI can offer its labelled fallback (device
-# voice, reading the transcript, typing the answer) instead of a
-# silent empty question.
 
 
 @router.get("/voice-status")
@@ -2441,8 +2391,8 @@ async def _import_preview(user_id: str, payload: ImportRequest) -> dict[str, Any
         parsed = _voice.parse_import(payload.content, payload.filename, payload.format)
     except (ValueError, json.JSONDecodeError) as exc:
         raise HTTPException(422, str(exc)) from exc
-    # Duplicates: within the file and against the existing bank, by
-    # the same question identity the review queue dedupes with.
+
+
     store = get_sqlite_session_store()
     practice = PracticeStore(store.db_path)
     bank = await asyncio.to_thread(practice.bank_entries)
@@ -2520,9 +2470,8 @@ async def import_commit(
     tasks = _read_tasks(_uid(user))
     if len(tasks) >= MAX_TASKS:
         raise HTTPException(400, "Too many tasks")
-    # Real recordings are downloaded (safety-checked, size-capped)
-    # before anything is stored; a failed download rejects the
-    # import honestly instead of creating silent listening questions.
+
+
     for q in fresh:
         if q["question_type"] == "listening":
             try:
@@ -2682,15 +2631,6 @@ async def export_report(
     )
 
 
-
-
-# ── Study Plan (recurring practice schedule per theme) ──────────────
-# Contract with the Study Plan page (which replaces Review; the old
-# review controls above stay). Lifecycle, weekly all-theme coverage,
-# review grouping, and validation live in services/chiron_study_plan;
-# this router binds sessions to generated practice sets, calendar
-# reminder events, and email reminders.
-
 from chiron.services import chiron_study_plan as _sp  # noqa: E402
 
 
@@ -2828,7 +2768,7 @@ async def _prepare_session(
             )
         count = count or plan_fields.get("count")
         if count:
-            # A count the learner chose wins over the researched one.
+
             plan_fields["count"] = count
     elif not count:
         if "count" not in casual_count_cache:
@@ -3029,11 +2969,11 @@ async def _study_state_payload(
     await asyncio.to_thread(_calendar_sync, state)
     _sp.write_state(user_id, state)
 
-    # Review grouping: due questions follow the schedule.
+
     store = get_sqlite_session_store()
     practice = PracticeStore(store.db_path)
-    # Sequential on purpose: both calls initialise the practice
-    # tables, which races on a fresh database.
+
+
     raw_items = await asyncio.to_thread(practice.review_items)
     disabled = await asyncio.to_thread(practice.disabled_categories)
     owner: dict[int, dict[str, str]] = {}
@@ -3207,9 +3147,6 @@ async def prepare_study_session(
     }
 
 
-# ── Study plan reminder sweep (started from api/main.py lifespan) ───
-
-
 def _reminder_email(
     session: dict[str, Any], plan: dict[str, Any], stage: str
 ) -> tuple[str, str]:
@@ -3258,7 +3195,7 @@ async def _send_due_email_reminders(user_id: str, *, now: float) -> None:
             attempts = session.setdefault("reminder_attempts", {})
             last_try = float(attempts.get(stage) or 0)
             if now - last_try < 3600:
-                continue  # a recent failure: retry at most hourly
+                continue
             try:
                 from chiron.api.routers.chiron_email import (
                     _load as _load_email,
@@ -3269,7 +3206,7 @@ async def _send_due_email_reminders(user_id: str, *, now: float) -> None:
 
                 cfg = _load_email(user_id)
                 if not cfg or not cfg.get("smtp_host") or not cfg.get("email"):
-                    return  # no mail account: nothing to send through
+                    return
                 subject, body = _reminder_email(session, plan, stage)
                 await asyncio.to_thread(
                     _send_blocking, cfg, cfg["email"], subject, body
@@ -3285,7 +3222,7 @@ async def _send_due_email_reminders(user_id: str, *, now: float) -> None:
             if stage not in sent:
                 sent.append(stage)
             if stage == "at" and "before" not in sent:
-                sent.append("before")  # the moment passed; do not nag late
+                sent.append("before")
             changed = True
     if changed:
         _sp.write_state(user_id, state)
@@ -3353,7 +3290,7 @@ async def _study_plan_sweep_once() -> dict[str, Any]:
 async def periodic_study_plan_task() -> None:
     """Background loop: study plan reconcile + reminders every 5 min."""
     logger.info("study plan: periodic sweep task started (every 300s)")
-    await asyncio.sleep(60)  # let the server settle after startup
+    await asyncio.sleep(60)
     while True:
         try:
             summary = await _study_plan_sweep_once()

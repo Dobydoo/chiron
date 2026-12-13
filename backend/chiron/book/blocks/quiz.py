@@ -26,26 +26,21 @@ class QuizGenerator(BlockGenerator):
         question_type = str(params.get("question_type") or "")
 
         topic = chapter_title.strip() or ctx.book_id
-        # Fold chapter context directly into the topic so the planner sees
-        # it without needing a separate "preference" channel.
+
+
         extra_context = "; ".join(filter(None, [chapter_summary, *objectives]))
         if extra_context:
             topic = f"{topic}\n\n[Chapter context: {extra_context}]"
         question_types = [question_type] if question_type else []
 
-        # Straight to QuestionPipeline. AgentCoordinator is a documented legacy
-        # facade ("New code should prefer ... QuestionPipeline directly") kept
-        # for older WebSocket routes, and going through it cost us something
-        # real: it builds a throwaway StreamBus, so every progress event from
-        # the slowest block in the book was discarded. Publishing to the book's
-        # own stream means the reader sees the quiz being written.
+
         try:
             from chiron.agents.question.pipeline import QuestionPipeline
             from chiron.core.context import UnifiedContext
 
             from ..event_hub import get_book_bus
 
-            # Mirrors the facade's `_active_kb_name`: no KB when RAG is off.
+
             effective_kb = ctx.primary_kb if (ctx.rag_enabled and ctx.primary_kb) else None
             pipeline = QuestionPipeline(language=ctx.language, kb_name=effective_kb)
             result = await pipeline.run(
@@ -90,9 +85,8 @@ class QuizGenerator(BlockGenerator):
         for item in results:
             if not isinstance(item, dict):
                 continue
-            # The legacy facade derived `success` from the absence of an error
-            # before handing the summary over; reading the pipeline directly,
-            # we apply the same rule here.
+
+
             if "success" in item:
                 if not item["success"]:
                     continue

@@ -67,9 +67,6 @@ class AuditResult:
     no_doc: bool = False
 
 
-# ── Public entry ────────────────────────────────────────────────────────
-
-
 async def run_audit(
     layer: str,
     key: str,
@@ -119,9 +116,6 @@ async def run_audit(
         raise ValueError(f"unknown layer {layer!r}")
     finally:
         reset_llm_selection(token)
-
-
-# ── L2 ──────────────────────────────────────────────────────────────────
 
 
 async def _run_audit_l2(
@@ -256,9 +250,6 @@ async def _run_audit_l2(
         edits_applied=edits_applied,
         edits_rejected=edits_rejected,
     )
-
-
-# ── L3 ──────────────────────────────────────────────────────────────────
 
 
 async def _run_audit_l3(
@@ -398,9 +389,6 @@ async def _run_audit_l3(
     )
 
 
-# ── Annotation builders ────────────────────────────────────────────────
-
-
 def _build_annotated_l2(
     doc: Document, surface: str, entity_lookup: dict[str, Entity]
 ) -> tuple[str, list[tuple[int, int]]]:
@@ -423,7 +411,7 @@ def _build_annotated_l2(
         block = annotate_l2_line_with_evidence(
             line.number, entry, surface=surface, entity_lookup=entity_lookup
         )
-        # Two newlines separate annotation blocks.
+
         prefix = "\n\n"
         start = cursor + len(prefix)
         pieces.append(prefix + block)

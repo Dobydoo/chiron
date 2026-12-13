@@ -119,8 +119,8 @@ class VisualizerStore:
                 )
                 self._validate_imported_manifest(manifest, child)
             except Exception:
-                # A broken package is ignored by discovery. The API installer
-                # validates eagerly, so this is primarily crash recovery.
+
+
                 continue
             packages.append((manifest, child.resolve()))
         return packages
@@ -192,8 +192,8 @@ class VisualizerStore:
     @staticmethod
     def _validate_imported_manifest(manifest: VisualizerManifest, root: Path) -> None:
         if manifest.core or manifest.default_installed:
-            # Installation policy is host-owned. Imported packages cannot make
-            # themselves immutable or silently default-enabled for other users.
+
+
             manifest.core = False
             manifest.default_installed = False
         if manifest.render_target != "iframe":

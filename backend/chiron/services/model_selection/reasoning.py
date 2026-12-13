@@ -38,9 +38,8 @@ def supported_reasoning_efforts(
             return ["none", "adaptive"]
     binary_choices = None
     if spec is None or spec.backend in {"openai_compat", "azure_openai"}:
-        # Use the actual wire mapper, including custom model-family inference.
-        # Its binary controls express off as minimal and on as high; it cannot
-        # preserve none or distinct low/medium choices on these paths.
+
+
         mapped = build_openai_compatible_reasoning_kwargs(
             spec=spec, binding=provider, model=model, reasoning_effort="minimal"
         )

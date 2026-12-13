@@ -17,12 +17,11 @@ from chiron.services.memory.ops import Op
 
 logger = logging.getLogger(__name__)
 
-# L3 objectivity guard: phrases the LLM is prompt-banned from emitting.
-# Runtime enforces by dropping any L3 op whose text contains one of these
+
 # (outside of quoted user verbatim 「」 / "…"). Logged as a warning so we
-# can tune the list against real prompt regressions.
+
 BANNED_PHRASES: tuple[str, ...] = (
-    # English absolutes
+
     "deeply",
     "truly",
     "mastered",
@@ -33,7 +32,7 @@ BANNED_PHRASES: tuple[str, ...] = (
     "always",
     "never",
     "fully understands",
-    # Chinese absolutes
+
     "深刻",
     "彻底",
     "完美掌握",
@@ -47,13 +46,11 @@ BANNED_PHRASES: tuple[str, ...] = (
 )
 
 
-# Per-loop budgets. Beyond these the dispatcher emits a hint observation
-# instead of executing the action; the prompt nudges the model to finish.
 @dataclass(frozen=True)
 class ToolBudgets:
     read_entity: int = 30
     search: int = 20
-    list_pending: int = 50  # cheap nav, generous
+    list_pending: int = 50
     list_sections: int = 50
     recent_changes: int = 3
     add_entry: int = 12

@@ -83,7 +83,7 @@ def _row_counts(path: Path) -> dict[str, int]:
         return {
             table: int(
                 conn.execute(
-                    f'SELECT COUNT(*) FROM "{table}"'  # nosec B608 - a table constant
+                    f'SELECT COUNT(*) FROM "{table}"'
                 ).fetchone()[0]
             )
             for table in _COUNTED_TABLES
@@ -253,10 +253,7 @@ def _prepare_mastery_v2_root(learning_root: Path) -> Path:
                     archive_json_dir,
                 )
 
-            # Import directly through the store boundary so migration never
-            # duplicates the schema or aggregate serialization rules.  Each
-            # source is archived before it is read into V2 and remains live
-            # until every import and the manifest have committed.
+
             if live_json:
                 from chiron.learning.storage import LearningStore
 
@@ -297,8 +294,7 @@ def _prepare_mastery_v2_root(learning_root: Path) -> Path:
                 legacy_json_count,
             )
 
-            # Archive + target + manifest are durable. Remove only the exact
-            # V1 artifacts, then atomically publish the completed archive.
+
             legacy_db.unlink(missing_ok=True)
             (root / f"{_V1_DB_NAME}-wal").unlink(missing_ok=True)
             (root / f"{_V1_DB_NAME}-shm").unlink(missing_ok=True)

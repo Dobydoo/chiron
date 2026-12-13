@@ -50,7 +50,7 @@ class LightRagServerClient:
         headers = {"Accept": "application/json"}
         if self._config.api_key:
             # LightRAG server authenticates with an ``X-API-Key`` header
-            # (its ``LIGHTRAG_API_KEY``); absent when the server runs open.
+
             headers["X-API-Key"] = self._config.api_key
         return httpx.AsyncClient(
             base_url=self._config.base_url,
@@ -75,7 +75,6 @@ class LightRagServerClient:
             raise LightRagServerAPIError(f"LightRAG server returned unexpected payload: {data!r}")
         return data
 
-    # ----- retrieval ------------------------------------------------------
 
     async def query_context(self, query: str, mode: str) -> dict[str, Any]:
         """Retrieve grounded context for ``query`` without server-side generation.
@@ -95,7 +94,6 @@ class LightRagServerClient:
         sources = _sources_from_references(data.get("references"))
         return {"content": content, "sources": sources}
 
-    # ----- probing --------------------------------------------------------
 
     async def auth_status(self) -> dict[str, Any]:
         """Fetch ``/auth-status`` (no credentials) to probe reachability.

@@ -61,8 +61,8 @@ class GrokBackend(SubagentBackend):
         ok, version = await probe_version([self.cli_command, "--version"])
         detail = "" if ok else not_found_detail(version, _NOT_FOUND_DETAIL)
         if ok:
-            # Several unrelated packages also install a binary named `grok`.
-            # Version alone cannot establish the headless protocol we consume.
+
+
             help_ok, help_text = await probe_version([self.cli_command, "--help"])
             ok = help_ok and all(
                 flag in help_text
@@ -95,8 +95,8 @@ class GrokBackend(SubagentBackend):
             "streaming-json",
             "--permission-mode",
             config.permission_mode or "dontAsk",
-            # Keep session context, but do not mix independent Chiron chats
-            # through Grok's cross-session memory.
+
+
             "--no-memory",
             "--verbatim",
         ]
@@ -109,7 +109,7 @@ class GrokBackend(SubagentBackend):
         if session_id:
             cmd += ["--resume", session_id]
         cmd += list(config.extra_args)
-        # Equals form keeps a prompt beginning with '-' a value, not a flag.
+
         cmd.append(f"--single={question}")
         return cmd
 
@@ -159,15 +159,15 @@ class GrokBackend(SubagentBackend):
                     event = json.loads(line)
                 except (ValueError, TypeError):
                     if line.strip():
-                        # Do not echo malformed frames: they may contain a
-                        # truncated thought or other private protocol payload.
+
+
                         await fail("Grok CLI emitted invalid streaming JSON.")
                     continue
                 if not isinstance(event, dict):
                     await fail("Grok CLI emitted an invalid streaming event.")
                     continue
                 await self._handle_event(event, result, state, emit, fail)
-        except Exception as exc:  # cancellation propagates to the process cleanup
+        except Exception as exc:
             logger.warning("grok consult failed: %s", exc)
             await fail(str(exc))
 
@@ -209,13 +209,13 @@ class GrokBackend(SubagentBackend):
             )
             return
         if etype in ("tool_call", "tool_call_update"):
-            # A preamble before a tool is not the final answer to the consult.
+
             if etype == "tool_call":
                 state.new_text_block = True
                 result.final_text = ""
             tool_id = str(event.get("toolCallId") or "")
-            # Updates are sparse, and the UI replaces a merged row in full.
-            # Retain the name and input when later frames only carry output.
+
+
             tool = state.tools.setdefault(tool_id, {}) if tool_id else {}
             tool.update({key: value for key, value in event.items() if value is not None})
             name = str(tool.get("toolName") or tool.get("title") or "Tool")
@@ -246,7 +246,7 @@ class GrokBackend(SubagentBackend):
         if etype == "error":
             await fail(truncate_field(str(event.get("message") or "Grok CLI error")))
             return
-        # New protocol events are visible by type, without exposing unknown
-        # payloads (which can include internal reasoning or opaque signatures).
+
+
         if etype:
             await emit(EVENT_LOG, f"Grok CLI: {etype}", {"type": etype})

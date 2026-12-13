@@ -25,8 +25,7 @@ from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, T
 
 logger = logging.getLogger(__name__)
 
-# Tool names mounted together when an Obsidian turn is active. Single source of
-# truth so the mount policy and the registration list can't disagree.
+
 OBSIDIAN_TOOL_NAMES: tuple[str, ...] = (
     "obsidian_search",
     "obsidian_read",
@@ -93,10 +92,8 @@ class _ObsidianTool(BaseTool):
         except vault_ops.VaultError as exc:
             return _err(str(exc))
         except Exception as exc:
-            # A tool failure the model cannot see is one it cannot route around:
-            # an opaque "unknown error" sent it inventing workarounds for a
-            # cause it had no information about. Name the cause for the model
-            # and keep the traceback for the operator.
+
+
             name = self.get_definition().name
             logger.exception("Obsidian tool %s failed", name)
             return _err(f"{name} failed: {type(exc).__name__}: {exc}")

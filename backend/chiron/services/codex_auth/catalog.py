@@ -151,8 +151,8 @@ class CodexModelCatalog:
         previous_version = (
             account_cache.client_version if account_cache else None
         ) or CODEX_CLIENT_VERSION
-        # A credential rotation preserves only the account's successful version,
-        # never its previous generation's model data, freshness or validator.
+
+
         cache = (
             account_cache
             if account_cache is not None
@@ -169,9 +169,9 @@ class CodexModelCatalog:
         try:
             return await self._fetch(credentials, cache, now, account_hash, client_version, force)
         except CodexAuthError as exc:
-            # Only explicit version rejection or incompatible catalog structure
+
             # can justify a single retry. Auth, rate limits and transport/security
-            # failures must retain their own meaning.
+
             if client_version == previous_version or exc.code not in {
                 "catalog_version_unsupported",
                 "catalog_invalid",

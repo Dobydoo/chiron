@@ -12,7 +12,7 @@ from email.utils import parsedate_to_datetime
 import logging
 import math
 
-# Import unified exceptions from exceptions.py
+
 from .exceptions import (
     LLMAPIError,
     LLMAuthenticationError,
@@ -161,7 +161,7 @@ def map_error(exc: Exception, provider: str | None = None) -> LLMError:
             exc.provider = provider
         return exc
 
-    # Heuristic check for status codes before rules
+
     status_code = getattr(exc, "status_code", None)
     if status_code == 401:
         return LLMAuthenticationError(str(exc), provider=provider)

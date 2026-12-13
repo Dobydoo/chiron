@@ -38,10 +38,10 @@ class TexChunker:
             if model:
                 self.encoder = tiktoken.encoding_for_model(model)
             else:
-                # Use cl100k_base as default encoding if no model specified
+
                 self.encoder = tiktoken.get_encoding("cl100k_base")
         except Exception:
-            # If model not supported, use cl100k_base (GPT-4 encoding)
+
             self.encoder = tiktoken.get_encoding("cl100k_base")
 
     def estimate_tokens(self, text: str) -> int:
@@ -55,12 +55,12 @@ class TexChunker:
             Token count
         """
         try:
-            # Clean text: remove overly long repeated characters (may cause token explosion)
+
             cleaned_text = self._clean_text(text)
             tokens = self.encoder.encode(cleaned_text)
             return len(tokens)
         except Exception as e:
-            # If encoding fails, use rough estimate: 1 token ≈ 4 chars
+
             print(f"  ⚠️ Token estimation failed, using rough estimate: {e!s}")
             return len(text) // 4
 
@@ -73,14 +73,14 @@ class TexChunker:
         """
         import re
 
-        # Remove overly long repeated characters (e.g., consecutive spaces, newlines, etc.)
+
         text = re.sub(r"(\s)\1{100,}", r"\1" * 10, text)
 
-        # Remove overly long single lines (may be erroneous data)
+
         lines = text.split("\n")
         cleaned_lines = []
         for line in lines:
-            if len(line) > 10000:  # Single line over 10k characters, may be problematic
+            if len(line) > 10000:
                 print(f"  ⚠️ Detected overly long line ({len(line)} characters), truncating")
                 line = line[:10000] + "...[truncated]"
             cleaned_lines.append(line)
@@ -108,7 +108,7 @@ class TexChunker:
         """
         total_tokens = self.estimate_tokens(tex_content)
 
-        # If total length doesn't exceed max_tokens, return directly
+
         if total_tokens <= max_tokens:
             return [tex_content]
 
@@ -117,10 +117,10 @@ class TexChunker:
             f"  File character count: {len(tex_content):,}, line count: {len(tex_content.splitlines()):,}"
         )
 
-        # 1. Try splitting by sections
+
         sections = self._split_by_sections(tex_content)
 
-        # 2. Merge sections into chunks
+
         chunks = []
         current_chunk = ""
         current_tokens = 0
@@ -129,25 +129,25 @@ class TexChunker:
             section_tokens = self.estimate_tokens(section)
 
             if section_tokens > max_tokens:
-                # Single section too long, need further splitting
+
                 if current_chunk:
                     chunks.append(current_chunk)
                     current_chunk = ""
                     current_tokens = 0
 
-                # Split overly long section by paragraphs
+
                 sub_chunks = self._split_by_paragraphs(section, max_tokens, overlap)
                 chunks.extend(sub_chunks)
-            # Check if can merge into current chunk
+
             elif current_tokens + section_tokens <= max_tokens:
                 current_chunk += section
                 current_tokens += section_tokens
             else:
-                # Save current chunk, start new chunk
+
                 if current_chunk:
                     chunks.append(current_chunk)
 
-                # Add overlap (take part from end of current chunk)
+
                 if chunks and overlap > 0:
                     overlap_text = self._get_overlap_text(chunks[-1], overlap)
                     current_chunk = overlap_text + section
@@ -156,7 +156,7 @@ class TexChunker:
                     current_chunk = section
                     current_tokens = section_tokens
 
-        # Save last chunk
+
         if current_chunk:
             chunks.append(current_chunk)
 
@@ -175,26 +175,26 @@ class TexChunker:
         Returns:
             List of sections
         """
-        # Regex match section markers
+
         pattern = r"(\\(?:sub)*section\{[^}]*\})"
 
-        # Split text
+
         parts = re.split(pattern, tex_content)
 
         if len(parts) <= 1:
-            # No section markers found, split by paragraphs
+
             return self._split_by_paragraphs(tex_content, max_tokens=10000, overlap=0)
 
-        # Recombine: merge section markers and content
+
         sections = []
         for i in range(1, len(parts), 2):
             if i < len(parts):
-                section = parts[i]  # Section marker
+                section = parts[i]
                 if i + 1 < len(parts):
-                    section += parts[i + 1]  # Section content
+                    section += parts[i + 1]
                 sections.append(section)
 
-        # Add preamble part (first element)
+
         if parts[0].strip():
             sections.insert(0, parts[0])
 
@@ -212,7 +212,7 @@ class TexChunker:
         Returns:
             List of paragraph chunks
         """
-        # Split paragraphs by double newlines
+
         paragraphs = re.split(r"\n\n+", text)
 
         chunks = []
@@ -223,13 +223,13 @@ class TexChunker:
             para_tokens = self.estimate_tokens(para)
 
             if para_tokens > max_tokens:
-                # Single paragraph too long, split by sentences
+
                 if current_chunk:
                     chunks.append(current_chunk)
                     current_chunk = ""
                     current_tokens = 0
 
-                # Split by sentences (simple method: split by periods)
+
                 sentences = re.split(r"(?<=[.!?])\s+", para)
                 for sentence in sentences:
                     sentence_tokens = self.estimate_tokens(sentence)
@@ -241,16 +241,16 @@ class TexChunker:
                             chunks.append(current_chunk)
                         current_chunk = sentence + " "
                         current_tokens = sentence_tokens
-            # Check if can merge
+
             elif current_tokens + para_tokens <= max_tokens:
                 current_chunk += para + "\n\n"
                 current_tokens += para_tokens
             else:
-                # Save current chunk
+
                 if current_chunk:
                     chunks.append(current_chunk)
 
-                # Add overlap
+
                 if chunks and overlap > 0:
                     overlap_text = self._get_overlap_text(chunks[-1], overlap)
                     current_chunk = overlap_text + para + "\n\n"
@@ -259,7 +259,7 @@ class TexChunker:
                     current_chunk = para + "\n\n"
                     current_tokens = para_tokens
 
-        # Save last chunk
+
         if current_chunk:
             chunks.append(current_chunk)
 
@@ -276,10 +276,10 @@ class TexChunker:
         Returns:
             Overlap text
         """
-        # Encode entire chunk
+
         tokens = self.encoder.encode(previous_chunk)
 
-        # Take last overlap_tokens tokens
+
         if len(tokens) <= overlap_tokens:
             return previous_chunk
 
@@ -289,13 +289,11 @@ class TexChunker:
         return overlap_text
 
 
-# ========== Usage Example ==========
-
 if __name__ == "__main__":
-    # Create chunking tool
+
     chunker = TexChunker(model="gpt-4o")
 
-    # Test text
+
     test_tex = r"""
 \section{Introduction}
 This is the introduction section with some content that is moderately long.
@@ -326,11 +324,11 @@ We conducted extensive experiments on multiple datasets.
 The results demonstrate the effectiveness of our approach.
     """
 
-    # Estimate tokens
+
     total_tokens = chunker.estimate_tokens(test_tex)
     print(f"Total tokens: {total_tokens}")
 
-    # Chunk (set smaller max_tokens for demonstration)
+
     chunks = chunker.split_tex_into_chunks(tex_content=test_tex, max_tokens=200, overlap=50)
 
     print(f"\nChunking result: {len(chunks)} chunks\n")

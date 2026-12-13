@@ -211,10 +211,9 @@ async def _migrate_workspaces(path: str, workspace_id: str | None = None) -> dic
                 return await asyncio.to_thread(service.migrate_root, path)
             return await asyncio.to_thread(service.migrate_workspace, workspace_id, path)
 
-    # A disconnected browser must not abandon a copy midway or release the
-    # migration guard while its worker is still copying files.
+
     task = asyncio.create_task(perform())
-    # Retrieve a late error even if the requesting client has disconnected.
+
     task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
     try:
         return await asyncio.shield(task)
@@ -283,8 +282,7 @@ async def update_registered_workspace(workspace_id: str, payload: UpdateWorkspac
         from chiron.services.workspace.activity import data_activity
         from chiron.services.workspace.data_migration import assert_no_pending_recovery
 
-        # Instruction edits are atomic metadata updates. A running turn owns
-        # its admitted snapshot, so these edits can coexist with its data lease.
+
         changes = payload.model_dump(exclude_unset=True)
         with data_activity(exclusive=set(changes) != {"instructions"}):
             assert_no_pending_recovery(reject_unreadable=True)
@@ -379,8 +377,8 @@ async def read_workspace_item(
             "ETag": f'"{item.sha256}"',
             "Cache-Control": "private, max-age=31536000, immutable",
             "X-Content-Type-Options": "nosniff",
-            # Presented files are user/model-controlled. Opening an HTML or
-            # SVG snapshot directly on the app origin must never execute it
+
+
             # with access to Chiron's authenticated origin.
             "Content-Security-Policy": (
                 "sandbox; default-src 'none'; img-src data: blob:; "

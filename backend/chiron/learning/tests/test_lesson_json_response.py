@@ -49,9 +49,9 @@ def test_a_complete_reply_keeps_tags_inside_its_strings():
     [
         "",
         "I cannot help with that.",
-        '{"queries": ["membrane", "lip',  # truncated by the token budget
-        '{"sources": [{"id": 1}, {"id": 2}, {"id"',  # never a nested fragment
-        '<think>Still reasoning, maybe {"queries": ["draft"]}',  # cut off mid-thought
+        '{"queries": ["membrane", "lip',
+        '{"sources": [{"id": 1}, {"id": 2}, {"id"',
+        '<think>Still reasoning, maybe {"queries": ["draft"]}',
     ],
     ids=["empty", "prose", "truncated", "truncated-nested", "unclosed-think"],
 )
@@ -76,7 +76,7 @@ def test_ask_retries_once_with_reasoning_turned_down(monkeypatch):
     async def complete(**kwargs):
         efforts.append(kwargs["config"].reasoning_effort)
         assert kwargs["max_tokens"] == 8192
-        # The first reply spent its budget thinking and returned no answer.
+
         return "<think>Considering the objective" if len(efforts) == 1 else '{"queries": ["a"]}'
 
     monkeypatch.setattr("chiron.services.llm.factory.complete_with_config", complete)

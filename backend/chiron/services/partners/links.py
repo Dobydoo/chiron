@@ -30,7 +30,7 @@ from typing import Any
 from chiron.partners.config.paths import get_partner_dir
 from chiron.services.file_io import atomic_write_json
 
-# Unambiguous when read aloud or retyped: no O/0, I/1, or similar look-alikes.
+
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _CODE_LENGTH = 6
 _CODE_TTL = timedelta(minutes=15)

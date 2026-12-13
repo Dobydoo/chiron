@@ -74,9 +74,6 @@ def _cache_key(
     return f"{workspace_id}\0{material_id}\0{_locator_bucket(locator)}\0{transcript_length}"
 
 
-# -- Material -----------------------------------------------------------------
-
-
 @dataclass(frozen=True, slots=True)
 class _Material:
     material_id: str
@@ -190,9 +187,6 @@ async def _collect(
         transcript=transcript,
         transcript_length=transcript_length,
     )
-
-
-# -- Generation ---------------------------------------------------------------
 
 
 _SYSTEM_EN = """You write exactly ONE question a learner could ask their tutor right now while reading.
@@ -379,9 +373,9 @@ def _sanitize(raw: str, language: str, last_answer: str = "") -> str:
         return ""
     if text.count("?") + text.count("？") != 1:
         return ""
-    # One clause of set-up before the question is normal ("In section 2 the
+
     # author drops the assumption. Why is that allowed?"); two finished
-    # sentences before it means the model answered and then asked.
+
     if len(re.findall(r"[.!。！](?:\s|$)", text[:-1])) > 1:
         return ""
 
@@ -389,11 +383,8 @@ def _sanitize(raw: str, language: str, last_answer: str = "") -> str:
     limit = _MAX_HINT_CHARS["zh" if zh else "en"]
     if len(text) > limit:
         return ""
-    # Deliberately NOT requiring a first-person pronoun. "In the learner's own
-    # voice" is about stance, not grammar: "为什么说当前的系统是「断裂」的？" is
-    # exactly what a student asks, and demanding a 我 in it would force the
-    # stilted "我想问……" instead. Requiring the pronoun rejected essentially
-    # every real generation, which made this whole feature silently dead.
+
+
     if (_META_ZH if zh else _META_EN).search(text):
         return ""
     if (_ANSWER_ZH if zh else _ANSWER_EN).search(text):
@@ -451,9 +442,6 @@ async def _generate(material: _Material) -> AskHint:
     )
 
 
-# -- Public API ---------------------------------------------------------------
-
-
 async def get_ask_hint(
     workspace_id: str,
     session_id: str = "",
@@ -469,8 +457,7 @@ async def get_ask_hint(
     if not material:
         return AskHint(hint="", material_id="", generated_at=time.time()).to_dict()
 
-    # A selection describes a one-off reading moment. It bypasses the cache and
-    # single-flight map so neither its text nor its generated question persists.
+
     if material.selection:
         try:
             return (await _generate(material)).to_dict()

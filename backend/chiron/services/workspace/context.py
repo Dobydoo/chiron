@@ -72,8 +72,8 @@ def resolve_workspace_scope(workspace_id: str | None = None) -> WorkspaceScope:
     workspace_id = str(workspace_id or "").strip()
     if not workspace_id or workspace_id == service._builtin_id("general"):
         return WorkspaceScope("", base.workspace_root, base.get_workspace_dir())
-    # Catalog resolution checks owner and kind. A session/system folder is
-    # never an application data scope, even if its id is known to the caller.
+
+
     binding = service.validate_chat_binding(workspace_id, existing=True)
     row = next(row for row in service._catalog() if row["workspace_id"] == workspace_id)
     if row["kind"] != "workspace":
@@ -106,7 +106,7 @@ class WorkspacePathService(PathService):
 
     def __init__(self, account: PathService, scope: WorkspaceScope):
         private_root = scope.content_root / ".chiron" / "data"
-        # Refuse redirected private stores before PathService resolves them.
+
         for candidate in (
             scope.content_root / ".chiron",
             private_root,
@@ -127,8 +127,8 @@ class WorkspacePathService(PathService):
         return self.account.get_settings_dir()
 
     def get_runtime_state_dir(self) -> Path:
-        # Coordination/configuration state is account-owned. Individual
-        # feature stores and session DBs use the private workspace data tree.
+
+
         return self.account.get_runtime_state_dir()
 
     def get_memory_dir(self) -> Path:
@@ -148,8 +148,8 @@ def scoped_path_service(account: PathService) -> PathService:
     if scope is None or not scope.workspace_id:
         return account
     if account.workspace_root != scope.account_root:
-        # Nested explicit user contexts must not inherit the parent's data
-        # scope. Never silently route a mismatched identity to another root.
+
+
         raise WorkspaceError("The workspace belongs to a different account context.")
     from chiron.services.workspace import get_content_workspace_service
 

@@ -9,8 +9,7 @@ from chiron.services.prompt.language import normalize_language
 
 _AUTO_LANGUAGE = "auto"
 
-# Only phrased requests are treated as explicit language selection. Merely
-# mentioning "Japanese history" must not force a Japanese book.
+
 _LANGUAGE_CUES: tuple[tuple[str, str], ...] = (
     ("zh-tw", r"(?:繁體中文|正體中文|traditional\s+chinese)"),
     ("zh", r"(?:用(?:简体中文|中文|汉语)|以(?:中文|汉语)|in\s+chinese|in\s+mandarin)"),
@@ -68,8 +67,7 @@ def _script_language(user_intent: str) -> str | None:
         ):
             counts["han"] += 1
 
-    # Han characters are ambiguous between Chinese and Japanese. Kana resolves
-    # that ambiguity; Kanji-only Japanese remains intentionally conservative.
+
     if counts["kana"]:
         return "ja"
     if counts["hangul"] > max(counts["latin"], counts["han"], counts["cyrillic"]):

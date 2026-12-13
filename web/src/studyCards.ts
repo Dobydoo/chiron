@@ -1,8 +1,5 @@
-// Rotating cards for the Chat empty state: one random tip, fun fact,
-// or quote about learning, knowledge, self-improvement, and
-// motivation. Fully local and curated — nothing is fetched. Quotes
-// are real, widely documented attributions; facts are established
-// learning/brain science, phrased conservatively. Indonesian quote
+
+
 // texts are translations of the English originals (same authors).
 import type { Lang } from './i18n'
 
@@ -106,8 +103,6 @@ function pool(lang: Lang): Insight[] {
   ]
 }
 
-// One random card; pass the current one to avoid an immediate repeat
-// when the user hits "shuffle".
 export function pickInsight(lang: Lang, avoid?: Insight | null): Insight {
   const items = pool(lang)
   let next = items[Math.floor(Math.random() * items.length)]

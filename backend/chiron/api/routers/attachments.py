@@ -52,9 +52,8 @@ async def get_attachment(
     """
     store = get_attachment_store()
     if not isinstance(store, LocalDiskAttachmentStore):
-        # Future remote backends should issue a redirect to the signed URL
-        # here. Local-disk is the only backend today, so this branch just
-        # guards against an unexpected configuration.
+
+
         raise HTTPException(status_code=501, detail="Attachment backend not servable")
 
     target = store.resolve_path(
@@ -69,11 +68,10 @@ async def get_attachment(
     if not media_type:
         media_type = "application/octet-stream"
 
-    # ``inline`` lets the browser preview the file when possible while still
-    # honouring the suggested filename for the drawer's download action.
+
     headers = {
         "Content-Disposition": _content_disposition(target.name),
-        # User-uploaded data; do not let intermediaries cache it.
+
         "Cache-Control": "private, max-age=0, must-revalidate",
     }
     return FileResponse(path=str(target), media_type=media_type, headers=headers)

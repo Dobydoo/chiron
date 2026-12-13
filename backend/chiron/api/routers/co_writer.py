@@ -16,7 +16,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-# ``docx_converter`` imports python-docx lazily, so this stays import-cheap.
+
 from chiron.co_writer.docx_converter import (
     DocxConversionError,
     docx_to_markdown,
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 router = APIRouter()
 
-# Initialize logger with config
+
 config = load_config_with_main("main.yaml", PROJECT_ROOT)
 log_dir = config.get("paths", {}).get("user_log_dir") or config.get("logging", {}).get("log_dir")
 logger = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ _edit_agent: "EditAgent | None" = None
 
 
 def _current_language() -> str:
-    # Prefer UI settings, fall back to main.yaml system.language
+
     return get_response_language(default=config.get("system", {}).get("language", "en"))
 
 
@@ -67,7 +67,7 @@ def get_edit_agent() -> EditAgent:
     lang = _current_language()
     if _edit_agent is None or getattr(_edit_agent, "language", None) != lang:
         _edit_agent = EditAgent(language=lang)
-    # Refresh config to pick up any changes from Settings
+
     _edit_agent.refresh_config()
     return _edit_agent
 
@@ -144,16 +144,14 @@ def _selected_edit_agent(
 
     _, token = activate_llm_selection(llm_selection)
     try:
-        # A selected model gets its own agent so concurrent edits cannot race
-        # through the shared singleton's mutable api_key/model attributes.
+
+
         agent = EditAgent(language=language) if llm_selection else get_edit_agent()
         yield agent
     finally:
         reset_llm_selection(token)
 
 
-# Generous ceilings — they exist to stop runaway payloads (OOM / surprise
-# LLM bills), not to constrain normal documents.
 _MAX_DOC_CHARS = 600_000
 _MAX_SELECTION_CHARS = 120_000
 _MAX_INSTRUCTION_CHARS = 10_000
@@ -341,8 +339,8 @@ async def _run_react_edit(
     operation_id = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:6]
 
     with _selected_edit_agent(llm_selection, language=language) as agent:
-        # Optional reference retrieval before the edit. Each tool degrades to a
-        # plain edit on failure — retrieval must never block the user's edit.
+
+
         query = instruction or selected_text[:400]
         context_blocks: list[str] = []
         tools_used: list[str] = []
@@ -354,7 +352,7 @@ async def _run_react_edit(
             if tool == "rag" and not kb_name:
                 continue
             if tool == "rag" and pageindex_source:
-                # The edit loop below receives PageIndex tools directly.
+
                 continue
             if stream is not None:
                 await stream.tool_call(
@@ -523,7 +521,7 @@ async def edit_text(request: EditRequest):
     from chiron.co_writer.edit_agent import print_stats
 
     try:
-        # Get agent with refreshed LLM configuration from Settings
+
         with _selected_edit_agent(
             _validated_llm_selection(request.llm_selection),
             language=_current_language(),
@@ -536,7 +534,7 @@ async def edit_text(request: EditRequest):
                 kb_name=request.kb_name,
             )
 
-        # Print token stats
+
         print_stats()
 
         return result
@@ -583,14 +581,14 @@ async def auto_mark_text(request: AutoMarkRequest):
     from chiron.co_writer.edit_agent import print_stats
 
     try:
-        # Get agent with refreshed LLM configuration from Settings
+
         with _selected_edit_agent(
             _validated_llm_selection(request.llm_selection),
             language=_current_language(),
         ) as agent:
             result = await agent.auto_mark(text=request.text)
 
-        # Print token stats
+
         print_stats()
 
         return result
@@ -636,7 +634,7 @@ async def get_tool_call(operation_id: str):
     from chiron.co_writer.edit_agent import tool_calls_dir
 
     try:
-        # Find matching file
+
         for filepath in tool_calls_dir().glob(f"{operation_id}_*.json"):
             with open(filepath, encoding="utf-8") as f:
                 return json.load(f)
@@ -647,12 +645,6 @@ async def get_tool_call(operation_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Document CRUD (multi-project Co-Writer)
-# ─────────────────────────────────────────────────────────────────────────────
-
-# Storage builds paths as `documents/doc_{doc_id}`; an unvalidated id like
-# "a/../../x" would escape the documents root (and DELETE runs rmtree).
 _DOC_ID_RE = re.compile(r"^[0-9a-f]{8,32}$")
 
 
@@ -925,7 +917,7 @@ async def note_suggestions(doc_id: str):
                     ),
                 )
             except (WorkspaceError, ValueError):
-                # An unavailable file must not hide the rest of the review queue.
+
                 pass
     return {"suggestions": suggestions}
 
@@ -1035,7 +1027,7 @@ async def append_note_clip(doc_id: str, request: ClipRequest):
         if doc is None:
             raise HTTPException(status_code=404, detail="Page not found")
         if doc.blocks is None and doc.content.strip():
-            # Preserve legacy Markdown opaquely until the browser migrates it.
+
             doc.content += f"\n\n## {request.title}\n\n{request.markdown}" + (
                 f"\n\n[Source]({request.source_url})" if request.source_url else ""
             )
@@ -1140,8 +1132,6 @@ async def create_note_suggestion(doc_id: str, request: CreateSuggestionRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-
-# ── Threads: conversations held at a line of the page ───────────────────────
 
 _SESSION_ID_RE = r"^[A-Za-z0-9_.:-]{1,128}$"
 

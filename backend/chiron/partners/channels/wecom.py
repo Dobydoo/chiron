@@ -27,7 +27,6 @@ class WecomConfig(DeliveryOverrides):
     welcome_message: str = ""
 
 
-# Message type display mapping
 MSG_TYPE_MAP = {
     "image": "[image]",
     "voice": "[voice]",
@@ -61,7 +60,7 @@ class WecomChannel(BaseChannel):
         self._client: Any = None
         self._processed_message_ids: OrderedDict[str, None] = OrderedDict()
         self._generate_req_id = None
-        # Store frame headers for each chat to enable replies (LRU-bounded)
+
         self._chat_frames: OrderedDict[str, Any] = OrderedDict()
 
     async def start(self) -> None:
@@ -90,16 +89,16 @@ class WecomChannel(BaseChannel):
         self._running = True
         self._generate_req_id = generate_req_id
 
-        # Create WebSocket client
+
         self._client = WSClient(
             self.config.bot_id,
             self.config.secret,
             reconnect_interval=1000,
-            max_reconnect_attempts=-1,  # Infinite reconnect
+            max_reconnect_attempts=-1,
             heartbeat_interval=30000,
         )
 
-        # Register event handlers
+
         self._client.on("connected", self._on_connected)
         self._client.on("authenticated", self._on_authenticated)
         self._client.on("disconnected", self._on_disconnected)
@@ -114,10 +113,10 @@ class WecomChannel(BaseChannel):
         logger.info("WeCom bot starting with WebSocket long connection")
         logger.info("No public IP required - using WebSocket to receive events")
 
-        # Connect
+
         await self._client.connect()
 
-        # Keep running until stopped
+
         while self._running:
             await asyncio.sleep(1)
 
@@ -210,28 +209,27 @@ class WecomChannel(BaseChannel):
             if not body:
                 return
 
-            # Extract message info
+
             msg_id = body.get("msgid", "")
             if not msg_id:
                 msg_id = f"{body.get('chatid', '')}_{body.get('sendertime', '')}"
 
-            # Deduplication check
+
             if msg_id in self._processed_message_ids:
                 return
             self._processed_message_ids[msg_id] = None
 
-            # Trim cache
+
             while len(self._processed_message_ids) > 1000:
                 self._processed_message_ids.popitem(last=False)
 
-            # Extract sender info from "from" field (SDK format)
+
             from_info = body.get("from", {})
             sender_id = (
                 from_info.get("userid", "unknown") if isinstance(from_info, dict) else "unknown"
             )
 
-            # For single chat, chatid is the sender's userid
-            # For group chat, chatid is provided in body
+
             chat_type = body.get("chattype", "single")
             chat_id = body.get("chatid", sender_id)
 
@@ -259,7 +257,7 @@ class WecomChannel(BaseChannel):
 
             elif msg_type == "voice":
                 voice_info = body.get("voice", {})
-                # Voice message already contains transcribed content from WeCom
+
                 voice_content = voice_info.get("content", "")
                 if voice_content:
                     content_parts.append(f"[voice] {voice_content}")
@@ -284,7 +282,7 @@ class WecomChannel(BaseChannel):
                     content_parts.append(f"[file: {file_name}: download failed]")
 
             elif msg_type == "mixed":
-                # Mixed content contains multiple message items
+
                 msg_items = body.get("mixed", {}).get("item", [])
                 for item in msg_items:
                     item_type = item.get("type", "")
@@ -303,16 +301,15 @@ class WecomChannel(BaseChannel):
             if not content:
                 return
 
-            # Store frame for this chat to enable replies
+
             self._chat_frames[chat_id] = frame
             self._chat_frames.move_to_end(chat_id)
 
-            # Trim cache
+
             while len(self._chat_frames) > 1000:
                 self._chat_frames.popitem(last=False)
 
-            # Forward to message bus
-            # Note: media paths are included in content for broader model compatibility
+
             await self._handle_message(
                 sender_id=sender_id,
                 chat_id=chat_id,
@@ -378,16 +375,16 @@ class WecomChannel(BaseChannel):
             logger.warning("WeCom request id generator not initialized")
             return
 
-        # Get the stored frame for this chat
+
         frame = self._chat_frames.get(msg.chat_id)
         if not frame:
             logger.warning("No frame found for chat {}, cannot reply", msg.chat_id)
             return
 
-        # Use streaming reply for better UX
+
         stream_id = self._generate_req_id("stream")
 
-        # Send as streaming message with finish=True
+
         await self._client.reply_stream(
             frame,
             stream_id,

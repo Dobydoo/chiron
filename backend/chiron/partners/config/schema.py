@@ -46,5 +46,5 @@ class ChannelsConfig(Base):
 
     model_config = ConfigDict(extra="allow")
 
-    # Outbound delivery failures retry with exponential backoff (1s/2s/4s…).
+
     send_max_retries: int = 3

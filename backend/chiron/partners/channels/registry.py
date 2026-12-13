@@ -84,7 +84,7 @@ def discover_all_with_errors() -> tuple[dict[str, type[BaseChannel]], dict[str, 
         try:
             builtin[modname] = load_channel_class(modname)
         except NotAChannelModule:
-            continue  # A helper module, not a channel — never surface it.
+            continue
         except ImportError as e:
             errors[modname] = str(e)
             logger.debug("Skipping built-in channel '{}': {}", modname, e)

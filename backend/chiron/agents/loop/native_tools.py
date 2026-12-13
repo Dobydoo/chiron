@@ -21,7 +21,7 @@ def tool_runtime(pipeline: Any, context: Any, specs: list[dict]) -> dict[str, di
         }:
             continue
         defaults = pipeline._augment_tool_kwargs(name, {}, context)
-        # Preserve custom capability augmentation through its existing adapter.
+
         allowed = (
             {"context"}
             if name in {"reason", "brainstorm"}

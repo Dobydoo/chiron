@@ -56,7 +56,7 @@ class FileTypeRouter:
     PARSER_EXTENSIONS = PDF_EXTENSIONS | OFFICE_EXTENSIONS | EPUB_EXTENSIONS
 
     TEXT_EXTENSIONS = {
-        # Plain text & docs
+
         ".txt",
         ".text",
         ".log",
@@ -65,7 +65,7 @@ class FileTypeRouter:
         ".mdx",
         ".rst",
         ".asciidoc",
-        # Data / config
+
         ".json",
         ".jsonc",
         ".json5",
@@ -79,11 +79,11 @@ class FileTypeRouter:
         ".conf",
         ".env",
         ".properties",
-        # Typesetting
+
         ".tex",
         ".latex",
         ".bib",
-        # JavaScript / TypeScript family
+
         ".js",
         ".mjs",
         ".cjs",
@@ -92,19 +92,19 @@ class FileTypeRouter:
         ".cts",
         ".jsx",
         ".tsx",
-        # Web frameworks
+
         ".vue",
         ".svelte",
-        # Python
+
         ".py",
-        # JVM languages
+
         ".java",
         ".kt",
         ".kts",
         ".scala",
         ".groovy",
         ".gradle",
-        # Systems languages
+
         ".c",
         ".h",
         ".cpp",
@@ -118,11 +118,11 @@ class FileTypeRouter:
         ".rs",
         ".zig",
         ".nim",
-        # Apple platforms
+
         ".swift",
         ".m",
         ".mm",
-        # Scripting
+
         ".rb",
         ".php",
         ".pl",
@@ -131,7 +131,7 @@ class FileTypeRouter:
         ".r",
         ".jl",
         ".dart",
-        # Functional
+
         ".hs",
         ".clj",
         ".cljs",
@@ -147,7 +147,7 @@ class FileTypeRouter:
         ".lsp",
         ".scm",
         ".rkt",
-        # Web markup / styles
+
         ".html",
         ".htm",
         ".xml",
@@ -156,21 +156,21 @@ class FileTypeRouter:
         ".scss",
         ".sass",
         ".less",
-        # Smart contracts
+
         ".sol",
-        # Shells / editors
+
         ".sh",
         ".bash",
         ".zsh",
         ".fish",
         ".ps1",
         ".vim",
-        # Query / IDL
+
         ".sql",
         ".graphql",
         ".gql",
         ".proto",
-        # Build / infra
+
         ".cmake",
         ".mk",
         ".tf",
@@ -201,8 +201,8 @@ class FileTypeRouter:
         elif ext in cls.IMAGE_EXTENSIONS:
             return DocumentType.IMAGE
         elif ext in cls.get_parser_extensions():
-            # Formats added by optional rich parsers, such as OpenDocument,
-            # legacy Office, mail, archives, audio/video and scientific data.
+
+
             return DocumentType.DOCUMENT
         else:
             if cls._is_text_file(file_path):
@@ -221,7 +221,7 @@ class FileTypeRouter:
                     return False
                 decoder = codecs.getincrementaldecoder("utf-8")()
                 decoder.decode(chunk, final=False)
-                # Finish only a code point cut by the sample, never ignore bad bytes.
+
                 while decoder.getstate()[0]:
                     extra = f.read(1)
                     decoder.decode(extra, final=not extra)

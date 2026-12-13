@@ -8,15 +8,13 @@ from chiron.core.context import UnifiedContext
 
 PARTNER_AUTHORING_CAPABILITY_NAME = "partner_authoring"
 
-# The action has to lead into the Partner object within one clause. Matching the two words
-# anywhere in the message fired on turns that only mention a Partner ("I want to file an issue
-# about the Partner bug"), and finish_instruction then forces a draft the user never asked for.
+
 _ZH_ACTION = (
     r"(?:创建|新建|生成|设计|定制|帮我做|帮我建|做一个|来一个|来个|加一个"
     r"|(?:想要|需要)(?:一个|一位|个|位))"
 )
 _ZH_OBJECT = r"(?:partner|伙伴|学习搭子|陪伴者|陪练|助教|导师|教练|学伴|智能体|角色)"
-# Stops at clause punctuation and at words that make the object a topic rather than the target.
+
 _ZH_GAP = r"(?:(?!关于|有关|提到|讨论)[^。！？!?；;，,、\n]){0,16}?"
 _EN_ACTION = (
     r"(?:\b(?:create|make|build|design|generate|add|set\s+up)\b(?:\s+(?:me|us))?"
@@ -61,9 +59,8 @@ def partner_authoring_trigger(context: UnifiedContext) -> str | None:
     ``explicit`` means the user selected the capability; ``heuristic`` means only
     the keyword gate matched, which is a guess about the words they typed.
     """
-    # Home/product Chat owns the review card and confirmation flow. A Partner
-    # (including one running inside a Group) must not create drafts inside its
-    # synthetic workspace merely because someone talks about another Partner.
+
+
     if context.metadata.get("source") == "partner":
         return None
     if context.active_capability == PARTNER_AUTHORING_CAPABILITY_NAME:
@@ -71,8 +68,8 @@ def partner_authoring_trigger(context: UnifiedContext) -> str | None:
     text = str(context.user_message or "")
     quoted = [match.span() for match in _QUOTED_OR_CODE.finditer(text)]
     for match in _AUTHORING_REQUEST.finditer(text):
-        # Mentioning a request inside a quotation or code sample is not an
-        # instruction. The action may still be outside quotes around a name.
+
+
         if any(start <= match.start() and match.end() <= end for start, end in quoted):
             continue
         clause_start = max(

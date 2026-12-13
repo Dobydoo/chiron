@@ -43,15 +43,12 @@ from chiron.utils.json_parser import parse_json_response
 router = APIRouter()
 ws_router = APIRouter()
 
-#: Signals that change what a topic screen shows without advancing the path's
-#: revision, so they are forwarded even when the durable event tail is empty.
-#: A conversation joining or leaving the topic changes its session list; a
-#: deleted topic changes everything.
+
 _SCREEN_ONLY_SIGNALS = frozenset({"session.bound", "session.released", "topic.deleted"})
 
 
 def get_learning_service() -> LearningService:
-    # Create a fresh store + service per request to avoid object-level race conditions.
+
     store = LearningStore()
     return LearningService(store)
 
@@ -80,7 +77,7 @@ def _parse_modules(body_modules: list[dict]) -> list[LearningModule]:
                 status_code=422,
                 detail=f"Invalid knowledge_point data in modules[{i}]: {exc.errors()}",
             ) from exc
-        # Remove knowledge_points from m to avoid duplicate argument to LearningModule.
+
         m_clean = {k: v for k, v in m.items() if k != "knowledge_points"}
         try:
             modules.append(LearningModule(knowledge_points=kps, **m_clean))
@@ -111,13 +108,12 @@ async def _cancel_active_learning_turn(book_id: str) -> None:
     lease = await asyncio.to_thread(learning_store.get_path_lease, book_id)
     if lease is not None:
         if lease.session_id == "__path_api__":
-            # Another administrative mutation owns the path. The caller's
-            # acquisition attempt will return a deterministic HTTP 409.
+
+
             return
         if await turns.cancel_turn_and_wait(lease.turn_id):
-            # ``cancel_turn`` can finalize a restart orphan without an
-            # in-memory task, so its normal runtime ``finally`` cannot release
-            # the mastery path lease.
+
+
             await asyncio.to_thread(
                 learning_store.release_path_lease,
                 book_id,
@@ -130,7 +126,7 @@ async def _cancel_active_learning_turn(book_id: str) -> None:
             )
         return
 
-    # Compatibility for turns started before explicit path leases existed.
+
     session_ids = await asyncio.to_thread(learning_store.list_session_ids, book_id)
     if book_id not in session_ids:
         session_ids.append(book_id)
@@ -181,9 +177,6 @@ async def _exclusive_path_mutation(book_id: str):
         )
 
 
-# ── Request models ───────────────────────────────────────────────────────────
-
-
 class KnowledgePointInput(BaseModel):
     id: str | None = None
     client_ref: str = ""
@@ -226,7 +219,7 @@ class ReviewStrategyRequest(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=120)
     description: str = Field(default="", max_length=500)
-    #: Optional recall target applied when the strategy is bound to a path.
+
     desired_retention: float | None = Field(default=None, ge=0.7, le=0.99, allow_inf_nan=False)
     intervals: dict[KnowledgeType, list[StrictInt]]
 
@@ -265,24 +258,19 @@ class GenerateTopicDraftRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     goal: str = Field(..., min_length=1, max_length=2_000)
     sources: list[TopicSourceRequest] = Field(default_factory=list, max_length=16)
-    #: Documents a previous draft left out. Sent when the learner asks for
-    #: them to be covered, so the regeneration is told what was missed rather
-    #: than being asked the same question and expected to answer differently.
+
+
     must_cover: list[str] = Field(default_factory=list, max_length=40)
 
 
 class ConfirmTopicRequest(GenerateTopicDraftRequest):
-    # The learner states a goal and picks materials; naming is not one more
-    # box to fill before they can start. An empty name is derived from the
-    # goal below, and stays renameable afterwards.
+
+
     name: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=500)
     emoji: str = Field(default="🧭", max_length=16)
-    # Optional: a mastery goal is created *before* it has an outline, and the
-    # outline is then designed with the tutor in the goal's first session.
-    # The region ceiling is the generator's, not a second opinion: a route
-    # over a fourteen-document library legitimately has more than eight, and
-    # this used to reject the very draft the server had just produced.
+
+
     modules: list[ModuleInput] = Field(default_factory=list, max_length=MAX_MODULE_LIMIT)
 
 
@@ -463,8 +451,8 @@ def _topic_payload_from_snapshot(
         "map": learning_policy.map_summary(projected, now=moment),
         "reviews": _review_queue(projected, now=moment),
         "review_settings": _review_settings_payload(progress),
-        # Who this goal is for. Null until intake has happened, which is also
-        # what the dashboard renders as "not asked yet".
+
+
         "learner_profile": (
             progress.learner_profile.model_dump(mode="json")
             if progress.learner_profile is not None and not progress.learner_profile.is_empty()
@@ -491,9 +479,6 @@ def _topic_payload(store: LearningStore, path_id: str) -> dict:
         len(store.list_session_ids(path_id)),
         active_interaction,
     )
-
-
-# ── Endpoints ────────────────────────────────────────────────────────────────
 
 
 @router.get("/topics")
@@ -562,8 +547,6 @@ async def generate_topic_route(body: GenerateTopicDraftRequest):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-#: Longest provisional name derived from a goal. A goal is a paragraph; a name
-#: has to fit on a card.
 _PROVISIONAL_NAME_CHARS = 32
 
 
@@ -612,9 +595,8 @@ async def create_topic(body: ConfirmTopicRequest):
         emoji=body.emoji.strip() or "🧭",
         map_seed=store._default_map_seed(path_id),
     )
-    # A name is a different object from a goal: the goal is the sentence they
-    # wrote, the name is the label they will recognise in a list months later.
-    # The task model writes it; the truncated goal stands in when it cannot.
+
+
     resolved_name = body.name.strip()
     if not resolved_name:
         from chiron.learning.topic_naming import suggest_topic_name
@@ -689,9 +671,6 @@ async def update_review_settings(path_id: str, body: ReviewSettingsRequest):
     return await asyncio.to_thread(_topic_payload, LearningStore(), path_id)
 
 
-# ── Review strategy templates (#1908) ─────────────────────────────────────────
-
-
 def _strategy_payload(template: ReviewStrategyTemplate) -> dict:
     return template.model_dump(mode="json")
 
@@ -708,7 +687,7 @@ def _resolve_review_strategy(
     try:
         return store.get_review_strategy(template_id)
     except ValueError:
-        # Ids that cannot be a stored template are simply unknown ones.
+
         return None
 
 
@@ -958,9 +937,8 @@ async def list_topic_sessions(path_id: str):
     learning_store = LearningStore()
     if not await asyncio.to_thread(learning_store.exists, path_id):
         raise HTTPException(status_code=404, detail="Mastery topic not found")
-    # The same walk chat's navigation tools use (``learning.navigation``), so
-    # the atlas screen and a hand-off card can never disagree about which
-    # conversations a topic has.
+
+
     from chiron.learning.navigation import topic_sessions
 
     return {
@@ -1106,12 +1084,11 @@ async def mastery_topic_websocket(ws: WebSocket) -> None:
             requested_cursor = max(0, int(message.get("after_revision") or 0))
             progress = await asyncio.to_thread(store.load, path_id)
             current_revision = int(progress.version if progress else 0)
-            # A stale browser cache must not be able to pin the subscription
-            # beyond the server's durable head and suppress future updates.
+
+
             cursor = min(requested_cursor, current_revision)
-            # Register before replay. A concurrent commit is therefore either
-            # present in this DB tail, queued on the subscription, or both;
-            # the cursor in ``forward`` removes the harmless overlap.
+
+
             subscription = mastery_topic_event_hub.subscribe(
                 path_id,
                 scope=store.event_scope,
@@ -1443,8 +1420,8 @@ async def generate_from_notebook(book_id: str, body: GenerateFromNotebookRequest
     language = get_response_language()
     system_prompt, prompt = learning_prompts.notebook_generation_prompts(language, records_json)
     response = await complete(prompt=prompt, system_prompt=system_prompt)
-    # LLMs commonly fence/slightly-malform JSON; use the shared fence-stripping
-    # repair parser instead of bare json.loads so the common case isn't a 502.
+
+
     data = parse_json_response(response, fallback=None)
     if not isinstance(data, dict):
         raise HTTPException(status_code=502, detail="LLM returned invalid JSON")

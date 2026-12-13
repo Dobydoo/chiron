@@ -14,9 +14,7 @@ type Gate = 'loading' | 'setup' | 'login' | 'shell'
 export default function App() {
   const { t } = useT()
   const reducedMotion = usePrefersReducedMotion()
-  // The boot centaur follows the accent theme too (loading included,
-  // per the user's requirement); the bundled original shows until
-  // the themed variant arrives.
+
   const accentTheme = useDeviceAccentTheme()
   const bootRun = useLogoVariant(accentTheme, 'run200', centaurRun)
   const bootStill = useLogoVariant(accentTheme, 'still', centaurStill)
@@ -25,10 +23,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false)
 
   const refresh = useCallback(async () => {
-    // A failed request here is usually a tunnel/network blip, not a
-    // logged-out session: retry a few times with backoff before
-    // falling back to the login screen, so a momentary drop does not
-    // bounce a signed-in user out of the shell.
+
     for (let attempt = 0; ; attempt++) {
       try {
         const setup = await getSetupStatus().catch(() => null)
@@ -50,8 +45,6 @@ export default function App() {
     }
   }, [])
 
-  // Once the shell is up, warm the lazy-app chunks while idle so the
-  // first open of Library/Calendar/etc. is instant (see apps.tsx).
   useEffect(() => { if (gate === 'shell') prefetchApps() }, [gate])
 
   useEffect(() => { void refresh() }, [refresh])

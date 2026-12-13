@@ -38,9 +38,8 @@ def resolve_completion_provider(llm_cfg: Any) -> str:
             "GraphRAG cannot use this OAuth-only model provider. Choose an API-key profile."
         )
     if backend == "openai_compat":
-        # DeepSeek's LiteLLM provider owns its parameter compatibility logic.
-        # Other Chiron OpenAI-compatible profiles already expose an OpenAI
-        # chat-completions endpoint and are safest on the generic transport.
+
+
         return "deepseek" if spec.name == "deepseek" else "openai"
     raise GraphRagUnsupportedProviderError(
         "GraphRAG does not support the selected model provider transport."
@@ -74,9 +73,8 @@ def resolve_completion_call_args(llm_cfg: Any) -> dict[str, Any]:
             )
         )
     elif reasoning_effort:
-        # Preserve the existing GraphRAG behavior for Anthropic, Azure, and
-        # unknown transports; the OpenAI-compatible normalizer is not valid for
-        # those backends.
+
+
         call_args["reasoning_effort"] = reasoning_effort
     return call_args
 
@@ -117,7 +115,7 @@ def resolve_persisted_completion_provider(model_config: Any) -> str:
     except GraphRagUnsupportedProviderError:
         raise
     except Exception:
-        # Old settings remain usable even when the catalog is unavailable.
+
         pass
 
     if "api.deepseek.com" in api_base.lower():

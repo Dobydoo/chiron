@@ -47,8 +47,7 @@ from chiron.capabilities.reading.figure_view import ViewFigureTool
 from chiron.capabilities.reading.media_notes import render_media_note as _media_note
 from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
 
-# Mounted together whenever a reading material is open on the turn. Kept here so
-# the mount policy and the registration list cannot drift apart.
+
 READING_TOOL_NAMES: tuple[str, ...] = (
     "reading_list_tabs",
     "reading_switch_tab",
@@ -275,11 +274,8 @@ class SearchMaterialTool(_ReadingToolBase):
             lines.append(f"- {unit} {hit.locator}{timed_label}: {hit.snippet}")
         if result.truncated:
             lines.append("… more matches exist; narrow the query or raise the limit.")
-        # Next-step guidance sits in the tool output, not only in the system
-        # prompt: it reaches the model at the moment it is holding the result,
-        # which is when it decides whether to quote a snippet directly. These
-        # snippets are windowed and may cut mid-sentence, so quoting one
-        # verbatim produces a citation that does not match the document.
+
+
         lines.append(
             f"→ These are windowed snippets, not the source. Read the {unit}(s) "
             "with read_material before quoting, then call reader_goto to show "
@@ -443,8 +439,8 @@ class ReaderGotoTool(_ReadingToolBase):
         material_id = self._material_id(kwargs)
         store = self._store()
         manifest = await asyncio.to_thread(store.manifest, material_id)
-        # Timed media is cited by clock time, so say where the reader landed in
-        # the same units the answer has to use.
+
+
         stamps = await asyncio.to_thread(unit_timestamps, store, manifest)
 
         locator = _as_locator(kwargs.get("locator"))
@@ -455,20 +451,13 @@ class ReaderGotoTool(_ReadingToolBase):
         quote = str(kwargs.get("quote") or "").strip()
 
         if not quote:
-            # No claim to verify: a bare navigation request is honoured.
+
             return _goto_result(material_id, locator, quote="", manifest=manifest, stamps=stamps)
 
         check = await asyncio.to_thread(verify_quote, store, material_id, locator, quote)
         if not check.verified:
-            # Move anyway, without a highlight.
-            #
-            # The locator came from text the model just read; the quote is only
-            # what the highlight needs. Refusing the whole jump made the reader
-            # sit still for the most ordinary case there is — answering in one
-            # language about a document written in another, where the "quote" is
-            # the model's own translation and can never match verbatim. Landing
-            # on the right page with no highlight is far more useful than not
-            # moving at all, and it never paints a highlight over the wrong words.
+
+
             return _goto_result(
                 material_id,
                 locator,
@@ -576,8 +565,8 @@ class ReaderAnnotateTool(_ReadingToolBase):
                 "material_id": material_id,
                 "reader_action": "annotate",
                 "annotation": saved.to_dict(),
-                # Marking is also a reason to look: carry the jump so the client
-                # can reveal the mark it just made without a second tool call.
+
+
                 "locator": target,
                 "quote": quote,
             },
@@ -603,8 +592,8 @@ def _goto_result(
             f"not {manifest.unit} {corrected_from} — cite {locator})"
         )
     elif unverified_quote:
-        # Say why nothing lit up, so the model can supply source-language text
-        # next time instead of repeating a translation or a paraphrase.
+
+
         note = (
             " — but nothing was highlighted: that wording does not appear "
             "verbatim in the document. To highlight a passage, pass the text "

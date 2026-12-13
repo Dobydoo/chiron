@@ -9,9 +9,6 @@ from typing import Any
 from chiron.core.reasoning_efforts import VALID_REASONING_EFFORTS, normalize_reasoning_effort
 from chiron.services.provider_registry import find_by_name
 
-# Re-exported for existing service-layer importers: the canonical
-# reasoning-effort vocabulary lives in ``chiron.core.reasoning_efforts``.
-
 
 @dataclass(frozen=True, slots=True)
 class LLMSelection:
@@ -47,8 +44,7 @@ class LLMSelection:
         if not profile_id or not model_id:
             raise ValueError("Invalid LLM selection: profile_id and model_id are required.")
 
-        # ``or ""`` keeps the historical behavior of treating a falsy
-        # non-string value as "no override".
+
         reasoning_effort = normalize_reasoning_effort(value.get("reasoning_effort") or "")
         if reasoning_effort is not None and reasoning_effort not in VALID_REASONING_EFFORTS:
             raise ValueError(
@@ -87,7 +83,7 @@ def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
     active_model_id = str(service.get("active_model_id") or "")
 
     options: list[dict[str, Any]] = []
-    # Local import: the llm package imports back into this module at load time.
+
     from chiron.services.llm.capabilities import supports_vision_declared
 
     for profile in service.get("profiles", []) or []:
@@ -98,8 +94,8 @@ def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
             continue
         provider = str(profile.get("binding") or "").strip()
         profile_name = str(profile.get("name") or provider or "LLM").strip()
-        # Human-readable provider name from the registry ("OpenRouter",
-        # "VolcEngine Coding Plan", ...) so the UI never shows binding keys.
+
+
         provider_spec = find_by_name(provider)
         provider_label = provider_spec.label if provider_spec else provider
 
@@ -147,11 +143,8 @@ def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
             for capability in ("reasoning", "vision"):
                 if type(declared.get(capability)) is bool:
                     option[f"declared_{capability}"] = declared[capability]
-            # The settings UI filters vision models on this field. A model's own
-            # declaration wins over the process-global override table, which
-            # only refreshes on the next runtime resolution -- otherwise a
-            # freshly declared model stays hidden until something else resolves
-            # (#2037). Same rule as `lightrag/roles.py` and the save-time gate.
+
+
             option["supports_vision"] = supports_vision_declared(
                 declared.get("vision"), model_provider, model_value
             )

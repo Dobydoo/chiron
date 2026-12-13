@@ -39,8 +39,8 @@ class GitHubCopilotProvider(OpenAICompatProvider):
         self._models: dict[str, CopilotModel] = {}
         self._refresh_lock = asyncio.Lock()
         super().__init__(
-            # The real short-lived token is installed by _ensure_api_key().
-            # Passing a placeholder here would create a KeyPool that later
+
+
             # overwrites the client's Authorization header with that placeholder.
             api_key=None,
             api_base=DEFAULT_COPILOT_BASE_URL,
@@ -123,9 +123,8 @@ class GitHubCopilotProvider(OpenAICompatProvider):
             if not isinstance(item, dict):
                 normalized.append(item)
                 continue
-            # Copilot rejects message/reasoning status, including the null
-            # added by SDK model_dump for reasoning. Function-call status is
-            # accepted; keep tool lifecycle fields and reasoning IDs intact.
+
+
             excluded = set()
             if item.get("type") == "reasoning":
                 excluded.add("status")
@@ -136,8 +135,8 @@ class GitHubCopilotProvider(OpenAICompatProvider):
 
     async def _create_with_key_rotation(self, create, kwargs: dict[str, Any]) -> Any:
         if create == self._client.responses.create:
-            # Run after extra kwargs are merged in both streaming and ordinary
-            # requests. extra_body can override input again inside the SDK.
+
+
             kwargs = {**kwargs, "input": self._normalize_responses_input(kwargs.get("input"))}
             extra_body = kwargs.get("extra_body")
             if isinstance(extra_body, dict) and "input" in extra_body:
@@ -209,12 +208,7 @@ class GitHubCopilotProvider(OpenAICompatProvider):
             **kwargs,
         )
 
-    # Deliberately does not declare ``on_tool_args_delta``. The runtime probes
-    # for that parameter by name (``_provider_streams_tool_args``) and only
-    # hands the callback to a provider that opts in; this one forwards unknown
-    # keywords into the request body, so declaring it without implementing the
-    # streaming would serialise a function into an API call. Not opting in
-    # simply keeps the old behaviour: tool calls arrive whole.
+
     async def chat_stream(  # type: ignore[override]
         self,
         messages: list[dict[str, Any]],

@@ -22,7 +22,7 @@ class TurnInbox:
 
     def put(self, command_id: str, content: str) -> None:
         text = content.strip()
-        # A retried delivery of the same message keeps its first place.
+
         if text and command_id not in self._items:
             self._items[command_id] = text
 

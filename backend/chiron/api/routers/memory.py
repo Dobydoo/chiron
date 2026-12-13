@@ -56,9 +56,6 @@ router = APIRouter()
 Layer = Literal["L2", "L3"]
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────
-
-
 def _validate_doc_key(layer: Layer, key: str) -> None:
     if layer == "L2" and key not in SURFACES:
         raise HTTPException(status_code=404, detail=f"unknown surface {key!r}")
@@ -76,9 +73,6 @@ def _validate_surface(surface: str) -> Surface:
     if surface not in SURFACES:
         raise HTTPException(status_code=404, detail=f"unknown surface {surface!r}")
     return surface  # type: ignore[return-value]
-
-
-# ── Overview / list ──────────────────────────────────────────────────────
 
 
 @router.get("/overview")
@@ -132,9 +126,6 @@ async def list_backups():
             files = sorted(p.name for p in entry.iterdir())
             out.append({"name": entry.name, "files": files})
     return {"backups": out}
-
-
-# ── Doc read / write / delete ────────────────────────────────────────────
 
 
 @router.get("/doc/{layer}/{key}")
@@ -217,9 +208,6 @@ async def reset_doc(layer: str, key: str):
         "removed_doc": removed_doc,
         "removed_meta": removed_meta,
     }
-
-
-# ── Doc update (SSE-streamed consolidator) ───────────────────────────────
 
 
 class LLMSelectionPayload(BaseModel):
@@ -423,7 +411,7 @@ async def stream_run_events(run_id: str, since: int = 0):
 
     async def producer():
         cursor = max(0, since)
-        # Initial backfill (if any) is delivered as a batch up front.
+
         while True:
             events = await manager.wait_for_events(run, since=cursor)
             for ev in events:
@@ -437,7 +425,7 @@ async def stream_run_events(run_id: str, since: int = 0):
                 )
                 cursor = max(cursor, ev.seq + 1)
             if not run.active:
-                # Drain any final events that arrived between wait return and now.
+
                 final = [event for event in run.events if event.seq >= cursor]
                 for ev in final:
                     yield (
@@ -451,9 +439,6 @@ async def stream_run_events(run_id: str, since: int = 0):
                 break
 
     return StreamingResponse(producer(), media_type="text/event-stream")
-
-
-# ── Legacy per-mode endpoints (kept as thin wrappers over /runs/start) ──
 
 
 def _legacy_run_stream(req: RunStartRequest) -> StreamingResponse:
@@ -608,9 +593,6 @@ async def get_doc_lines(layer: str, key: str):
     }
 
 
-# ── Settings ────────────────────────────────────────────────────────────
-
-
 @router.get("/settings")
 async def get_memory_settings_endpoint():
     """Return the current ``memory:`` subtree (defaults merged in)."""
@@ -674,9 +656,6 @@ async def apply_doc_ops(layer: str, key: str, payload: ApplyOpsRequest):
     }
 
 
-# ── Trace browser ────────────────────────────────────────────────────────
-
-
 @router.get("/trace/{surface}")
 async def get_trace(surface: str, limit: int = 200, offset: int = 0):
     surf = _validate_surface(surface)
@@ -720,9 +699,6 @@ async def clear_trace_day(surface: str, day: str):
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return {"surface": surf, "day": day, "deleted": True}
-
-
-# ── Snapshot (L1 workspace mirror) ───────────────────────────────────────
 
 
 @router.get("/snapshot/{surface}")

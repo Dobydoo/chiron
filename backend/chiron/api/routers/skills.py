@@ -79,9 +79,6 @@ class RenameTagRequest(BaseModel):
     rename_to: str = Field(..., min_length=1, max_length=32)
 
 
-# ── tag routes (declared before `/{name}` so they are not shadowed) ──
-
-
 @router.get("/tags/list")
 async def list_tags() -> dict[str, list[str]]:
     service = get_skill_service()
@@ -126,9 +123,6 @@ async def delete_tag(tag: str) -> dict[str, str]:
     return {"status": "deleted", "name": tag}
 
 
-# ── skill routes ───────────────────────────────────────────────────
-
-
 @router.get("/list")
 async def list_skills() -> dict[str, list[dict[str, object]]]:
     service = get_skill_service()
@@ -145,9 +139,6 @@ async def list_skills() -> dict[str, list[dict[str, object]]]:
             continue
         merged.append(assigned)
     return {"skills": merged}
-
-
-# ── hub browse (in-app EduHub skill browser; declared before `/{name}`) ──
 
 
 @router.get("/hub/catalog")
@@ -203,15 +194,15 @@ async def get_skill(name: str) -> dict[str, object]:
     try:
         return service.get_detail(name).to_dict()
     except SkillNotFoundError:
-        # User scope doesn't have it. Fall through to admin-assigned lookup
-        # below, which returns 403 if the user has no grant for it.
+
+
         pass
     except InvalidSkillNameError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     user = get_current_user()
     if user.is_admin:
-        # Admin scope already checked above; nothing else to look at.
+
         raise HTTPException(status_code=404, detail=f"Skill not found: {name}")
     if name not in assigned_skill_ids(user.id):
         raise HTTPException(status_code=403, detail="Skill is not assigned to you")

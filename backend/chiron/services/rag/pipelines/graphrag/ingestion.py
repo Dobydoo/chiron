@@ -83,10 +83,8 @@ async def prepare_input(
 
     for file_path_str in classification.parser_files:
         path = Path(file_path_str)
-        # The parser call is synchronous and can block for a long time
-        # (MinerU cloud polling, local parser subprocess waits), so it runs in
-        # a worker thread — the same offload the LlamaIndex path made in #847 —
-        # keeping the event loop free to advance other coroutines (#2255).
+
+
         text = await asyncio.to_thread(_extract_parser_text, path)
         written += _write_doc(target_dir, path, text, used, source_for_input)
 
@@ -106,8 +104,8 @@ async def prepare_input(
         parse_service = get_parse_service()
         supports = getattr(parse_service, "supports", lambda _path: False)
         if supports(path):
-            # Offloaded for the same reason as the parser_files loop above
-            # (#2255, #847): the shared parser's parse() is synchronous.
+
+
             text = await asyncio.to_thread(_extract_parser_text, path, parse_service)
             written += _write_doc(target_dir, path, text, used, source_for_input)
         else:

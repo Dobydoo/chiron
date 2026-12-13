@@ -26,9 +26,6 @@ from chiron.services.memory.ops import AddOp, DeleteOp, EditOp, Op
 logger = logging.getLogger(__name__)
 
 
-# ── Loop-mode action envelope ────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class ParsedAction:
     name: str
@@ -63,9 +60,6 @@ def parse_action(raw: str) -> ParsedAction | None:
     thought_raw = data.get("thought")
     thought = thought_raw.strip() if isinstance(thought_raw, str) else ""
     return ParsedAction(name=name_raw.strip(), args=args, thought=thought)
-
-
-# ── Legacy ops-array shape (kept for apply_ops_payload) ──────────────────
 
 
 def _parse_ops_response(raw: str) -> list[Op]:
@@ -118,9 +112,6 @@ def _parse_one_op(raw_op: Any) -> Op | None:
     except Exception:  # noqa: BLE001 — be permissive at the parse layer
         return None
     return None
-
-
-# ── Shared text extraction ───────────────────────────────────────────────
 
 
 def _extract_json_object(raw: str) -> str | None:

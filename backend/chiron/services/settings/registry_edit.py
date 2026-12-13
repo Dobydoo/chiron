@@ -112,9 +112,8 @@ def merge_registry_edit(current, edit, *, stored_draft=None):
                 raise ValueError("Unknown background task.")
             overrides = bucket.setdefault(TASK_OVERRIDES_KEY, {})
             if choice.get("mode") == "global":
-                # Following the global model is the absence of an override, not a
-                # fourth stored mode: one fewer state to keep in agreement, and a
-                # catalog that never accumulates rows for defaults.
+
+
                 overrides.pop(str(task_kind), None)
                 if not overrides:
                     bucket.pop(TASK_OVERRIDES_KEY, None)
@@ -197,7 +196,7 @@ def merge_registry_edit(current, edit, *, stored_draft=None):
                     if existing is None:
                         existing = {"id": model_id}
                         profile["models"].append(existing)
-                    # Unknown per-model fields round-trip; credentials are never model fields.
+
                     for field in ("api_key", "base_url", "extra_headers", "api_version"):
                         model.pop(field, None)
                     if "context_window" in model and (

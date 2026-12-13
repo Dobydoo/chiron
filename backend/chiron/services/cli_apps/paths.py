@@ -39,7 +39,7 @@ import sys
 
 from chiron.services.cli_apps.models import ENTRY_POINT_RE, AppRuntime
 
-#: Directory name under ``data``. Also the path the compose file mounts.
+
 CLI_APPS_DIRNAME = "cli-apps"
 
 _STATE_FILENAME = "state.json"
@@ -125,15 +125,14 @@ def ensure_root() -> Path:
     """Create the tree, owner-only. Returns the root."""
     root = cli_apps_root()
     (root / _APPS_DIRNAME).mkdir(parents=True, exist_ok=True)
-    # Owner-only: nothing here is meant to be read by another account on the
-    # host, and the runner reads it through a bind mount rather than as a peer.
+
+
     for path in (root, root / _APPS_DIRNAME):
         try:
             os.chmod(path, 0o700)
         except OSError:
-            # A bind-mounted or foreign-owned directory may refuse the chmod;
-            # the mount's own permissions then govern, which is the deployment's
-            # call to make.
+
+
             pass
     return root
 

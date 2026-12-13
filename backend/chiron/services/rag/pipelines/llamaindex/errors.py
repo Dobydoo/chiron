@@ -26,9 +26,8 @@ def search_error_result(query: str, exc: Exception) -> Dict[str, Any]:
     )
     invalid_persisted_index = "rag index contains invalid embedding vectors" in lower
     if invalid_persisted_index or null_vector_similarity_error or shape_vector_error:
-        # Classify the persisted-index diagnosis before the provider-response
-        # branch so its "Details:" tail about stored vectors is never treated
-        # as a live provider failure (issue #440).
+
+
         reason = _invalid_index_reason(message)
         reason_clause = f" ({reason})" if reason else ""
         return {

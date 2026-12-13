@@ -68,17 +68,13 @@ _NOT_FOUND_DETAIL = (
 _MAX_FIELD_CHARS = 4000
 _TOOL_HEADER_CHARS = 160
 
-# Stored permission modes use Claude Code's spellings as the shared vocabulary.
-# Only the two permissive ones waive approval; `default` and `plan` leave the
-# CLI's soft-deny in place, which is safe here precisely because soft-deny does
-# not stall a headless run.
+
 _SKIP_PERMISSION_MODES = frozenset({"bypassPermissions", "acceptEdits"})
 
-# `--effort` accepts exactly these; anything else is dropped rather than passed
-# through to a non-zero exit on an unknown value.
+
 _EFFORTS = frozenset({"low", "medium", "high"})
 
-# Terminal statuses the CLI reports in its `result` event.
+
 _FAILED_STATUSES = frozenset({"ERROR", "CANCELED", "INTERRUPTED", "INVALID"})
 
 _EMPTY_STREAM_HINT = (
@@ -86,8 +82,7 @@ _EMPTY_STREAM_HINT = (
     "this is antigravity-cli#76 (stdout suppressed when not a TTY); upgrade the CLI."
 )
 
-# The salient argument to put in a tool header — `Shell(cmd …)` rather than raw
-# JSON, matching how the other CLI backends render their tool rows.
+
 _TOOL_PRIMARY_ARGS = (
     "command",
     "file_path",
@@ -150,13 +145,12 @@ class AntigravityBackend(SubagentBackend):
         images: list[str] | None = None,
     ) -> list[str]:
         prompt = question
-        # No system-prompt flag, so the delegate instruction is prepended once on
-        # the session-creating consult; a resumed conversation already carries it.
+
+
         if config.system_prompt.strip() and not session_id:
             prompt = f"{config.system_prompt.strip()}\n\n{question}"
-        # Headless `agy` documents no attachment flag, so images are named as
-        # paths and left to the agent's own file-reading tools — the same
-        # arrangement Claude Code uses.
+
+
         if images:
             listing = "\n".join(images)
             prompt = f"{prompt}\n\nAttached image files (read them from disk):\n{listing}"
@@ -192,9 +186,8 @@ class AntigravityBackend(SubagentBackend):
         config = config or BackendConfig()
         cmd = self._build_command(question, session_id=session_id, config=config, images=images)
         result = ConsultResult(session_id=session_id)
-        # Assistant text arrives as `text_delta` chunks with no aggregate, so
-        # accumulate per step index; a step that is not text closes the current
-        # block, letting post-tool prose stream as its own row.
+
+
         stream: dict[str, Any] = {"blocks": [], "open_step": None}
         saw_stream_event = False
 
@@ -231,8 +224,8 @@ class AntigravityBackend(SubagentBackend):
 
         if not result.final_text:
             result.final_text = "\n\n".join(b for b in stream["blocks"] if b.strip()).strip()
-        # Silence is not an answer: name the known cause rather than handing the
-        # caller an empty reply that reads like the agent had nothing to say.
+
+
         if result.success and not result.final_text and not saw_stream_event:
             result.success = False
             result.error = _EMPTY_STREAM_HINT
@@ -250,9 +243,7 @@ class AntigravityBackend(SubagentBackend):
         body = event.get(name)
         body = body if isinstance(body, dict) else {}
 
-        # Every event carries the conversation id; the `init` one is simply the
-        # first, and taking it wherever it appears keeps resume working even if a
-        # build stops emitting `init`.
+
         conversation = str(event.get("conversation_id") or body.get("conversation_id") or "")
         if conversation:
             result.session_id = conversation
@@ -297,7 +288,7 @@ class AntigravityBackend(SubagentBackend):
             return
 
         if tool_name:
-            # A tool ends the current text block so later prose starts a new row.
+
             stream["open_step"] = None
             info = step.get("tool_info")
             state = str(step.get("state") or "").upper()

@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 _TOOL_HEADER_CHARS = 160
 
-# Exit code the CLI uses for retryable provider failures (429/5xx/timeouts).
+
 _RETRYABLE_EXIT = "75"
 
 _TOOL_PRIMARY_ARGS = (
@@ -96,8 +96,8 @@ class KimiBackend(SubagentBackend):
         config: BackendConfig,
     ) -> list[str]:
         prompt = question
-        # No system-prompt flag exists, so the delegate instruction is prepended
-        # once, on the session-creating consult; resumed sessions already have it.
+
+
         if config.system_prompt.strip() and fresh_session:
             prompt = f"{config.system_prompt.strip()}\n\n{question}"
         cmd = [
@@ -109,8 +109,8 @@ class KimiBackend(SubagentBackend):
             session_id,
         ]
         if config.auto_approve:
-            # Auto-approve tool runs; --print already implies --afk (never wait
-            # for interactive input), so a headless run cannot stall either way.
+
+
             cmd.append("--yolo")
         cmd.append("--thinking" if config.thinking else "--no-thinking")
         if config.model:
@@ -131,8 +131,8 @@ class KimiBackend(SubagentBackend):
         partner_id: str | None = None,  # noqa: ARG002 — partner-only; ignored here
     ) -> ConsultResult:
         config = config or BackendConfig()
-        # Mint the session id ourselves (a nonexistent --session id creates the
-        # session under that id), so continuity never depends on parsing output.
+
+
         fresh_session = not session_id
         sid = session_id or str(uuid.uuid4())
         cmd = self._build_command(
@@ -182,8 +182,8 @@ class KimiBackend(SubagentBackend):
                 if ptype == "text":
                     text = str(part.get("text") or "").strip()
                     if text:
-                        # Message-granular stream: the latest assistant text is
-                        # the freshest candidate for the final answer.
+
+
                         result.final_text = text
                         await emit(EVENT_TEXT, text, event)
                 elif ptype == "think":
@@ -203,9 +203,9 @@ class KimiBackend(SubagentBackend):
             return
 
         if role:
-            return  # an echoed user/system message — nothing to surface
+            return
 
-        # Role-less service lines: notifications and plan displays.
+
         if event.get("category") or event.get("severity"):
             title = str(event.get("title") or "").strip()
             body = str(event.get("body") or "").strip()
@@ -233,7 +233,7 @@ def _render_tool_call(call: dict[str, Any]) -> str:
     name = str(function.get("name") or "tool")
     raw_args = function.get("arguments")
     args: Any = raw_args
-    if isinstance(raw_args, str):  # arguments arrive JSON-encoded
+    if isinstance(raw_args, str):
         try:
             args = json.loads(raw_args)
         except (ValueError, TypeError):

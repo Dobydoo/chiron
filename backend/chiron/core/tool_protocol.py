@@ -28,29 +28,23 @@ class ToolParameter:
     """
 
     name: str
-    type: str  # "string" | "integer" | "boolean" | "number" | "array" | "object"
+    type: str
     description: str = ""
     required: bool = True
     default: Any = None
     enum: list[str] | None = None
     items: dict[str, Any] | None = None
-    #: Emit ``"type": [<type>, "null"]`` so a strictly-required property still
-    #: has a genuine absence value. Endpoints that normalise optional
-    #: properties into required fields reject ``null`` otherwise, and the model
-    #: falls back to placeholder values (issue #1928).
+
+
     nullable: bool = False
-    #: Numeric bounds and array length bounds are emitted verbatim so the
-    #: advertised contract matches what execution enforces.
+
+
     minimum: float | None = None
     maximum: float | None = None
     min_items: int | None = None
     max_items: int | None = None
-    #: Keep this argument's value out of the ``tool_call`` event the trace
-    #: renders. The model still sends it and the tool still receives it — this
-    #: only stops it from being shown back to the person the tool is acting
-    #: for. Set it where the value is something they must not see: the
-    #: ``expected_answer`` of a question they are about to be asked is on
-    #: screen, one disclosure triangle away, for as long as that trace exists.
+
+
     sensitive: bool = False
 
     def to_schema(self) -> dict[str, Any]:
@@ -199,12 +193,11 @@ class ToolResult:
     success: bool = True
     terminate_turn: bool = False
     pause_for_user: dict[str, Any] | None = None
-    # Private model-only follow-up (for example verified source image parts).
-    # Never copy this into stream events, citation rows, or persisted metadata.
+
+
     model_message: dict[str, Any] | None = field(default=None, repr=False)
-    # Optional public stream projection. Omitted fields are withheld, not
-    # inherited from private content/sources/metadata. The inference result
-    # remains intact in the tool message and internal model trace.
+
+
     public_result: dict[str, Any] | None = field(default=None, repr=False)
 
     def __str__(self) -> str:

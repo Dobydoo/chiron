@@ -33,7 +33,7 @@ def browse_folders(service: ContentWorkspaceService, path: str = "") -> dict:
         current = Path(path).expanduser().resolve() if path else roots[0]
     except (OSError, RuntimeError, ValueError) as exc:
         raise WorkspaceError("The server folder path is invalid.") from exc
-    # Picker confinement applies even to admins. Resolve symlinks before checking.
+
     containing = [root for root in roots if current.is_relative_to(root)]
     if not containing:
         raise WorkspaceError("This folder is outside the configured browsing roots.")

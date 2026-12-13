@@ -259,8 +259,8 @@ def _fold(line: str) -> str:
 
 def _vtimezone(tzid: str, events: Sequence[CalendarEvent]) -> list[str]:
     tz = zone(tzid)
-    # All-day events are written as floating dates and never reference a
-    # VTIMEZONE, so only timed events in this zone decide its window.
+
+
     start, end = _tz_window([event for event in events if not event.all_day and event.tzid == tzid])
     lines = ["BEGIN:VTIMEZONE", f"TZID:{tzid}"]
     initial_offset = start.astimezone(tz).utcoffset() or timedelta(0)
@@ -321,7 +321,7 @@ def _tz_window(events: Sequence[CalendarEvent]) -> tuple[datetime, datetime]:
             years.append(int(until.group(1)))
         elif "COUNT=" in event.rrule:
             timing = _timing(event)
-            # COUNT is validated and bounded by the calendar recurrence layer.
+
             for occurrence in timing.starts():
                 years.append((occurrence + timing.duration).year)
         else:

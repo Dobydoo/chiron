@@ -64,13 +64,13 @@ def migrate_locations(
                 raise WorkspaceError(
                     "Workspace files changed during migration. Retry when file writes have stopped."
                 )
-            # Renaming a fresh sibling directory activates the complete copy.
+
             temporary.rename(destination)
             staging.remove(temporary)
             owned_destinations.append(destination)
             prepared.append((row, destination))
-        # All paths switch together. A failure before commit leaves every old
-        # binding valid; immutable published-item URLs are outside these roots.
+
+
         with service._catalog_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             for row, destination in prepared:

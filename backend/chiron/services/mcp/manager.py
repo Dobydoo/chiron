@@ -52,26 +52,17 @@ logger = logging.getLogger(__name__)
 _CONNECT_TIMEOUT_S = 15
 _NAME_SANITIZE_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
-#: Owner key for the deployment's servers from the admin ``mcp.json``.
-#: Connections are keyed by ``(owner, server_name)`` so a
-#: future per-user server cannot collide with — or be routed into — another
-#: tenant's live session.
+
 SHARED_OWNER = "_shared"
 
-#: Matches the MCP SDK's ``ProgressFnT``: ``(progress, total, message)``. Spelled
-#: out here rather than imported so this module keeps its lazy ``mcp`` import —
-#: the package is an optional dependency.
+
 ProgressCallback = Callable[[float, float | None, str | None], Awaitable[None]]
 
-# A server that failed to connect is retried, with backoff, on later turns
-# instead of staying dead for the process's lifetime.
+
 _RETRY_BACKOFF_START_S = 30.0
 _RETRY_BACKOFF_MAX_S = 300.0
 
-# Bounds on per-account scopes: every connected server is a live session in this
-# one process, so a deployment with hundreds of accounts must not accumulate
-# them. Cold scopes are dropped when a new one arrives; the next turn for that
-# account reconnects.
+
 _MAX_OWNER_SCOPES = 64
 _SCOPE_IDLE_TTL_S = 900.0
 
@@ -90,7 +81,6 @@ def _connection_lost_result(server_name: str, exc: BaseException) -> str:
 _SECRET_REFERENCE_MARKER = "${secret:"
 
 
-# Transient transport errors worth exactly one retry (mirrors nanobot).
 _TRANSIENT_ERRORS = (
     BrokenPipeError,
     ConnectionResetError,
@@ -106,7 +96,7 @@ class MCPToolAdapter(BaseTool):
     """One MCP server tool exposed as a chat tool (deferred by default)."""
 
     deferred = True
-    #: Provider kind read by the deferred-tool manifest and the trace layer.
+
     provider_kind = "mcp"
 
     def __init__(
@@ -151,10 +141,8 @@ class MCPToolAdapter(BaseTool):
         )
 
     async def execute(self, **kwargs: Any) -> ToolResult:
-        # The sink is the dispatcher's channel into this call's own sub-trace.
-        # Handed on rather than discarded: MCP servers report progress as
-        # notifications during a long call, and that is the only thing a reader
-        # has to look at while a five-minute render or crawl is running.
+
+
         event_sink = kwargs.pop("event_sink", None)
         text = await self._manager.call_tool(
             self._owner,
@@ -194,8 +182,8 @@ def _progress_reporter(event_sink: Any, server_name: str) -> "ProgressCallback":
             percent = int(round(fraction * 100))
             text = f"{text} ({percent}%)" if text else f"{percent}%"
         elif not text:
-            # A bare tick, which is still the difference between "working" and
-            # "hung". Report the raw counter rather than inventing a percentage.
+
+
             text = f"step {progress:g}"
         try:
             await event_sink(
@@ -227,7 +215,7 @@ class _ServerConnection:
     session: Any = None
     task: asyncio.Task | None = None
     shutdown: asyncio.Event = field(default_factory=asyncio.Event)
-    # Backoff state for a failed connection (monotonic loop time).
+
     retry_at: float = 0.0
     retry_delay: float = _RETRY_BACKOFF_START_S
 
@@ -243,10 +231,10 @@ class MCPConnectionManager:
 
     def __init__(self) -> None:
         self._connections: dict[tuple[str, str], _ServerConnection] = {}
-        # One lock per owner: a cold connect for one owner must not serialise
-        # every other owner's turn behind it.
+
+
         self._locks: dict[str, asyncio.Lock] = {}
-        # Monotonic time each owner scope was last used, for idle eviction.
+
         self._scope_used: dict[str, float] = {}
         self._started = False
 
@@ -257,7 +245,6 @@ class MCPConnectionManager:
             self._locks[owner] = lock
         return lock
 
-    # ── public lifecycle ───────────────────────────────────────────────
 
     async def ensure_started(self) -> None:
         """Connect every enabled deployment server that isn't live yet.
@@ -387,7 +374,6 @@ class MCPConnectionManager:
             self._connections.pop(key, None)
             await self._connect(conn.name, conn.config, owner=owner, retry_delay=delay)
 
-    # ── public queries ─────────────────────────────────────────────────
 
     def status(self, owner: str = SHARED_OWNER) -> list[dict[str, Any]]:
         """Connection status rows for the settings UI (one owner's servers)."""
@@ -455,9 +441,8 @@ class MCPConnectionManager:
                 tool_name,
             )
             try:
-                # Watched like the first attempt. A retry is if anything *more*
-                # likely to meet a dead transport, which is exactly the failure
-                # this reports as itself rather than as a timeout.
+
+
                 return await self._call_watching_connection(
                     conn, tool_name, arguments, timeout, on_progress
                 )
@@ -468,8 +453,8 @@ class MCPConnectionManager:
         except asyncio.TimeoutError:
             return f"(MCP tool call timed out after {timeout}s)"
         except asyncio.CancelledError:
-            # The MCP SDK's anyio scopes can leak CancelledError on internal
-            # failures; re-raise only when our own task was cancelled.
+
+
             task = asyncio.current_task()
             if task is not None and task.cancelling() > 0:
                 raise
@@ -508,16 +493,13 @@ class MCPConnectionManager:
                 {call, watcher}, return_when=asyncio.FIRST_COMPLETED
             )
         except BaseException:
-            # Unlike ``gather``, ``wait`` leaves the futures it was waiting on
-            # running when the waiter itself is cancelled — and ``call`` is a
-            # free-standing task, so nothing else would ever stop it. A turn
-            # cancelled from the UI would leave the tool running against the
-            # server and its result discarded.
+
+
             await self._abandon(call, conn)
             raise
         if call in done:
             return call.result()
-        # The connection died first.
+
         await self._abandon(call, conn)
         raise ConnectionLost(conn.error or "the connection task ended")
 
@@ -533,8 +515,8 @@ class MCPConnectionManager:
         try:
             await call
         except asyncio.CancelledError:
-            # Ours, not the turn's — unless this task is itself being cancelled,
-            # in which case swallowing it would strand that cancellation.
+
+
             task = asyncio.current_task()
             if task is not None and task.cancelling() > 0:
                 raise
@@ -555,9 +537,8 @@ class MCPConnectionManager:
             conn.session.call_tool(
                 tool_name,
                 arguments=arguments,
-                # Opt-in per call: the SDK only asks the server for progress when
-                # a callback is supplied, so a call with no sub-trace to publish
-                # into does not ask for notifications it would throw away.
+
+
                 progress_callback=on_progress,
             ),
             timeout=timeout,
@@ -572,7 +553,6 @@ class MCPConnectionManager:
                 parts.append(str(block))
         return "\n".join(parts) or "(no output)"
 
-    # ── connection internals ───────────────────────────────────────────
 
     @classmethod
     def _signature(cls, cfg: MCPServerConfig, owner: str, server_name: str = "") -> str:
@@ -597,10 +577,8 @@ class MCPConnectionManager:
 
             base = f"{base}#oauth:{authorization_revision(owner, server_name)}"
         if _SECRET_REFERENCE_MARKER not in base:
-            # Nothing to resolve, so nothing can change behind the diff. Worth
-            # checking first: this runs for every live connection on every
-            # reload, which ``ensure_scope`` performs once per turn, and
-            # resolving does per-reference disk work (mkdir + chmod + read, see
+
+
             # ``secrets._secrets_dir``) synchronously on that path.
             return base
         try:
@@ -615,7 +593,7 @@ class MCPConnectionManager:
     async def _sync_to_config(self, config: MCPConfig, *, owner: str = SHARED_OWNER) -> None:
         """Diff *owner*'s live connections against *config*; caller holds the lock."""
         desired = {name: cfg for name, cfg in config.servers.items() if cfg.enabled}
-        # Drop removed/disabled/changed servers.
+
         for key in list(self._connections):
             if key[0] != owner:
                 continue
@@ -625,7 +603,7 @@ class MCPConnectionManager:
                 or self._signature(cfg, owner, key[1]) != self._connections[key].signature
             ):
                 await self._disconnect(self._connections.pop(key))
-        # Connect new/changed servers concurrently.
+
         pending = [
             self._connect(name, cfg, owner=owner)
             for name, cfg in desired.items()
@@ -663,15 +641,12 @@ class MCPConnectionManager:
             self._mark_failed(conn, f"connect timed out after {_CONNECT_TIMEOUT_S}s")
             logger.error("MCP server %r: %s", name, conn.error)
         except Exception as exc:
-            # Unwrapped, same as the probe: this string is what the store shows
-            # under a server's row, and "unhandled errors in a TaskGroup" tells
-            # the reader nothing about the 401 or the DNS failure behind it.
+
+
             self._mark_failed(conn, describe_connect_failure(exc))
             if _needs_authorization(exc):
-                # Not broken — waiting on a person. Kept out of "error" so the UI
-                # offers a Connect button instead of a retry, and so the backoff
-                # does not spend the next five minutes re-discovering that nobody
-                # has consented yet.
+
+
                 conn.status = "needs_auth"
             logger.error("MCP server %r failed to connect: %s", name, conn.error)
 
@@ -688,11 +663,8 @@ class MCPConnectionManager:
         from contextlib import AsyncExitStack
 
         try:
-            # Imported inside the guarded block on purpose (issue #792): if the
-            # `mcp` package is missing, an import at function scope raises before
-            # anything can fail *ready*, so the task dies with an unretrieved
-            # ModuleNotFoundError while the connect waits out the full timeout.
-            # Inside the block the real cause reaches the caller immediately.
+
+
             from mcp import ClientSession
 
             async with AsyncExitStack() as stack:
@@ -726,15 +698,13 @@ class MCPConnectionManager:
             if not ready.done():
                 ready.set_exception(exc)
             else:
-                # The session died after going live. Stop advertising its tools:
-                # leaving them registered burns prompt tokens on a manifest whose
-                # every call answers "not connected".
+
+
                 logger.warning("MCP server %r connection task ended: %s", conn.name, exc)
                 self._unregister_adapters(conn)
                 conn.adapters = []
-                # Unwrapped like the connect path: this string is now also what a
-                # tool call reports when the connection dies under it, and
-                # "ExceptionGroup: unhandled errors in a TaskGroup" names nothing.
+
+
                 self._mark_failed(conn, describe_connect_failure(exc))
         finally:
             conn.session = None
@@ -752,8 +722,8 @@ class MCPConnectionManager:
 
         resolved = resolve_references(owner, cfg.model_dump(mode="json"))
         # Several hosted services authenticate with a query parameter, so the
-        # url needs component-wise resolution: the whole string is not a
-        # reference, only one of its query values is.
+
+
         url = resolved.get("url")
         if isinstance(url, str) and url:
             resolved["url"] = resolve_url_references(owner, url)
@@ -773,12 +743,7 @@ class MCPConnectionManager:
         from mcp.client.stdio import stdio_client
         from mcp.client.streamable_http import streamable_http_client
 
-        # A server the deployment owns is administrator-configured; one owned by
-        # an account is user input, and this request is made by the app process,
-        # which holds every provider key. So user-owned servers get the strict
-        # address policy and may not be redirected — an approved public URL that
-        # 302s to 169.254.169.254 or to an internal service would otherwise walk
-        # straight past a save-time-only check.
+
         self_service = owner != SHARED_OWNER
         cfg = MCPConnectionManager._materialize(cfg, owner)
 
@@ -816,7 +781,7 @@ class MCPConnectionManager:
             raise ValueError(error)
 
         async def network_guard(request):
-            # Revalidate every request/redirect and recheck revocable admin trust.
+
             current_origin = (
                 (approved_private_origin(cfg.url) if self_service else mcp_origin(cfg.url))
                 if cfg.allow_private_network
@@ -841,9 +806,9 @@ class MCPConnectionManager:
         follow_redirects = not self_service
 
         # OAuth, when the server declares it. Non-interactive here on purpose:
-        # this runs from a connection task with nobody in front of it, so it uses
+
         # and refreshes stored tokens and raises AuthorizationRequired rather than
-        # blocking on a consent screen. The interactive form is built by the route
+
         # a person clicked (`space_mcp.authorize`).
         oauth_auth = None
         if cfg.auth == "oauth":
@@ -879,8 +844,8 @@ class MCPConnectionManager:
             )
             return read, write
         if transport == "streamableHttp":
-            # Explicit client so the transport doesn't inherit httpx's 5s
-            # default timeout and preempt the per-tool timeout.
+
+
             http_client = await stack.enter_async_context(
                 httpx.AsyncClient(
                     headers=cfg.headers or None,
@@ -907,7 +872,6 @@ class MCPConnectionManager:
         conn.status = "disabled"
         conn.adapters = []
 
-    # ── registry sync ──────────────────────────────────────────────────
 
     @staticmethod
     def _registry():
@@ -931,9 +895,8 @@ class MCPConnectionManager:
             registry.register(adapter)
 
     def _unregister_adapters(self, conn: _ServerConnection) -> None:
-        # Symmetric with _register_adapters: an owner-scoped connection never
-        # registered, so unregistering by name here could evict a *shared*
-        # tool that happens to have the same name.
+
+
         if conn.owner != SHARED_OWNER:
             return
         registry = self._registry()
@@ -964,10 +927,8 @@ async def probe_server(
     from mcp import ClientSession
 
     async def _probe() -> list[dict[str, str]]:
-        # Collected inside the stack, returned outside it: returning from within
-        # an ``AsyncExitStack`` block leaves mypy unable to see that the function
-        # always returns (``__aexit__`` may swallow), and this module is now
-        # covered by the type gate.
+
+
         tools: list[dict[str, str]] = []
         async with AsyncExitStack() as stack:
             read, write = await MCPConnectionManager._open_transport(
@@ -1013,12 +974,6 @@ def describe_connect_failure(exc: BaseException) -> str:
     return "; ".join(seen[:3])
 
 
-# httpx names the full request URL in its error messages ("Client error '403
-# Forbidden' for url '<url>'"). A catalog server may carry its credential in a
-# query parameter or in userinfo (``CredentialTarget`` includes "url_param";
-# several curated servers use it), and this string is shown in settings *and*,
-# since a dead transport is now reported as itself, returned to the model as a
-# tool result. Strip both before it travels.
 _URL_IN_TEXT_RE = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.IGNORECASE)
 
 
@@ -1026,7 +981,7 @@ def _redact_urls(text: str) -> str:
     def _redact(match: re.Match[str]) -> str:
         url = match.group(0)
         trailing = ""
-        # Punctuation the message put after the URL, not part of it.
+
         while url and url[-1] in ").,;:":
             url, trailing = url[:-1], url[-1] + trailing
         try:
@@ -1059,8 +1014,8 @@ def _needs_authorization(exc: BaseException) -> bool:
 
 def _exception_leaves(exc: BaseException, depth: int = 0) -> list[BaseException]:
     """Flatten an ``ExceptionGroup`` to the exceptions that actually happened."""
-    # Depth-bounded: a malformed group cannot be allowed to recurse forever while
-    # someone waits on a Test button.
+
+
     if depth > 5 or not isinstance(exc, BaseExceptionGroup):
         return [] if isinstance(exc, BaseExceptionGroup) else [exc]
     out: list[BaseException] = []

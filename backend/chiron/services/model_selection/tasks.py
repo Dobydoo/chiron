@@ -42,12 +42,7 @@ logger = logging.getLogger(__name__)
 
 TASK_SERVICE = "task"
 
-# Where per-kind pins live inside ``services.task``. Deliberately not
-# ``services.llm.tasks``, the short-lived key the catalog still drops on load:
-# that one hung two loose {profile, model} references off the *chat* service
-# with nothing in the UI to show or change them. These hang off the task
-# service, carry its own three modes, and every one of them is listed on the
-# task models page.
+
 TASK_OVERRIDES_KEY = "overrides"
 
 
@@ -80,8 +75,6 @@ class TaskKindSpec:
     group: str
 
 
-# Ordered as the settings page lists them: the surface a learner would look for
-# first, then within it the call that runs most often.
 TASK_KINDS: tuple[TaskKindSpec, ...] = (
     TaskKindSpec(TaskKind.SESSION_TITLE, "chat"),
     TaskKindSpec(TaskKind.CHAT_STARTERS, "chat"),
@@ -95,9 +88,7 @@ TASK_KINDS: tuple[TaskKindSpec, ...] = (
     TaskKindSpec(TaskKind.READING_QUIZ, "reading"),
 )
 
-# The three ways a task model can be chosen, global or per kind. A fourth state
-# exists only per kind and is spelled by the *absence* of an override: follow
-# whatever the global task model is.
+
 TASK_MODES: frozenset[str] = frozenset({"inherit", "reference", "profiles"})
 
 
@@ -161,9 +152,8 @@ def catalog_for_task(catalog: dict[str, Any], kind: TaskKind | str | None) -> di
     if mode == "reference":
         service["selection"] = deepcopy(override["selection"])
     elif mode == "profiles":
-        # Pointers into the task service's own profiles — the same pool the
-        # global choice draws from, so a kind can pin a model the global one
-        # does not use without configuring the provider twice.
+
+
         service["active_profile_id"] = override["active_profile_id"]
         service["active_model_id"] = override["active_model_id"]
     return patched
@@ -241,8 +231,8 @@ def task_llm_scope(kind: TaskKind) -> Iterator[LLMConfig | None]:
         )
         token = llm_config_module.set_scoped_llm_config(config)
     except Exception:
-        # Configured but unusable. Inheriting is strictly better than not
-        # writing a title at all.
+
+
         logger.debug("Task model activation failed — inheriting", exc_info=True)
         yield None
         return

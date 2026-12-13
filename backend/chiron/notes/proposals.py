@@ -168,10 +168,10 @@ def review(storage, doc_id, proposal_id, *, accept, blocks=None):
             if keep_children:
                 if not replacement:
                     raise ValueError("A replacement must contain at least one block")
-                # Compose independent parent/child edits in either review order.
+
                 replacement[0]["children"] = copy.deepcopy(current.get("children", []))
             if proposal["operation"] == "replace" and replacement:
-                # Keep the anchor stable for links and other reviews at this position.
+
                 replacement[0]["id"] = proposal["block_id"]
 
             def apply(items):

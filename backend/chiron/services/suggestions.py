@@ -66,41 +66,30 @@ from chiron.services.prompt.language import is_chinese as _is_zh
 
 logger = logging.getLogger(__name__)
 
-# How many starting points one generation offers. One: the home screen shows a
-# single line, and the learner asks for the next one when they want it.
+
 _COUNT = 1
-# How many recently offered labels a new generation is told to steer clear of.
-# Enough to walk a few subjects before one may come round again.
+
+
 _SHOWN_LIMIT = 8
-# Long enough that the same line is not re-generated all afternoon,
-# short enough to feel responsive to a day's work.
+
+
 _TTL_SECONDS = 6 * 3600
-# Floor between two background material checks for one user. Page loads can
-# come in bursts (navigation, refresh, a second tab); the material cannot
-# meaningfully change that fast.
+
+
 _PROBE_INTERVAL_SECONDS = 60.0
 _LLM_TIMEOUT = 25.0
 _REFRESH_TIMEOUT = 35.0
-# How far back a trace can be and still count as "what they are working on".
-# A month rather than a week: labels are deduplicated and the list is cut to
-# ``trace_count``, so a longer window means depth, not length — it means a
-# learner who spent this week on one thing still has a history to draw on.
+
+
 _LOOKBACK_DAYS = 30
-# How much of L3 reaches the prompt. Generous — this is the consolidated read
-# on the learner and the most useful half of the material — but bounded,
-# because L3 grows without limit and this runs on a schedule.
+
+
 _MAX_PROFILE_CHARS = 6000
-# Below this a label carries no subject to propose anything about — a knowledge
-# base named "q", a search for "q2", an untitled draft. They are real activity
-# and recall is right to return them; they just cannot ground a suggestion, and
-# left in they crowd out traces that can.
+
+
 _MIN_TOPIC_CHARS = 3
-# Titles a surface assigns before the learner (or the model) names the thing.
-# They are the *newest* rows by definition — a conversation is created before
-# it is titled — so without this they take the per-surface budget and leave the
-# named work outside it. Mirrors ``DEFAULT_SESSION_TITLE`` in
-# ``web/lib/session-title.ts``; drifting means one placeholder slips through,
-# which costs a suggestion rather than breaking anything.
+
+
 _PLACEHOLDER_LABELS = frozenset(
     {
         "new conversation",
@@ -111,23 +100,15 @@ _PLACEHOLDER_LABELS = frozenset(
         "无标题",
     }
 )
-# The line the learner reads, and the message behind it. Over-long output means
-# the model ignored the brief; the item is dropped rather than truncated,
-# because half a sentence is worse than one fewer starting point.
-#
-# These are per language because a character is not a unit of meaning. The same
-# proposal is "LangGraph 中状态机与有向无环图的区别" (20 chars) or "How
-# Self-Correction loops in LangGraph reduce pedagogical hallucinations" (72) —
-# the same *line* on screen, three times the characters. A single bound set for
-# one of them silently discards every well-formed answer in the other.
+
+
 _MAX_LABEL_CHARS = {"zh": 40, "en": 95}
 _MAX_PROMPT_CHARS = {"zh": 160, "en": 400}
 
-# One in-flight regeneration per scope; a burst of page loads must not fan out
-# into a burst of LLM calls.
+
 _inflight: dict[str, asyncio.Task[Any]] = {}
-# Last time a scope's material was checked, for the throttle above. In-process
-# only: losing it on restart costs one extra walk.
+
+
 _last_probe: dict[str, float] = {}
 _failures: dict[str, str] = {}
 
@@ -152,7 +133,7 @@ class SuggestionSet:
     generated_at: float
     fingerprint: str
     status: str = "ready"
-    # Labels offered before this set, newest first — what the next one avoids.
+
     shown: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
@@ -169,9 +150,6 @@ class SuggestionSet:
         """This set's labels and the ones before it, newest first, bounded."""
         labels = [item.label for item in self.suggestions] + list(self.shown)
         return tuple(dict.fromkeys(labels))[:_SHOWN_LIMIT]
-
-
-# ── Cache ────────────────────────────────────────────────────────────────
 
 
 def _cache_path():
@@ -227,9 +205,6 @@ def _save(value: SuggestionSet) -> None:
         logger.debug("suggestions cache unwritable", exc_info=True)
 
 
-# ── Settings ─────────────────────────────────────────────────────────────
-
-
 def _output_language() -> str:
     """The language these lines are written in.
 
@@ -260,11 +235,6 @@ def _trace_count() -> int:
         return DEFAULT_TRACE_COUNT
 
 
-# ── Material ─────────────────────────────────────────────────────────────
-
-# What each surface is called when it is described to the model. Deliberately
-# the learner's vocabulary, not the codebase's: "错题" is a thing a learner
-# recognises, "quiz surface" is not.
 _SURFACE_LABELS_EN: dict[str, str] = {
     "chat": "conversation",
     "quiz": "practice question",
@@ -310,11 +280,6 @@ class _Material:
         return bool(self.profile or self.topics)
 
 
-# L3 slots, most useful first. Order decides who gets the character budget when
-# the documents outgrow it: ``preferences`` is tiny and absolute, ``scope``
-# carries the familiar/practising/unsure split that this whole feature is
-# reaching for, and ``recent`` goes last because the trace list below already
-# says what happened lately, in more detail.
 _L3_ORDER = ("preferences", "scope", "profile", "recent")
 
 
@@ -370,8 +335,8 @@ def _render_l3(cap: int) -> str:
                     break
                 lines.append(bullet)
                 used += len(bullet)
-        # Carry the unspent budget forward: preferences is a line or two, and
-        # its leftover is what lets scope be shown in full.
+
+
         carry = budget - used
         if lines:
             blocks.append(f"## {doc.title or slot}\n" + "\n".join(lines))
@@ -414,9 +379,7 @@ def _collect_material(trace_count: int) -> _Material:
         except Exception:
             logger.debug("suggestions: %s failed", source.__name__, exc_info=True)
 
-    # One ordering across everything, then take the head. Over-fetching above
-    # is what makes the cut meaningful: filtering after a limit would let a run
-    # of placeholder titles eat the whole allowance.
+
     hits.sort(key=lambda hit: (hit.ts != "", hit.ts), reverse=True)
     for hit in hits:
         if len(topics) >= trace_count:
@@ -434,9 +397,6 @@ def _fingerprint(material: _Material, language: str) -> str:
         digest.update(b"\0")
         digest.update(f"{topic.surface}:{topic.label}".encode("utf-8"))
     return digest.hexdigest()[:16]
-
-
-# ── Generation ───────────────────────────────────────────────────────────
 
 
 _SYSTEM_EN = """You propose the one thing a learner should explore next. It is one line they click to begin.
@@ -563,8 +523,8 @@ async def _generate(
         shown=avoid,
     )
     if not material:
-        # Nothing to ground a suggestion in. Say so instead of asking a model
-        # to invent a learning history.
+
+
         return empty
 
     zh = _is_zh(language)
@@ -595,17 +555,16 @@ async def _generate(
         from chiron.services.llm import complete
         from chiron.services.model_selection.tasks import TaskKind, task_llm_scope
 
-        # Runs on the task model when one is configured, and on the active
-        # default otherwise — which is what this always did.
+
         with task_llm_scope(TaskKind.CHAT_STARTERS):
             raw = await asyncio.wait_for(
                 complete(
                     prompt=user_prompt,
                     system_prompt=_SYSTEM_ZH if zh else _SYSTEM_EN,
-                    temperature=0.8,  # suggestions may vary; these are not facts
+                    temperature=0.8,
                     max_tokens=500,
-                    # This bounded UI task needs a short answer. Reasoning
-                    # models can otherwise spend all 500 tokens privately.
+
+
                     reasoning_effort="none",
                 ),
                 timeout=_LLM_TIMEOUT,
@@ -626,9 +585,6 @@ async def _generate(
         status="ready" if items else "error",
         shown=avoid,
     )
-
-
-# ── Public API ───────────────────────────────────────────────────────────
 
 
 def _is_fresh(cached: SuggestionSet | None, language: str, *, now: float) -> bool:
@@ -677,7 +633,7 @@ async def refresh_suggestions() -> SuggestionSet:
     async def generate():
         language = _output_language()
         material = await asyncio.to_thread(_collect_material, _trace_count())
-        # "Another one": everything offered lately is off the table.
+
         cached = _load()
         avoid = cached.recent_labels() if cached and cached.language == language else ()
         return await _generate_and_cache(language, material, avoid)
@@ -688,8 +644,8 @@ async def refresh_suggestions() -> SuggestionSet:
     try:
         return await asyncio.shield(task)
     finally:
-        # Shielding lets an HTTP disconnect leave the bounded job available
-        # to other callers; its completion callback owns final cleanup.
+
+
         def clear(done):
             if _inflight.get(key) is done:
                 _inflight.pop(key, None)
@@ -776,8 +732,8 @@ async def get_suggestions() -> dict[str, Any]:
     language = _output_language()
     cached = _load()
     fresh = _is_fresh(cached, language, now=time.time())
-    # A cache in another language is not stale, it is unusable: the learner
-    # just changed the setting and is looking at an empty slot right now.
+
+
     _schedule_probe(force=cached is not None and cached.language != language)
 
     if cached is not None and cached.language == language:

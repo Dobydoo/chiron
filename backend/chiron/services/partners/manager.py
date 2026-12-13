@@ -49,8 +49,7 @@ from chiron.services.partners.workspace import (
 
 logger = logging.getLogger(__name__)
 
-# The outbound lane is serial, so a message that waited this long behind others
-# is what a reader experiences as "the answer arrives long after the turn".
+
 _OUTBOUND_LAG_WARN_SECONDS = 2.0
 _OUTBOUND_SEND_WARN_SECONDS = 5.0
 
@@ -124,10 +123,10 @@ LEGACY_GLOBAL_DELIVERY_KEYS = frozenset(
     {"send_progress", "send_tool_hints", "sendProgress", "sendToolHints"}
 )
 
-# Substrings (case-insensitive) on channel field names that flag a value as a
+
 # secret which must be masked before being serialised in non-edit responses.
-# Matches existing channel configs: telegram.token, slack.bot_token /
-# slack.app_token, discord.token, matrix.access_token, whatsapp.bridge_token,
+
+
 # mochat.claw_token, feishu.app_secret / encrypt_key / verification_token,
 # wecom.secret, qq.secret, dingtalk.client_secret, email.imap_password /
 # smtp_password, etc.
@@ -162,7 +161,7 @@ def mask_channel_secrets(channels: dict[str, Any]) -> dict[str, Any]:
         return value
 
     walked = _walk(channels)
-    if not isinstance(walked, dict):  # defensive — should not happen
+    if not isinstance(walked, dict):
         return {}
     return walked
 
@@ -175,17 +174,8 @@ def strip_legacy_global_delivery(channels: dict[str, Any]) -> dict[str, Any]:
 
 
 def _slugify_id(name: str, *, fallback: str) -> str:
-    # Ids ride in URLs (``/partners/<id>``, ``/souls/<id>``) and can become
-    # on-disk names, so they must be ASCII/URL-safe: a non-Latin id (e.g.
-    # ``中文``) yields a link the browser can't cleanly display or share, which
-    # left CJK-named entities unreachable. Keep ASCII letters/digits
-    # (lower-cased) and collapse every other run to a single hyphen —
-    # ``isascii`` drops CJK/other scripts and ``isalnum`` excludes underscore,
-    # so a partner id can't collide with the reserved ``_souls`` directory. When
-    # no ASCII survives (a pure-CJK name), fall back to a stable per-name handle
-    # so distinct non-Latin names still get distinct ids while the same name
-    # round-trips to the same id (keeping the create-time duplicate check
-    # meaningful). Only the id is slugged; the entity keeps its display name.
+
+
     stripped = name.strip()
     cleaned = "".join(c if c.isascii() and c.isalnum() else "-" for c in stripped.lower())
     slug = _HYPHEN_RUN_RE.sub("-", cleaned).strip("-")
@@ -193,7 +183,7 @@ def _slugify_id(name: str, *, fallback: str) -> str:
         return slug
     if not stripped:
         return fallback
-    # SHA1 here is a content-addressing handle (stable per-name id), not
+
     # security; ``usedforsecurity=False`` documents that and clears bandit B324.
     digest = hashlib.sha1(stripped.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
     return f"{fallback}-{digest}"
@@ -219,11 +209,6 @@ def _optional_str_list(value: Any) -> list[str] | None:
     return None
 
 
-#: On-disk spelling of "no restriction" for ``mcp_tools``. Deliberately *not*
-#: YAML null: a bare ``mcp_tools:`` key parses as null, and a hand-edit that
-#: writes it almost certainly means "none" — the one reading it must not be
-#: allowed to grant everything. Mirrors the ``["*"]`` convention
-#: ``MCPServerConfig.enabled_tools`` already uses.
 MCP_TOOLS_UNRESTRICTED = "*"
 
 
@@ -249,7 +234,7 @@ def _mcp_tools_setting(data: dict[str, Any]) -> list[str] | None:
 
 
 # Distinguishes "use the authenticated caller" (the default) from an explicit
-# ``actor=None``, which selects the partner's shared, un-attributed store.
+
 _CURRENT_ACTOR: Any = object()
 
 
@@ -259,44 +244,32 @@ class PartnerConfig:
 
     name: str
     description: str = ""
-    # Account id of the human who created the partner. Empty for partners that
-    # predate ownership (and for anything an admin created before this field
-    # existed) — those stay admin-managed, which is what they always were.
+
+
     owner_id: str = ""
-    workspace_id: str = ""  # Empty keeps the private Partner resource library.
+    workspace_id: str = ""
     channels: dict[str, Any] = field(default_factory=dict)
     llm_selection: dict[str, str] | None = None
-    # Fallback model: when a turn fails outright on the primary selection
-    # (LLM error, no output), the runner re-runs the turn once with this.
+
+
     backup_llm_selection: dict[str, str] | None = None
-    model: str | None = None  # legacy TutorBot model-string override
+    model: str | None = None
     language: str = ""
     emoji: str = ""
     color: str = ""
-    # Custom avatar as a compact data URL (image/svg, client-resized) —
+
     # kept inline in config so <img> rendering needs no authenticated
-    # file endpoint. Takes precedence over emoji/color when set.
+
     avatar: str = ""
-    soul_origin: dict[str, str] = field(default_factory=dict)  # {"type","id"} provenance
-    # User-toggleable system tools (same pool as the chat composer /
-    # /settings/tools). None = all of them; [] = none; list = whitelist.
+    soul_origin: dict[str, str] = field(default_factory=dict)
+
+
     enabled_tools: list[str] | None = None
-    # Allowed built-in (auto-mounted) tools — rag / read_memory / web_fetch /
-    # … (CONFIGURABLE_BUILTIN_TOOL_NAMES). None = no gating (all mount under
-    # their usual context condition, like the product chat); [] = deny every
-    # built-in; list = whitelist. Lets an owner deny e.g. memory to an
-    # IM-facing partner.
+
+
     builtin_tools: list[str] | None = None
-    # Configured MCP tools the partner may load. Defaults to ``[]`` — MCP off —
-    # because these tools reach host-side capabilities configured
-    # deployment-wide, and a partner exposed on an IM channel must not inherit
-    # them just because an admin added a server. ``None`` still means
-    # unrestricted, reachable only when an owner opts in explicitly (on disk:
-    # ``["*"]``, see ``MCP_TOOLS_UNRESTRICTED``).
-    # NOTE the polarity here is the inverse of the *user grant* of the same name:
-    # ``grant.mcp_tools=None`` denies (``multi_user.tool_access``), because a
-    # missing grant must not hand a real account the deployment's servers, while
-    # a partner's ``None`` is an owner's deliberate "allow everything".
+
+
     mcp_tools: list[str] | None = field(default_factory=list)
 
 
@@ -312,9 +285,7 @@ class LiveTurn:
     (``stream_event`` / ``content`` / ``done`` / ``stopped`` / ``error``).
     """
 
-    # The user message that opened the turn, so a client reattaching after a
-    # refresh can re-show the question bubble (it isn't persisted until the
-    # turn completes).
+
     user_content: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
     terminal: list[dict[str, Any]] = field(default_factory=list)
@@ -381,11 +352,8 @@ class PartnerActivityFeed:
             retained = recent[activity_id]
             retained.append(dict(frame))
             if frame.get("type") == "done":
-                # Live subscribers have every frame already. What a late one
-                # replays of a finished turn is the gap before history caught
-                # up — the question and the answer — and history carries the
-                # trace. Holding every streamed delta of 32 turns per person
-                # was most of a busy partner's memory.
+
+
                 recent[activity_id] = [
                     item for item in retained if item.get("type") != "stream_event"
                 ]
@@ -440,8 +408,8 @@ class PartnerInstance:
     channel_bindings: dict[str, str] = field(default_factory=dict)
     reload_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     last_reload_error: str | None = None
-    # In-flight web turns by session_key, decoupled from the socket so a
-    # refresh can reattach (see :class:`LiveTurn`).
+
+
     live_turns: dict[str, LiveTurn] = field(default_factory=dict, repr=False)
 
     @property
@@ -521,7 +489,6 @@ class PartnerManager:
             last_reload_error=last_reload_error,
         )
 
-    # ── Path helpers ──────────────────────────────────────────────
 
     @property
     def _partners_dir(self) -> Path:
@@ -567,11 +534,7 @@ class PartnerManager:
         if not read_soul(partner_id).strip():
             write_soul(partner_id, DEFAULT_SOUL)
 
-    # ── Config persistence ────────────────────────────────────────
 
-    # Every PartnerConfig field must be listed here so merge_config can update
-    # it via the API; a field omitted here is silently un-updatable.
-    # auto_start is intentionally absent — lifecycle state, not config.
     _MERGEABLE_FIELDS = (
         "name",
         "description",
@@ -656,9 +619,8 @@ class PartnerManager:
             data["enabled_tools"] = list(config.enabled_tools)
         if config.builtin_tools is not None:
             data["builtin_tools"] = list(config.builtin_tools)
-        # Written unconditionally: an absent key reads as deny (see
-        # :func:`_mcp_tools_setting`), so the unrestricted opt-in only survives a
-        # round-trip when it lands on disk as its own explicit spelling.
+
+
         data["mcp_tools"] = (
             [MCP_TOOLS_UNRESTRICTED] if config.mcp_tools is None else list(config.mcp_tools)
         )
@@ -694,7 +656,6 @@ class PartnerManager:
                 setattr(base, key, overrides[key])
         return base
 
-    # ── Lifecycle ─────────────────────────────────────────────────
 
     async def start_partner(
         self, partner_id: str, config: PartnerConfig | None = None
@@ -759,9 +720,8 @@ class PartnerManager:
                 )
 
         self._partners[partner_id] = instance
-        # Omit auto_start so save_config preserves the persisted intent: a
-        # lazy start (web chat) of an auto_start:false partner must not
-        # silently re-enable auto-start.
+
+
         self.save_config(partner_id, config)
         self._publish_runtime_status(partner_id, running=True, state="running", instance=instance)
         logger.info("Partner '%s' started", partner_id)
@@ -809,17 +769,16 @@ class PartnerManager:
                 is_stream = bool(metadata.get("_stream_delta") or metadata.get("_stream_end"))
                 is_progress = bool(metadata.get("_progress") or is_stream)
 
-                # One bad message must not kill the lane for the whole partner.
+
                 try:
-                    # A channel reload swaps the manager, so re-read it per
-                    # message instead of pinning the one this task started with.
+
+
                     channel_manager = instance.channel_manager
                     if channel_manager:
                         channel = channel_manager.get_channel(msg.channel)
                         if channel:
-                            # Stream frames self-heal (the next update carries
-                            # the full text), so a failed one must not hold the
-                            # lane behind backoff sleeps.
+
+
                             queued_at = metadata.get("_enqueued_at")
                             started = time.monotonic()
                             await send_with_retry(
@@ -865,10 +824,8 @@ class PartnerManager:
                                 instance.channel_bindings[msg.channel] = msg.chat_id
 
                     if not is_progress:
-                        # Normal channel turns are already mirrored with their
-                        # user bubble and full StreamEvent trace by PartnerRunner.
-                        # Keep a final-only proactive frame only for direct
-                        # producers such as cron jobs that bypass the inbound loop.
+
+
                         if not (msg.metadata or {}).get("_web_activity_mirrored"):
                             instance.activity_feed.publish(
                                 None,
@@ -1046,7 +1003,6 @@ class PartnerManager:
         instance.channel_manager = None
         instance.channel_bindings.clear()
 
-    # ── Listing & discovery ───────────────────────────────────────
 
     def _discover_partner_ids(self) -> set[str]:
         self._migrate_legacy_tutorbot()
@@ -1174,7 +1130,6 @@ class PartnerManager:
         activity.sort(key=lambda item: item[0], reverse=True)
         return [item[1] for item in activity[:limit]]
 
-    # ── Messaging (web entry point) ───────────────────────────────
 
     async def send_message(
         self,
@@ -1289,7 +1244,6 @@ class PartnerManager:
         )
         return PartnerGroupTurnResponse(content=content, events=events, invocation=invocation)
 
-    # ── Live web turns (refresh-survivable streaming) ─────────────
 
     def start_web_turn(
         self,
@@ -1335,9 +1289,8 @@ class PartnerManager:
             )
 
             def finish_cancelled(task: asyncio.Task) -> None:
-                # A task cancelled before its first step never enters the
-                # driver's try/except, but subscribers and its lease still need
-                # the terminal notification.
+
+
                 if task.cancelled() and not turn.done:
                     turn.finish([{"type": "stopped"}])
 
@@ -1421,16 +1374,13 @@ class PartnerManager:
                 ]
             )
         finally:
-            # A finished turn is read back from history, never re-attached
-            # (see ``subscribe_web_turn``), and its subscribers already hold
-            # every frame. Keeping it kept each conversation's last reply —
-            # every streamed delta — for as long as the partner ran.
+
+
             instance = self._partners.get(partner_id)
             if instance is not None and instance.live_turns.get(session_key) is turn:
                 instance.live_turns.pop(session_key, None)
             turn.events.clear()
 
-    # ── Session lifecycle (web management) ────────────────────────
 
     def resume_session(self, partner_id: str, session_key: str) -> dict[str, Any] | None:
         """Clear a session's archived flag so it becomes current again."""
@@ -1452,7 +1402,6 @@ class PartnerManager:
     def archive_session(self, partner_id: str, session_key: str) -> bool:
         return self.session_store(partner_id).set_archived(session_key, True)
 
-    # ── Boot / shutdown ───────────────────────────────────────────
 
     async def auto_start_partners(self) -> None:
         for pid in self._discover_partner_ids():
@@ -1515,7 +1464,6 @@ class PartnerManager:
         except Exception:
             logger.exception("Failed to rehome legacy channel state")
 
-    # ── Legacy TutorBot migration ─────────────────────────────────
 
     def _migrate_legacy_tutorbot(self) -> None:
         """One-shot migration of ``data/tutorbot/`` bots into partners.
@@ -1548,10 +1496,8 @@ class PartnerManager:
             if not legacy_config.is_file():
                 continue
             legacy_name = entry.name
-            # Partner ids ride in ``/partners/<id>`` URLs and must be ASCII/URL-
-            # safe, like every other creation path (see ``slugify_partner_id``).
-            # Carrying the raw legacy directory name across left CJK-named bots
-            # unreachable ("Partner not found").
+
+
             partner_id = slugify_partner_id(legacy_name)
             origin = {"type": "tutorbot", "id": legacy_name}
             if (
@@ -1597,7 +1543,6 @@ class PartnerManager:
             except Exception:
                 logger.exception("Failed to migrate TutorBot '%s'", partner_id)
 
-    # ── Soul template library ─────────────────────────────────────
 
     @property
     def _souls_file(self) -> Path:
@@ -1666,12 +1611,6 @@ class PartnerManager:
         self._save_souls(new)
         return True
 
-
-# ── Default soul templates ────────────────────────────────────────
-#
-# Seeded into a fresh library, and used to refresh untouched copies of the
-# old seeds (see ``_refresh_stale_default_souls``). Partners live in IM
-# channels, so every template bakes in a chat-sized voice.
 
 DEFAULT_SOUL_TEMPLATES: tuple[dict[str, str], ...] = (
     {
@@ -1806,10 +1745,7 @@ the classroom.
     },
 )
 
-# Verbatim texts of retired seeds (including the TutorBot-era variants).
-# A library entry that still matches one of these on a known seed
-# id is an untouched old seed: safe to swap
-# for the current template without losing any user writing.
+
 _TUTORBOT_SEED = (
     "# Soul\n\nI am TutorBot, a personal learning companion.\n\n"
     "## Personality\n\n- Helpful and friendly\n- Clear, encouraging, and patient\n"
@@ -1850,7 +1786,7 @@ _SUPERSEDED_SOUL_CONTENTS = frozenset(
         ),
     }
 )
-# TutorBot-era libraries shipped the default under these ids.
+
 _LEGACY_SOUL_ID_ALIASES = {"default-tutorbot": "companion", "default": "companion"}
 
 
@@ -1880,9 +1816,9 @@ def _refresh_stale_default_souls(
             continue
         changed = True
         if canonical != sid and canonical in present_ids:
-            continue  # canonical entry exists separately; drop the legacy alias
+            continue
         if any(str(e.get("id")) == canonical for e in out):
-            continue  # a second alias already collapsed into this id
+            continue
         out.append(dict(defaults[canonical]))
         present_ids.add(canonical)
     return out if changed else None

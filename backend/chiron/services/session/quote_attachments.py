@@ -13,7 +13,7 @@ import base64
 import binascii
 
 QUOTE_ATTACHMENT_TYPE = "quote"
-# Same bound as the browser's; a longer selection is clipped, never refused.
+
 QUOTE_MAX_CHARS = 12_000
 
 

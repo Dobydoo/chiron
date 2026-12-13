@@ -317,7 +317,7 @@ def _embedding_step(
         displayed_endpoint = redact_embedding_endpoint_for_display(endpoint)
         wiz.info(console, f"Endpoint · {displayed_endpoint or '(empty)'}")
 
-    # Reuse the LLM key by default — most users share creds across services.
+
     masked = wiz._mask_secret(llm_api_key)
     if llm_api_key and typer.confirm(
         strings["init.api_key_reuse_llm"].format(masked=masked), default=True
@@ -328,8 +328,7 @@ def _embedding_step(
             strings["init.embedding_api_key"], default="", hide_input=True, show_default=False
         )
 
-    # Try live ``/models`` first; fall back to the curated list (spec default
-    # first, then EMBEDDING_FALLBACK_MODELS) when the fetch returns nothing.
+
     models = wiz.fetch_embedding_models(
         console, strings, endpoint=endpoint, api_key=api_key, provider=provider
     )
@@ -505,8 +504,8 @@ def run_init(
     language = resolve_language()
     strings = labels_for(language)
     console = Console()
-    # CLI-only: LLM, Embedding, Search, Review = 4 steps.
-    # Full:     Ports, LLM, Embedding, Search, Review = 5 steps.
+
+
     total_steps = 4 if cli_only else 5
 
     try:
@@ -517,7 +516,7 @@ def run_init(
         runtime = get_runtime_settings_service()
         system = runtime.load_system(include_process_overrides=False)
 
-        # --- Step 1 (CLI mode skips ports) ---
+
         step_num = 0
         if not cli_only:
             step_num += 1
@@ -538,7 +537,7 @@ def run_init(
                 )
             )
 
-        # --- Step 2: LLM ---
+
         catalog_service = get_model_catalog_service()
         catalog = catalog_service.load()
         llm_profile, llm_model = _ensure_model_service(
@@ -548,14 +547,14 @@ def run_init(
         wiz.step_header(console, strings["init.step_llm"].format(n=step_num, total=total_steps))
         llm_choice = _llm_step(console, strings, llm_profile, llm_model)
 
-        # Apply LLM choice back into the catalog draft.
+
         llm_profile["binding"] = llm_choice.binding
         llm_profile["base_url"] = llm_choice.base_url
         llm_profile["api_key"] = llm_choice.api_key
         llm_model["model"] = llm_choice.model
         llm_model["name"] = llm_choice.model or "Default Model"
 
-        # --- Step 3: Embedding (skip via [s] inside the picker) ---
+
         embedding_choice: wiz.EmbeddingChoice | None = None
         step_num += 1
         wiz.step_header(
@@ -577,7 +576,7 @@ def run_init(
             if embedding_choice.dimension:
                 emb_model["dimension"] = embedding_choice.dimension
 
-        # --- Step 4: Search (skip via [s] inside the picker) ---
+
         search_choice: wiz.SearchChoice | None = None
         step_num += 1
         wiz.step_header(console, strings["init.step_search"].format(n=step_num, total=total_steps))
@@ -588,7 +587,7 @@ def run_init(
             search_profile["api_key"] = search_choice.api_key
             search_profile["base_url"] = search_choice.base_url
 
-        # --- Step 5: Review & save ---
+
         step_num += 1
         wiz.step_header(console, strings["init.step_review"].format(n=step_num, total=total_steps))
         wiz.render_review_panel(

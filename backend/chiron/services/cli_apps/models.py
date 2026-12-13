@@ -32,21 +32,16 @@ import shlex
 from typing import Literal
 from urllib.parse import urlsplit
 
-#: An app id becomes a directory name, a tool name suffix and a grant key, so it
-#: is the intersection of what all three accept.
+
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
-#: An entry point is resolved as a file inside the app's own bin directory. No
-#: separators, no leading dot: it must not be able to name anything else.
+
 ENTRY_POINT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
-#: The one repository whose harnesses are pinned to a reviewed commit.
+
 HARNESS_REPO = "https://github.com/HKUDS/CLI-Anything.git"
 
-#: Prefix of the tool name an installed app is exposed under. Lives in this
-#: dependency-free module because the chat pipeline needs to recognise the name
-#: (to inject the turn's sandbox context) without importing the provider, the
-#: runner, and the sandbox layer behind them.
+
 TOOL_PREFIX = "cli_"
 
 AppOrigin = Literal["harness", "public"]
@@ -55,25 +50,25 @@ AppOrigin = Literal["harness", "public"]
 class InstallKind(str, Enum):
     """How an app is installed, in terms of a command we build ourselves."""
 
-    #: ``pip install git+<HARNESS_REPO>@<pin>#subdirectory=…`` — first-party.
+
     PINNED_HARNESS = "pinned-harness"
-    #: ``pip install git+<other repo>[@ref]`` — third-party, pinned only if the
-    #: registry itself named a ref.
+
+
     PIP_GIT = "pip-git"
-    #: ``pip install <name>`` from PyPI.
+
     PIP = "pip"
-    #: ``npm install -g --prefix <app dir>`` — needs node in the runtime image.
+
     NPM = "npm"
-    #: Catalogued for discovery, not installable here. Carries a reason.
+
     UNSUPPORTED = "unsupported"
 
 
 class AppTrust(str, Enum):
     """Where the code comes from — the only honest input to "should I install?"."""
 
-    #: From the reviewed CLI-Anything commit this build pins.
+
     FIRST_PARTY = "first-party"
-    #: From some other upstream, at whatever version it publishes today.
+
     THIRD_PARTY = "third-party"
 
 
@@ -97,7 +92,7 @@ class InstallPlan:
     kind: InstallKind
     runtime: AppRuntime
     trust: AppTrust
-    #: pip requirement or npm package — what gets installed, for display.
+
     target: str = ""
     reason: str = ""
 
@@ -116,7 +111,7 @@ class InstallPlan:
         if self.kind is InstallKind.PINNED_HARNESS:
             return True
         if self.kind is InstallKind.PIP_GIT:
-            # `git+<url>@<ref>` — a ref the registry itself named. Looked for in
+
             # the *path* so a ``user@host`` authority does not read as a pin.
             url = urlsplit(self.target.removeprefix("git+").partition("#")[0])
             return "@" in url.path
@@ -138,9 +133,8 @@ class CliAppEntry:
     requires: str = ""
     homepage: str = ""
     source_url: str = ""
-    #: Where the app's agent-facing doc lives. A repo-relative path for a
-    #: harness, a URL for several public entries, or "" — read from the
-    #: *installed* package at load time, never fetched.
+
+
     doc_ref: str = ""
     install_notes: str = ""
 
@@ -151,8 +145,8 @@ class CliAppEntry:
             raise ValueError(f"CLI app {self.id!r} needs a display name")
         if not self.description.strip():
             raise ValueError(f"CLI app {self.id!r} needs a description")
-        # An installable app must name an executable we can resolve; an
-        # unsupported one need not, since nothing will ever run it.
+
+
         if self.install.installable and ENTRY_POINT_RE.match(self.entry_point) is None:
             raise ValueError(
                 f"CLI app {self.id!r} has an unusable entry point {self.entry_point!r}: "
@@ -211,7 +205,7 @@ def plan_install(
 
     if tokens[0] == "pip" and tokens[1:2] == ["install"]:
         return _plan_pip(tokens[2:], app_id=app_id, harness_pin=harness_pin)
-    # `python3 -m pip install …` is the same install spelled differently.
+
     if tokens[:4] in (["python3", "-m", "pip", "install"], ["python", "-m", "pip", "install"]):
         return _plan_pip(tokens[4:], app_id=app_id, harness_pin=harness_pin)
     if tokens[0] == "npm" and tokens[1:2] == ["install"]:
@@ -238,8 +232,8 @@ def _plan_pip(args: list[str], *, app_id: str, harness_pin: str) -> InstallPlan:
         url, _, fragment = requirement[4:].partition("#")
         base, _, ref = url.partition("@")
         if base == HARNESS_REPO:
-            # Substitute our reviewed commit for the unpinned URL the registry
-            # ships. This is the whole reason the parser exists.
+
+
             subdirectory = fragment.partition("subdirectory=")[2]
             if not subdirectory:
                 subdirectory = f"{app_id}/agent-harness"
@@ -249,8 +243,8 @@ def _plan_pip(args: list[str], *, app_id: str, harness_pin: str) -> InstallPlan:
                 trust=AppTrust.FIRST_PARTY,
                 target=f"git+{HARNESS_REPO}@{harness_pin}#subdirectory={subdirectory}",
             )
-        # A third-party repository. Keep whatever ref it named; there is nothing
-        # to pin it to if it named none.
+
+
         return InstallPlan(
             kind=InstallKind.PIP_GIT,
             runtime=AppRuntime.PYTHON,

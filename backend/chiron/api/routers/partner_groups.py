@@ -41,8 +41,8 @@ class UpdatePartnerGroupRequest(BaseModel):
 class PartnerGroupMessageRequest(BaseModel):
     content: str = Field(..., min_length=1)
     session_key: str = Field(default="default", min_length=1, max_length=120)
-    # ``None`` means parse @mentions from content; [] deliberately means no
-    # explicit mentions and therefore follows the @all default.
+
+
     mentions: list[str] | None = None
 
 
@@ -514,8 +514,8 @@ async def partner_group_ws(ws: WebSocket, group_id: str):
                 except (LookupError, ValueError) as exc:
                     await send({"type": "error", "content": str(exc)})
                     continue
-            # Push frames in a separate task so this receive loop remains able
-            # to approve/reject/cancel while Partners are still running.
+
+
             attach(live)
     finally:
         for key in consultation_sessions:

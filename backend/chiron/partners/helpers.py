@@ -44,7 +44,7 @@ def split_message(content: str, max_len: int = 2000) -> list[str]:
     """
     if not content:
         return []
-    # Non-positive max_len cannot advance the cut pointer; return unsplit.
+
     if max_len <= 0:
         return [content]
     if len(content) <= max_len:
@@ -55,7 +55,7 @@ def split_message(content: str, max_len: int = 2000) -> list[str]:
             chunks.append(content)
             break
         cut = content[:max_len]
-        # Try to break at newline first, then space, then hard break
+
         pos = cut.rfind("\n")
         if pos <= 0:
             pos = cut.rfind(" ")

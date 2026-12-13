@@ -67,7 +67,7 @@ class TexDownloader:
         Returns:
             TexDownloadResult object
         """
-        # Extract ArXiv ID
+
         if not arxiv_id:
             arxiv_id = self._extract_arxiv_id(arxiv_url)
 
@@ -75,23 +75,23 @@ class TexDownloader:
             return TexDownloadResult(success=False, error="Unable to extract ArXiv ID")
 
         try:
-            # Build source download URL
+
             source_url = f"https://arxiv.org/e-print/{arxiv_id}"
 
-            # Download source package
+
             print(f"  Downloading source: {source_url}")
             response = requests.get(source_url, timeout=30)
             response.raise_for_status()
 
-            # Create temporary directory
+
             temp_dir = tempfile.mkdtemp(dir=self.workspace_dir)
 
-            # Save source package
+
             source_file = Path(temp_dir) / f"{arxiv_id}_source"
             with open(source_file, "wb") as f:
                 f.write(response.content)
 
-            # Extract source package
+
             extract_dir = Path(temp_dir) / "extracted"
             extract_dir.mkdir(exist_ok=True)
 
@@ -100,26 +100,26 @@ class TexDownloader:
             elif self._is_zip_file(source_file):
                 self._extract_zip(source_file, extract_dir)
             else:
-                # Might be a single tex file
+
                 shutil.copy(source_file, extract_dir / f"{arxiv_id}.tex")
 
-            # Find main tex file
+
             main_tex = self._find_main_tex(extract_dir)
 
             if not main_tex:
                 return TexDownloadResult(success=False, error="Main tex file not found")
 
-            # Read tex content
+
             tex_content = self._read_tex_file(main_tex)
 
-            # Move to permanent location
+
             paper_dir = self.workspace_dir / f"paper_{arxiv_id}"
             paper_dir.mkdir(exist_ok=True)
 
             final_tex_path = paper_dir / "main.tex"
             shutil.copy(main_tex, final_tex_path)
 
-            # Clean up temporary directory
+
             shutil.rmtree(temp_dir, ignore_errors=True)
 
             return TexDownloadResult(
@@ -157,7 +157,7 @@ class TexDownloader:
     def _extract_tar(self, tar_path: Path, extract_dir: Path):
         """Extract tar file safely (prevent ZipSlip/TarSlip)"""
         with tarfile.open(tar_path, "r:*") as tar:
-            # Safe extraction filter
+
             def is_within_directory(directory, target):
                 abs_directory = os.path.abspath(directory)
                 abs_target = os.path.abspath(target)
@@ -194,13 +194,13 @@ class TexDownloader:
         if not tex_files:
             return None
 
-        # 1. Find main.tex or paper.tex
+
         for name in ["main.tex", "paper.tex", "manuscript.tex"]:
             for tex_file in tex_files:
                 if tex_file.name.lower() == name:
                     return tex_file
 
-        # 2. Find file containing \documentclass
+
         for tex_file in tex_files:
             try:
                 content = tex_file.read_text(encoding="utf-8", errors="ignore")
@@ -210,7 +210,7 @@ class TexDownloader:
                 logger.warning("Failed to read tex file %s", tex_file)
                 continue
 
-        # 3. Return largest tex file
+
         largest_tex = max(tex_files, key=lambda f: f.stat().st_size)
         return largest_tex
 
@@ -235,15 +235,13 @@ def read_tex_file(tex_path: str) -> str:
     return Path(tex_path).read_text(encoding="utf-8", errors="ignore")
 
 
-# ========== Usage Example ==========
-
 if __name__ == "__main__":
-    # Test download
+
     downloader = TexDownloader(workspace_dir="./test_workspace")
 
-    # Test an ArXiv paper
+
     result = downloader.download_arxiv_source(
-        arxiv_url="https://arxiv.org/abs/1706.03762",  # Attention is All You Need
+        arxiv_url="https://arxiv.org/abs/1706.03762",
         arxiv_id="1706.03762",
     )
 

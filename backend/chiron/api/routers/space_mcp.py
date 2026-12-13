@@ -59,9 +59,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-#: Ceiling on warming connections while rendering the servers list. Long enough
-#: for a healthy hosted server, short enough that a dead one does not hold the
-#: page open.
+
 _STATUS_WARM_TIMEOUT_S = 5.0
 
 
@@ -70,7 +68,7 @@ class ServerPayload(BaseModel):
 
     config: MCPServerConfig
     #: Field name → value. Values are written to the owner's secrets store and
-    #: never echoed back; an empty string clears a stored field.
+
     secrets: dict[str, str] = Field(default_factory=dict)
 
 
@@ -100,27 +98,24 @@ async def list_servers() -> dict[str, Any]:
     owner = current_owner_id()
     config, rejected = load_user_mcp_config(owner)
     manager = get_mcp_manager()
-    # Warm both scopes before reporting status. Nothing else on this route would
-    # connect them — ``ensure_scope`` otherwise runs only at turn time — so the
-    # page would sit on "connecting / 0 tools" until the user happened to send a
-    # message. Bounded and best-effort: a slow third-party host costs its own
-    # row's status, not the page.
+
+
     for warm in (manager.ensure_started(), manager.ensure_scope(owner)):
         try:
-            # A status request may finish before the connection handshake does.
-            # Keep that handshake alive so it can publish its final status.
+
+
             await asyncio.wait_for(asyncio.shield(warm), timeout=_STATUS_WARM_TIMEOUT_S)
         except Exception:
             logger.debug("MCP status warm-up did not finish for owner %s", owner, exc_info=True)
     return {
         "servers": {name: cfg.model_dump(mode="json") for name, cfg in config.servers.items()},
         "status": manager.status(owner),
-        # Which credentials exist per server, never what they are.
+
         "configured_secrets": {
             name: sorted(configured_fields(owner, name)) for name in config.servers
         },
         # Which OAuth-backed servers this account has authorized. Presence only —
-        # a token never leaves the backend.
+
         "oauth": {
             name: {"required": True, "authorized": oauth.oauth_state(owner, name).authorized}
             for name, cfg in config.servers.items()
@@ -128,8 +123,8 @@ async def list_servers() -> dict[str, Any]:
         },
         "rejected": [{"name": row.name, "reason": row.reason} for row in rejected],
         "deployment": {
-            # Read-only context: an account cannot edit these but should be able
-            # to see which tools it already has through them.
+
+
             "servers": sorted(_shared_names()),
             "status": manager.status(SHARED_OWNER),
         },
@@ -143,8 +138,8 @@ async def upsert_server(name: str, payload: ServerPayload) -> dict[str, Any]:
     try:
         assert_name_available(name, shared_names=_shared_names())
         cfg, secrets = _extract_credentials(owner, name, payload)
-        # Off the loop: the write validates the URL, which resolves DNS, and a
-        # dead resolver would otherwise stall every request in the process.
+
+
         await asyncio.to_thread(save_user_server, owner, name, cfg)
     except UserMcpError as exc:
         raise _refuse(exc) from exc
@@ -162,7 +157,7 @@ async def remove_server(name: str) -> dict[str, Any]:
     delete_user_server(owner, name)
     delete_secrets(owner, name)
     # An OAuth grant outlives the config row unless it is dropped with it; a
-    # refresh token for a server nobody can see is a credential with no owner.
+
     oauth.forget(owner, name)
     await get_mcp_manager().reload_scope(owner)
     return await list_servers()
@@ -191,8 +186,8 @@ async def authorize_server(name: str, request: Request) -> dict[str, Any]:
             server_url=cfg.url,
             server_name=name,
             owner_id=owner,
-            # The origin the person is actually browsing, so the redirect comes
-            # back somewhere their browser can reach without any configuration.
+
+
             redirect_uri=oauth.oauth_redirect_uri(_request_origin(request)),
         )
     except Exception as exc:
@@ -277,7 +272,7 @@ async def test_server(name: str, payload: ServerPayload) -> dict[str, Any]:
     if resolved.auth == "oauth":
         if not oauth.usable_store_name(name):
             # No OAuth grant can exist under a name the store refuses (the
-            # save-time name rule rejects the same names), so the honest probe
+
             # result is the missing authorization, not a raised ValueError.
             return {
                 "ok": False,
@@ -311,9 +306,8 @@ async def get_catalog(
 ) -> dict[str, Any]:
     owner = current_owner_id()
     installed = load_user_mcp_config(owner)[0].servers
-    # ``self_service_only`` on both calls: stdio entries are catalogued for the
-    # deployment admin, and a category chip whose contents are all stdio would
-    # open to an empty grid here.
+
+
     page = search_catalog(
         q=q,
         category=category,
@@ -326,9 +320,8 @@ async def get_catalog(
         "entries": [_catalog_row(entry, installed) for entry in page.entries],
         "next_cursor": page.next_cursor,
         "total": page.total,
-        # Counted under the same q/tier the listing used, so a chip's number
-        # cannot contradict what clicking it shows. ``category`` is excluded on
-        # purpose — that is what the chips choose between.
+
+
         "categories": category_counts(q=q, tier=tier, self_service_only=True),
     }
 
@@ -340,8 +333,8 @@ async def install_catalog_entry(entry_id: str, payload: InstallPayload) -> dict[
     if entry is None:
         raise HTTPException(status_code=404, detail=t("mcp.catalog_entry_missing", id=entry_id))
     if not entry.self_service:
-        # stdio entries are catalogued for administrators; a user installing one
-        # would be asking the host to run a command for them.
+
+
         raise HTTPException(
             status_code=403,
             detail={"code": "mcp.entry_admin_only", "message": t("mcp.entry_admin_only")},
@@ -355,15 +348,14 @@ async def install_catalog_entry(entry_id: str, payload: InstallPayload) -> dict[
         ) from exc
     try:
         assert_name_available(name, shared_names=_shared_names())
-        # Off the loop: the write validates the URL, which resolves DNS, and a
-        # dead resolver would otherwise stall every request in the process.
+
+
         await asyncio.to_thread(save_user_server, owner, name, built.config)
     except UserMcpError as exc:
         raise _refuse(exc) from exc
     if built.secret_values:
-        # Already rendered by the catalog (a header declared ``Bearer {value}``
-        # is stored decorated, because the config side holds only a bare
-        # reference).
+
+
         store_secrets(owner, name, built.secret_values)
     await get_mcp_manager().reload_scope(owner)
     return await list_servers()
@@ -385,9 +377,8 @@ def _catalog_row(entry: Any, installed: dict[str, MCPServerConfig]) -> dict[str,
         "trust": entry.trust,
         "self_service": entry.self_service,
         "installed": bool(installed_as),
-        # The local names this entry is installed under. The installer chooses
-        # the name, so this is what a client needs to offer "test" or "remove"
-        # for an entry it did not install under the default name.
+
+
         "installed_as": installed_as,
         "fields": [
             {
@@ -454,8 +445,7 @@ def _extract_credentials(
             secrets[field] = value
             values[key] = secret_reference(name, field)
 
-    # A value the client *did* label keeps working: swap any remaining literal
-    # occurrence of it (a url query parameter, an argument) for its reference.
+
     literals = {value: key for key, value in payload.secrets.items() if value}
     if literals:
 

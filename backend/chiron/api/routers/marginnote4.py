@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 _auth = [Depends(require_auth)]
 
-# Upper bound on objects (and tombstones) accepted from one sync request.
+
 MAX_SYNC_BATCH = 2000
 
 
@@ -86,9 +86,6 @@ def _auth_device(request: Request, authorization: str | None) -> tuple[str, Marg
     return device_id, store
 
 
-# -- request / response models ---------------------------------------------
-
-
 class PairRequest(BaseModel):
     device_name: str = Field("", max_length=128)
     device_kind: str = Field("macos", max_length=32)
@@ -119,9 +116,8 @@ class SyncObjectIn(BaseModel):
 
 
 class SyncRequest(BaseModel):
-    # One batch, not one library: the Add-on pages through its backlog, so an
-    # unbounded list only ever meant a token holder could pin the event loop
-    # and the database on a single request.
+
+
     cursor: str = Field("", max_length=256)
     objects: list[SyncObjectIn] = Field(default_factory=list, max_length=MAX_SYNC_BATCH)
     deleted_ids: list[str] = Field(default_factory=list, max_length=MAX_SYNC_BATCH)
@@ -154,10 +150,8 @@ async def pair_device(body: PairRequest, request: Request) -> PairResponse:
     """
     kb_name = _requested_kb(request)
     if resolve_db_path(kb_name) != _device_db_path(kb_name):
-        # Pairing runs under a session and resolves the caller's own
-        # workspace; /sync does not and resolves the default one. Where those
-        # differ, pairing would hand out a token that 403s on every sync
-        # forever, so refuse instead of issuing a dead credential.
+
+
         raise HTTPException(
             501,
             "MN4 device sync is not available for this account yet: pairing and "

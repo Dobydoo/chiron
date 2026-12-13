@@ -55,8 +55,8 @@ class SolveLoopCapability:
     ) -> dict[str, Any]:
         if self.is_active(context) and tool_name in SOLVE_TOOL_NAMES:
             session_id = str(context.metadata.get("solve_session_id") or "").strip()
-            # Seed the replan budget from the solve settings (the solve
-            # capability forwards ``max_replans`` into metadata); never the model.
+
+
             session = get_session(session_id)
             try:
                 session.max_replans = int(

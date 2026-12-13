@@ -87,8 +87,8 @@ def _is_storage_ready(storage_dir: Path) -> bool:
             child.name != META_FILENAME for child in storage_dir.iterdir()
         )
     except OSError:
-        # An unreadable store is not ready. Probing readiness must never be
-        # what takes a KB out of the catalogue.
+
+
         return False
 
 
@@ -100,10 +100,8 @@ def _read_json(path: Path) -> Optional[dict[str, Any]]:
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
-        # PermissionError (wrong ownership), a stale network handle, or invalid
-        # JSON all mean the same thing to a caller: this version has no usable
-        # metadata. ``Path.exists()`` would surface EACCES here, so open()
-        # directly instead of probing first.
+
+
         logger.warning(f"Failed to read version meta {path}: {exc}")
         return None
 
@@ -144,7 +142,7 @@ def _native_lightrag_output_ready(version_dir: Path, meta: dict[str, Any]) -> bo
             return False
         status_path = version_dir / workspace / "kv_store_doc_status.json"
     else:
-        # Transitional/test layouts may still keep the status store flat.
+
         status_path = version_dir / "kv_store_doc_status.json"
     payload = _read_json(status_path)
     if not payload:
@@ -162,10 +160,8 @@ def _entry_from_flat_version(version_dir: Path) -> dict[str, Any]:
     meta.setdefault("version", version_dir.name)
     meta.setdefault("signature", meta.get("signature") or version_dir.name)
     has_provider_output = _is_storage_ready(version_dir)
-    # Legacy flat stores from other providers predate metadata, so their
-    # established readiness rule remains output-based. A native LightRAG
-    # candidate is identifiable before publication by its doc-status/ingress
-    # files and must fail closed until schema-2 metadata is atomically written.
+
+
     is_unpublished_lightrag_candidate = stored_meta is None and (
         (version_dir / "kv_store_doc_status.json").exists()
         or (version_dir / "chiron_ingress").exists()
@@ -198,7 +194,7 @@ def _entry_from_legacy_nested(kb_dir: Path, version_dir: Path) -> dict[str, Any]
     meta["version_path"] = str(version_dir)
     meta["layout"] = "nested_legacy"
     meta["legacy"] = True
-    # Keep the parent KB path discoverable for callers that want to migrate.
+
     meta["kb_path"] = str(kb_dir)
     return meta
 

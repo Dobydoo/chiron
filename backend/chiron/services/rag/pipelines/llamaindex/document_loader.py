@@ -46,8 +46,7 @@ IMAGE_DESCRIPTION_PROMPT = (
     "and any educational or technical meaning. Keep the answer under 180 words."
 )
 
-# LiteParse is the only automatic fallback candidate: it performs local OCR,
-# has no model download, and can run without changing the user's global parser.
+
 _PDF_OCR_FALLBACK_ENGINE = DOCUMENT_PARSING_ENGINE_LITEPARSE
 
 
@@ -89,10 +88,8 @@ class LlamaIndexDocumentLoader:
         for file_path_str in classification.parser_files:
             file_path = Path(file_path_str)
             self.logger.info(f"Parsing document: {file_path.name}")
-            # MinerU cloud parsing blocks end to end (upload + 300s polling +
-            # archive download) on a synchronous httpx.Client — running it on
-            # the event loop stalls every other request for the whole PDF
-            # (same class of bug as upstream #761/#777). Hand it to a thread.
+
+
             try:
                 text, extracted_images, parse_engine = await asyncio.to_thread(
                     self._parse_document, file_path, kb_dir=kb_dir
@@ -120,8 +117,8 @@ class LlamaIndexDocumentLoader:
                             len(extracted_images),
                         )
             except SourcePageError as exc:
-                # Parsing can succeed while the original PDF is unreadable.
-                # Keep that document's failure isolated and visible (#1982).
+
+
                 from chiron.knowledge.indexing_run import current_run
 
                 self._pdf_documents.pop(str(file_path), None)
@@ -172,8 +169,8 @@ class LlamaIndexDocumentLoader:
                     image_sources.extend(extracted_images)
                     self._append_visual_documents(documents, extracted_images, visual_candidates)
                 else:
-                    # Preserve the pre-parser behavior when an image-capable
-                    # engine fails or yields no usable IR.
+
+
                     image_sources.append(_ImageSource(path=path, origin=path))
             else:
                 image_sources.append(_ImageSource(path=path, origin=path))
@@ -381,9 +378,7 @@ class LlamaIndexDocumentLoader:
             )
             return []
 
-        # Resolve the LLM only after the embedding prerequisite passes. This
-        # keeps text-only embedding setups independent of LLM configuration and
-        # reuses one client for the whole image batch.
+
         try:
             llm_client = get_image_description_client()
         except Exception as exc:
@@ -466,8 +461,7 @@ class LlamaIndexDocumentLoader:
                         )
             return result
 
-        # gather preserves input order, so embedded/descriptions/contents stay
-        # aligned regardless of completion order.
+
         batch_size = image_description_batch_size()
         if batch_size == 1:
             results = await asyncio.gather(*(_describe_one(source) for source in sources))
@@ -511,8 +505,8 @@ class LlamaIndexDocumentLoader:
                     )
                     return []
                 except Exception as exc:  # noqa: BLE001 - captions are best-effort
-                    # Every other image failure here skips and logs; a raising
-                    # group must not abort the whole document ingest.
+
+
                     self.logger.warning(
                         "Image caption group failed (%s: %s); skipping %s image(s)",
                         type(exc).__name__,

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Document Validator - Validation utilities for document uploads
 """
@@ -13,11 +13,10 @@ import unicodedata
 class DocumentValidator:
     """Document validation utilities"""
 
-    # Maximum file size in bytes (200MB), applied uniformly to every format.
+
     MAX_FILE_SIZE: ClassVar[int] = 200 * 1024 * 1024
 
-    # Default consumers use the built-in text extractor. Engine-aware callers
-    # pass an explicit policy; legacy Office requires a capable parser (#2338).
+
     ALLOWED_EXTENSIONS: ClassVar[set[str]] = {
         ".pdf",
         ".txt",
@@ -33,7 +32,7 @@ class DocumentValidator:
         ".epub",
     }
 
-    # MIME type mapping for additional validation
+
     ALLOWED_MIME_TYPES: ClassVar[set[str]] = {
         "application/pdf",
         "text/plain",
@@ -83,24 +82,21 @@ class DocumentValidator:
         Raises:
             ValueError: If validation fails
         """
-        # Check file size (skip if size is None)
+
         if file_size is not None and file_size > DocumentValidator.MAX_FILE_SIZE:
             raise ValueError(
                 f"File too large: {file_size} bytes. Maximum allowed: {DocumentValidator.MAX_FILE_SIZE} bytes"
             )
 
-        # Sanitize filename - remove path components and dangerous characters
-        # Normalize Unicode and strip both POSIX and Windows path components.
+
         normalized_filename = unicodedata.normalize("NFC", filename)
         safe_name = normalized_filename.replace("\\", "/").rsplit("/", 1)[-1]
-        # Remove null bytes and other control characters
+
         safe_name = re.sub(r"[\x00-\x1f\x7f]", "", safe_name)
-        # Replace problematic characters
+
         safe_name = re.sub(r'[<>:"/\\|?*]', "_", safe_name)
-        # ``None`` means the legacy built-in allow-list. An explicitly empty
-        # set means the selected parser performs content-based detection (for
-        # example remote Tika with custom parsers), so any suffix is accepted
-        # while filename and size checks still apply.
+
+
         allow_any_extension = allowed_extensions is not None and not allowed_extensions
         extension_source = (
             DocumentValidator.ALLOWED_EXTENSIONS
@@ -124,17 +120,13 @@ class DocumentValidator:
         ):
             raise ValueError("Invalid filename")
 
-        # Check file extension
+
         if not allow_any_extension and ext not in exts_to_check:
             raise ValueError(
                 f"Unsupported file type: {ext}. Allowed types: {', '.join(exts_to_check)}"
             )
 
-        # Additional MIME type validation for the legacy/default policy. For
-        # caller-provided extension policies (for example the KB router's
-        # FileTypeRouter list), the extension set is already the source of
-        # truth; mimetypes is extension-derived and incomplete for many code
-        # and config formats.
+
         guessed_mime, _ = mimetypes.guess_type(safe_name.lower())
         if (
             allowed_extensions is None
@@ -197,7 +189,7 @@ class DocumentValidator:
         size = os.path.getsize(path)
         filename = os.path.basename(path)
 
-        # Validate using validate_upload_safety
+
         safe_name = DocumentValidator.validate_upload_safety(filename, size)
 
         return DocumentValidator.get_file_info(safe_name, size)

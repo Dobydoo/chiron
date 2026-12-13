@@ -64,7 +64,7 @@ def test_assessment_id_is_derived_identity() -> None:
     record = _mastery_record()
     same = _mastery_record()
     assert record.assessment_id == same.assessment_id
-    assert len(record.assessment_id) == 40  # sha1 hex
+    assert len(record.assessment_id) == 40
 
 
 def test_record_round_trip_persists_all_phase2_fields(store: SQLiteSessionStore) -> None:
@@ -105,7 +105,7 @@ def test_result_wins_over_conflicting_bool() -> None:
     diagnostics: list[str] = []
     item = to_notebook_item(record, diagnostics)
     assert item["result"] == "partial"
-    assert item["is_correct"] is False  # partial is never a boolean "correct"
+    assert item["is_correct"] is False
     assert "is_correct_result_conflict" in diagnostics
 
 

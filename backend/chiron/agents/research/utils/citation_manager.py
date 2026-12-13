@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 CitationManager - Citation management system
 Responsible for extracting citation information from tool calls and managing citation JSON files
@@ -85,14 +85,14 @@ class CitationManager:
         self.citations_file = self.cache_dir / "citations.json"
         self._citations: dict[str, dict[str, Any]] = {}
 
-        # Global citation ID counters
-        self._plan_counter = 0  # For PLAN-XX format (planning stage)
-        self._block_counters: dict[str, int] = {}  # For CIT-X-XX format (research stage)
 
-        # Reference number mapping (citation_id -> ref_number for in-text citations)
+        self._plan_counter = 0
+        self._block_counters: dict[str, int] = {}
+
+
         self._ref_number_map: dict[str, int] = {}
 
-        # Lock for thread-safe operations in parallel mode
+
         self._lock = asyncio.Lock()
 
         self._load_citations()
@@ -117,7 +117,7 @@ class CitationManager:
         Returns:
             Citation ID in CIT-X-XX format
         """
-        # Extract block number from block_id
+
         block_num = 0
         try:
             if block_id and "_" in block_id:
@@ -125,7 +125,7 @@ class CitationManager:
         except (ValueError, IndexError):
             block_num = 0
 
-        # Increment counter for this block
+
         block_key = str(block_num)
         if block_key not in self._block_counters:
             self._block_counters[block_key] = 0
@@ -168,13 +168,13 @@ class CitationManager:
                     data = json.load(f)
                     self._citations = data.get("citations", {})
 
-                    # Try to restore counters from saved state first
+
                     counters = data.get("counters", {})
                     if counters:
                         self._plan_counter = counters.get("plan_counter", 0)
                         self._block_counters = counters.get("block_counters", {})
                     else:
-                        # Fallback: restore counters from existing citations
+
                         self._restore_counters_from_citations()
             except Exception as e:
                 print(f"⚠️ Failed to load citation file: {e}")
@@ -239,7 +239,7 @@ class CitationManager:
         """
         import re
 
-        # Find all citation references in the text
+
         pattern = r"\[\[([A-Z]+-\d+-?\d*)\]\]"
         found_refs = re.findall(pattern, text)
 
@@ -276,8 +276,8 @@ class CitationManager:
         def replace_invalid(match):
             citation_id = match.group(1)
             if self.citation_exists(citation_id):
-                return match.group(0)  # Keep valid citations
-            return ""  # Remove invalid citations
+                return match.group(0)
+            return ""
 
         return re.sub(pattern, replace_invalid, text)
 
@@ -286,7 +286,7 @@ class CitationManager:
         citation_id: str,
         tool_type: str,
         tool_trace: Any,
-        raw_answer: str,  # Raw answer JSON string
+        raw_answer: str,
         tool_metadata: dict[str, Any] | None = None,
     ) -> bool:
         """
@@ -323,7 +323,7 @@ class CitationManager:
             elif tool_type_lower == "exec":
                 citation_info = self._extract_code_citation(citation_id, tool_type, tool_trace)
             else:
-                # Unknown tool type, use generic format
+
                 citation_info = self._extract_generic_citation(citation_id, tool_type, tool_trace)
 
             if citation_info:
@@ -358,15 +358,14 @@ class CitationManager:
             "query": tool_trace.query,
             "summary": tool_trace.summary,
             "timestamp": tool_trace.timestamp,
-            "sources": [],  # List of source documents
+            "sources": [],
         }
 
         try:
             source_documents, kb_name = _rag_source_payload(tool_metadata)
             if not source_documents:
-                # No metadata (older traces, or a tool that only returns text):
-                # fall back to parsing the answer, which is what this did before
-                # the structured payload reached here.
+
+
                 documents, answer_kb_name = _rag_source_payload(parse_json_response(raw_answer))
                 source_documents = documents
                 kb_name = kb_name or answer_kb_name
@@ -381,7 +380,7 @@ class CitationManager:
             citation_info["total_sources"] = len(sources)
 
         except Exception as e:
-            # If parsing fails, still return basic citation info
+
             print(f"⚠️ Failed to parse RAG source info: {e}")
 
         return citation_info
@@ -495,7 +494,7 @@ class CitationManager:
             if not papers:
                 return citation_info
 
-            # Process ALL papers (up to 5 for practicality)
+
             processed_papers = []
             for paper in papers[:5]:
                 # Format authors
@@ -511,7 +510,7 @@ class CitationManager:
                     "year": paper.get("year", ""),
                     "url": paper.get("url", ""),
                     "arxiv_id": paper.get("arxiv_id", ""),
-                    "abstract": paper.get("abstract", "")[:300],  # Truncate abstract
+                    "abstract": paper.get("abstract", "")[:300],
                     "doi": paper.get("doi", ""),
                     "venue": paper.get("venue", paper.get("journal", "")),
                 }
@@ -532,7 +531,7 @@ class CitationManager:
             return citation_info
         except Exception as e:
             print(f"⚠️ Failed to parse paper citation: {e}")
-            # Still return the basic citation info
+
             return citation_info
 
     def _extract_code_citation(
@@ -542,7 +541,7 @@ class CitationManager:
         return {
             "citation_id": citation_id,
             "tool_type": tool_type,
-            "query": tool_trace.query,  # Code content
+            "query": tool_trace.query,
             "summary": tool_trace.summary,
             "timestamp": tool_trace.timestamp,
         }
@@ -622,7 +621,7 @@ class CitationManager:
         """
         papers: list[dict[str, Any]] = list(citation.get("papers") or [])
         if not papers:
-            # Fallback for citations that only carry top-level fields.
+
             fallback = {
                 "title": citation.get("title", ""),
                 "authors": citation.get("authors", ""),
@@ -693,7 +692,6 @@ class CitationManager:
             return head
         return head + "<br>" + "<br>".join(link_items)
 
-    # ========== Reference Number Mapping Methods ==========
 
     def _get_citation_dedup_key(self, citation: dict, paper: dict = None) -> str:
         """
@@ -719,21 +717,21 @@ class CitationManager:
             authors = paper.get("authors", "").lower().strip()
             # Extract first author if multiple
             first_author = authors.split(",")[0].strip() if authors else ""
-            if title:  # Only dedup if we have a title
+            if title:
                 return f"paper:{title}|{first_author}"
-            # No title? Use citation_id to ensure unique
+
             return f"unique:{citation_id}"
         elif tool_type == "paper_search":
-            # Fallback for paper_search without paper dict
+
             title = citation.get("title", "").lower().strip()
             authors = citation.get("authors", "").lower().strip()
             first_author = authors.split(",")[0].strip() if authors else ""
-            if title:  # Only dedup if we have a title
+            if title:
                 return f"paper:{title}|{first_author}"
             return f"unique:{citation_id}"
         else:
-            # For RAG/web_search/etc: each citation gets unique ref_number
-            # Use citation_id to ensure each citation is unique
+
+
             return f"unique:{citation_id}"
 
     def _extract_citation_sort_key(self, citation_id: str) -> tuple:
@@ -748,10 +746,10 @@ class CitationManager:
         """
         try:
             if citation_id.startswith("PLAN-"):
-                # PLAN-XX format: put at the beginning
+
                 num = int(citation_id.replace("PLAN-", ""))
                 return (0, 0, num)
-            # CIT-X-XX format
+
             parts = citation_id.replace("CIT-", "").split("-")
             if len(parts) == 2:
                 return (1, int(parts[0]), int(parts[1]))
@@ -771,10 +769,10 @@ class CitationManager:
             self._ref_number_map = {}
             return self._ref_number_map
 
-        # Sort all citation IDs by their numeric parts
+
         sorted_citation_ids = sorted(self._citations.keys(), key=self._extract_citation_sort_key)
 
-        # Track seen dedup keys and their assigned ref_numbers
+
         seen_keys: dict[str, int] = {}
         ref_idx = 0
         ref_map: dict[str, int] = {}
@@ -787,28 +785,28 @@ class CitationManager:
             tool_type = citation.get("tool_type", "").lower()
 
             if tool_type == "paper_search":
-                # paper_search may have multiple papers - each paper gets a separate ref_number
+
                 papers = citation.get("papers", [])
                 if papers:
                     for paper_idx, paper in enumerate(papers):
-                        # Check for duplicate using dedup key
+
                         dedup_key = self._get_citation_dedup_key(citation, paper)
 
                         if dedup_key in seen_keys:
-                            # Map to existing ref_number
+
                             existing_ref = seen_keys[dedup_key]
                             if paper_idx == 0:
                                 ref_map[citation_id] = existing_ref
                             ref_map[f"{citation_id}-{paper_idx + 1}"] = existing_ref
                         else:
-                            # New unique citation
+
                             ref_idx += 1
                             seen_keys[dedup_key] = ref_idx
                             if paper_idx == 0:
                                 ref_map[citation_id] = ref_idx
                             ref_map[f"{citation_id}-{paper_idx + 1}"] = ref_idx
                 else:
-                    # Paper search without papers array
+
                     dedup_key = self._get_citation_dedup_key(citation)
                     if dedup_key in seen_keys:
                         ref_map[citation_id] = seen_keys[dedup_key]
@@ -817,7 +815,7 @@ class CitationManager:
                         seen_keys[dedup_key] = ref_idx
                         ref_map[citation_id] = ref_idx
             else:
-                # Non-paper citations
+
                 dedup_key = self._get_citation_dedup_key(citation)
                 if dedup_key in seen_keys:
                     ref_map[citation_id] = seen_keys[dedup_key]
@@ -856,7 +854,6 @@ class CitationManager:
             self.build_ref_number_map()
         return self._ref_number_map.copy()
 
-    # ========== Async thread-safe methods for parallel mode ==========
 
     async def generate_plan_citation_id_async(self) -> str:
         """

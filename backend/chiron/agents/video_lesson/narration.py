@@ -25,12 +25,12 @@ FPS = 30
 VOICES = {"zh": "zh-CN-XiaoxiaoNeural", "en": "en-US-AvaNeural"}
 SPEAK_TIMEOUT_S = 60
 _CHARS_PER_SECOND = {"zh": 4.2, "en": 15.0}
-_MP3_BYTES_PER_SECOND = 48_000 / 8  # edge-tts streams 24 kHz, 48 kbit/s mono mp3
-_TICKS_PER_SECOND = 10_000_000  # edge-tts boundary offsets are in 100 ns units
+_MP3_BYTES_PER_SECOND = 48_000 / 8
+_TICKS_PER_SECOND = 10_000_000
 _PARALLEL = 4
 _PCM_RATE = 24_000
-_PCM_BYTES_PER_SECOND = _PCM_RATE * 2  # 16-bit mono
-_SENTENCE_GAP = bytes(int(_PCM_BYTES_PER_SECOND * 0.15) // 2 * 2)  # 0.15 s of silence
+_PCM_BYTES_PER_SECOND = _PCM_RATE * 2
+_SENTENCE_GAP = bytes(int(_PCM_BYTES_PER_SECOND * 0.15) // 2 * 2)
 _SENTENCE_END = re.compile(r"(?<=[。！？；!?])|(?<=[.;])\s+")
 
 
@@ -90,9 +90,8 @@ def _configured_voice(language: str) -> str | None:
     voice = getattr(config, "voice", "") or ""
     if getattr(config, "provider_name", "") != "edge" or not voice:
         return None
-    # Compare against the lesson's own language, not ``_lang``: that collapses
-    # every non-Chinese language to "en", so a French lesson would reject a
-    # configured ``fr-FR`` voice and accept an ``en-US`` one instead.
+
+
     base = (language or "").strip().lower().replace("_", "-").split("-", 1)[0]
     return voice if base and voice.lower().startswith(f"{base}-") else None
 
@@ -119,7 +118,7 @@ async def _ffmpeg(args: list[str], data: bytes) -> bytes:
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-    )  # nosec B603 - fixed argv
+    )
     try:
         out, err = await asyncio.wait_for(proc.communicate(data), timeout=60)
     except (TimeoutError, asyncio.CancelledError):
@@ -212,13 +211,13 @@ async def narrate(
                         clip = await asyncio.wait_for(
                             speak_with_settings(text), SPEAK_TIMEOUT_S * 2
                         )
-                    except Exception as exc:  # fall back to Edge for this line
+                    except Exception as exc:
                         logger.warning("video lesson narration via %s failed: %s", provider, exc)
             if clip is None and voiced:
                 async with gate:
                     try:
                         clip = await asyncio.wait_for(speak(text, voice), SPEAK_TIMEOUT_S)
-                    except Exception as exc:  # the service is best effort; captions remain
+                    except Exception as exc:
                         logger.warning("video lesson narration failed: %s", exc)
             cache[text] = clip or estimate(text, language)
         return cache[text]

@@ -46,21 +46,19 @@ from .models import (
 from .notes import ImaNotesClient
 from .transport import API_BASE_URL, DEFAULT_TIMEOUT, ImaTransport
 
-# IMA's documented page bounds for every ``limit``-taking knowledge-base call.
+
 MAX_PAGE_LIMIT = 50
 
-# ``get_knowledge_base`` takes ids in batches, capped by IMA at 20.
+
 MAX_DETAIL_IDS = 20
 
-# ``import_urls`` accepts 1-10 URLs per call.
+
 MAX_IMPORT_URLS = 10
 
-# ``search_knowledge`` is cursor-paginated. Retrieval feeds an LLM prompt, so a
-# couple of pages is plenty — this bounds the calls a single search can make.
+
 _MAX_SEARCH_PAGES = 3
 
-# Media type IMA assigns to a note linked into a knowledge base. Its text comes
-# from the notes module rather than a file download.
+
 _NOTE_MEDIA_TYPE = 11
 
 
@@ -89,7 +87,6 @@ class ImaClient:
     def knowledge_base_id(self) -> str:
         return self._config.knowledge_base_id
 
-    # ----- retrieval ------------------------------------------------------
 
     async def search_knowledge(self, query: str, *, limit: int) -> ImaKnowledgePage:
         """Return up to *limit* matching documents from the bound knowledge base.
@@ -165,8 +162,8 @@ class ImaClient:
             "limit": page_limit(limit),
         }
         folder = str(folder_id or "").strip()
-        # The root folder id equals the knowledge base id; sending it is
-        # equivalent to omitting the field, so it is dropped for clarity.
+
+
         if folder and folder != self._config.knowledge_base_id:
             body["folder_id"] = folder
         return body
@@ -208,7 +205,6 @@ class ImaClient:
             transport=self._transport,
         )
 
-    # ----- writing --------------------------------------------------------
 
     async def import_urls(self, urls: list[str], *, folder_id: str = "") -> list[ImaImportedUrl]:
         """Add up to :data:`MAX_IMPORT_URLS` web pages to the bound library.
@@ -226,8 +222,7 @@ class ImaClient:
         if len(cleaned) > MAX_IMPORT_URLS:
             raise ValueError(f"IMA accepts at most {MAX_IMPORT_URLS} URLs per call.")
 
-        # ``folder_id`` is required here, and the root folder's id is the
-        # knowledge base id itself.
+
         target = str(folder_id or "").strip() or self._config.knowledge_base_id
         data = await self._wire.post(
             "import_urls",
@@ -240,10 +235,9 @@ class ImaClient:
         results = parse_imported_urls(data)
         if results:
             return results
-        # Some responses acknowledge the batch without echoing per-URL rows.
+
         return [ImaImportedUrl(url=url, ok=True) for url in cleaned]
 
-    # ----- probing --------------------------------------------------------
 
     async def search_knowledge_bases(
         self,
@@ -279,8 +273,8 @@ class ImaClient:
                     [base.id for base in bases[:MAX_DETAIL_IDS]]
                 )
             except Exception:
-                # Names from search_knowledge_base are sufficient for selection;
-                # description lookup is intentionally best-effort.
+
+
                 details = {}
 
         knowledge_bases = []

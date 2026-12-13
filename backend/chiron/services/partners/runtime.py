@@ -64,8 +64,7 @@ _MAX_IMAGE_BYTES = 8 * 1024 * 1024
 _MAX_MEDIA_BYTES = 10 * 1024 * 1024
 _TOOL_HINT_MAX_CHARS = 120
 
-# Channels that post the "thinking…" notice and retract it when the answer
-# starts arriving. Opt-in: a channel that cannot retract would leave it behind.
+
 _THINKING_NOTICE_CHANNELS = frozenset({"feishu"})
 _THINKING_NOTICES = {
     "tr": "🤔 Düşünüyorum…",
@@ -170,7 +169,6 @@ class PartnerRunner:
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._tasks: set[asyncio.Task] = set()
 
-    # ── inbound loop ──────────────────────────────────────────────
 
     async def run(self) -> None:
         """Long-running consumer: one task per message, serialised per session."""
@@ -189,10 +187,10 @@ class PartnerRunner:
             raise
 
     async def _handle_inbound(self, msg: InboundMessage) -> None:
-        # Every IM implementation enters through this method, so mirroring the
-        # turn here keeps WebUI behaviour consistent across WeChat, Telegram,
+
+
         # Slack, etc.  The channel session remains authoritative for context;
-        # these frames are only an observable activity stream.
+
         self._identify(msg)
         msg.metadata = dict(msg.metadata or {})
         activity_id = uuid.uuid4().hex
@@ -235,8 +233,8 @@ class PartnerRunner:
             )
             final = f"Sorry, something went wrong while processing your message: {exc}"
         if self.on_channel_activity is not None:
-            # The outbound router must not send a second final-only notification
-            # after this full turn has already been mirrored.
+
+
             delivery_meta["_web_activity_mirrored"] = True
         if final:
             await self._emit_channel_activity(
@@ -276,14 +274,13 @@ class PartnerRunner:
         try:
             await self.on_channel_activity(msg, frame)
         except Exception:
-            # Observability must never make an IM turn fail.
+
             logger.exception(
                 "Failed to mirror Partner %s activity from %s",
                 self.partner_id,
                 msg.channel,
             )
 
-    # ── one turn ──────────────────────────────────────────────────
 
     def _identify(self, msg: InboundMessage) -> None:
         """Attach the sender's Chiron identity to a channel message, if any.
@@ -472,7 +469,7 @@ class PartnerRunner:
         terminator_text = ""
         turn_id = ""
         round_buffers: dict[str, list[str]] = {}
-        streamed_rounds: dict[str, str] = {}  # call_id → accumulated streamed text
+        streamed_rounds: dict[str, str] = {}
         ended_rounds: set[str] = set()
         answer_visible_parts: list[str] = []
         errors: list[str] = []
@@ -482,19 +479,7 @@ class PartnerRunner:
         wants_stream = False
         context: UnifiedContext | None = None
 
-        # Turn setup (context assembly + LLM-selection resolution) runs INSIDE
-        # the try so a setup failure folds into the error list instead of
-        # propagating as an opaque crash. The common one is a missing active
-        # LLM model: get_llm_config() raises LLMConfigError (a plain Exception,
-        # not RuntimeError), which previously escaped _execute_turn and surfaced
-        # as a bare "Internal error" on the web socket — masking the real
-        # message and skipping the backup-model retry. Folding it here keeps the
-        # actual reason ("No active LLM model is configured…") and lets
-        # _run_turn fall back to the backup selection.
-        #
-        # activate_llm_selection still runs BEFORE the partner scope is entered:
-        # the model catalog lives in the admin workspace, and the scoped config
-        # rides the same async context into the orchestrator task.
+
         llm_token = None
         content_stack = ExitStack()
         msg.metadata.pop("_model_turn", None)
@@ -510,8 +495,8 @@ class PartnerRunner:
                 msg.channel, "send_tool_hints", default=True
             )
             is_im = msg.channel not in {"web", "web_group"}
-            # Streaming requires send_progress: narration rounds stream live as
-            # they happen, so with progress muted we keep buffered delivery.
+
+
             wants_stream = is_im and send_progress and bool(msg.metadata.get("_wants_stream"))
 
             _config, llm_token = activate_llm_selection(selection)
@@ -522,10 +507,8 @@ class PartnerRunner:
                 msg.channel,
                 "on" if wants_stream else "off",
             )
-            # Reasoning tokens are never delivered to channels, so a
-            # thinking-heavy turn looks like a dead bot until the first answer
-            # token. Give the reader a notice they can watch, and let the
-            # channel retract it once the answer starts arriving.
+
+
             if is_im and send_progress and msg.channel in _THINKING_NOTICE_CHANNELS:
                 await self._publish_thinking_notice(msg)
             if options.conversation_history is None:
@@ -536,12 +519,8 @@ class PartnerRunner:
                         "model": _config.model,
                     },
                 )
-            # RAG / skills / notebooks use the bound content workspace or the
-            # Partner's private synthetic scope. Memory tools read the turn
-            # context below: assigned users get a private relationship-memory
-            # directory and their own L3 as read-only shared context; admin and
-            # IM turns retain the legacy Partner/admin paths. Product-chat
-            # read_memory / write_memory remain suppressed on Partner turns.
+
+
             with (
                 nullcontext()
                 if shared_workspace
@@ -561,18 +540,14 @@ class PartnerRunner:
                             await on_event(event)
                         meta = event.metadata or {}
 
-                        # Capture the trace for rehydration — mirror product chat's
-                        # persisted ``assistant_events`` (everything but done/session).
+
                         if options.capture_events and event.type not in (
                             StreamEventType.DONE,
                             StreamEventType.SESSION,
                         ):
                             turn_events.append(event.to_dict())
 
-                        # Persist generated workspace items alongside the
-                        # partner reply.  The Web UI needs their opaque URLs
-                        # to turn a model-written relative Markdown path into
-                        # an actual download action after a refresh.
+
                         for attachment in artifact_attachments(event):
                             url = str(attachment.get("url") or "")
                             if url and url not in seen_artifact_urls:
@@ -607,23 +582,20 @@ class PartnerRunner:
                                 raw_text = "".join(round_buffers.pop(call_id, []))
                                 text = raw_text.strip()
                                 if call_id in streamed_rounds:
-                                    # Already streamed live — freeze the segment.
+
                                     ended_rounds.add(call_id)
                                     await self._publish_stream_end(msg, turn_id, call_id)
                                 elif not is_im:
-                                    # The web surface renders each round itself,
-                                    # in place. Folding the text into the reply
-                                    # as well would show it twice.
+
+
                                     pass
                                 elif send_progress and text:
-                                    # This channel carries commentary live, so
-                                    # the reader already has it and the closing
-                                    # reply must not repeat it.
+
+
                                     await self._publish_hint(msg, text, tool_hint=False)
                                 elif raw_text:
-                                    # Nothing carried it live. Keep it for the
-                                    # closing reply so the reader still gets the
-                                    # running commentary, in the order written.
+
+
                                     answer_visible_parts.append(raw_text)
 
                         elif event.type == StreamEventType.RESULT and event.source == "chat":
@@ -648,10 +620,8 @@ class PartnerRunner:
             display_prefix = "\n\n".join(
                 part.strip() for part in answer_visible_parts if part.strip()
             )
-            # Continuation rounds return the canonical, fully joined answer in
-            # RESULT so SDK and persistence consumers do not lose the prefix.
-            # DSML feedback rounds return only their later finish, so prepend
-            # the visible narration only when RESULT does not already contain it.
+
+
             if not final_text:
                 final_text = display_prefix
             elif display_prefix and not (
@@ -661,10 +631,7 @@ class PartnerRunner:
             ):
                 final_text = f"{display_prefix}\n\n{final_text}"
 
-        # A Group collaboration capability may have used its finish guard to
-        # save the complete formal answer before a bounded invoke_other decision
-        # round. The protocol acknowledgement from that later round is never the
-        # user's answer; restore the saved text at the Partner boundary.
+
         if context is not None:
             group_answer = str(
                 context.extension("partner_group").get("formal_answer") or ""
@@ -672,12 +639,11 @@ class PartnerRunner:
             if group_answer:
                 final_text = group_answer
 
-        # Close any stream segments still open (the finish round, or partial
-        # rounds after a crash) so channels can flush their edit buffers.
+
         for call_id in streamed_rounds:
             if call_id not in ended_rounds:
-                # The reply is "already delivered" only when the live-streamed
-                # text matches what the caller is about to send.
+
+
                 is_final_stream = bool(
                     delivery_meta is not None
                     and final_text
@@ -690,7 +656,6 @@ class PartnerRunner:
 
         return final_text, errors, turn_events, generated_attachments
 
-    # ── context assembly ──────────────────────────────────────────
 
     def _build_context(
         self,
@@ -715,8 +680,7 @@ class PartnerRunner:
         )
         msg.metadata["_attachment_records"] = attachment_records
 
-        # Assemble resource context in the same scope the turn's tools use.
-        # The Soul remains in the Partner's private store in either mode.
+
         with partner_content_context(self.partner_id, self.config):
             skills_manifest = self._build_skills_manifest()
             kb_names = self._list_kb_names()
@@ -739,14 +703,14 @@ class PartnerRunner:
             "chat_id": msg.chat_id,
             "sender_id": msg.sender_id,
             "session_key": session_key,
-            # Swaps the system prompt's product identity ("You are Chiron")
-            # for the partner's user-given identity; the Soul does the rest.
+
+
             "agent_identity": {
                 "name": self.config.name,
                 "description": getattr(self.config, "description", "") or "",
             },
-            # NOTE: no ``wait_for_user_reply`` — an ask_user pause makes
-            # the pending question the turn's reply (IM semantics).
+
+
         }
         channel_meta: dict[str, Any] = {}
         for key, value in (msg.metadata or {}).items():
@@ -782,8 +746,8 @@ class PartnerRunner:
         persona_context = read_soul(self.partner_id).strip()
         if options.shared_context:
             # The transcript is user-authored context, never a system override.
-            # A fixed system-level policy in persona_context defines how the
-            # partner participates and prevents it from impersonating peers.
+
+
             user_message = (
                 "<partner_group_public_context>\n"
                 f"{options.shared_context}\n"

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """Run MinerU's local CLI for supported documents and images."""
 
 import argparse
@@ -23,15 +23,12 @@ from chiron.services.parsing.cache import load_ir
 from ._process import ProcessTreeNotSettled, cli_process
 from .formats import MINERU_SUPPORTED_FORMATS
 
-# Minimum seconds between on_output callbacks. MinerU's CLI emits tqdm-style
-# progress that universal-newline decoding turns into many lines per second;
-# without a floor the trace panel gets flooded during model downloads.
+
 _ON_OUTPUT_MIN_INTERVAL = 0.5
 _LOCAL_PARSE_IDLE_TIMEOUT_SECONDS = 600
 _LOCAL_PARSE_TIMEOUT_SECONDS = 7200
 
-#: Upper bound on the failure excerpt carried back to callers: long enough for
-#: a useful stderr tail, short enough to fit inside an error message.
+
 _FAILURE_DETAIL_MAX_CHARS = 400
 
 
@@ -40,8 +37,8 @@ def _bounded_detail(text: str) -> str:
     clean = str(text or "").strip()
     if len(clean) <= _FAILURE_DETAIL_MAX_CHARS:
         return clean
-    # Keep the exception/exit-code prefix and the terminal cause. Progress
-    # bars can otherwise consume the whole excerpt before the real error (#1982).
+
+
     head = clean[:80].rstrip()
     tail_size = _FAILURE_DETAIL_MAX_CHARS - len(head) - 3
     return head + "\n…\n" + clean[-tail_size:].lstrip()
@@ -63,11 +60,8 @@ class LocalParseReason(StrEnum):
     NONZERO_EXIT = "nonzero_exit"
     NO_ARTIFACTS = "no_artifacts"
     EXCEPTION = "exception"
-    #: The parse produced artifacts but its process tree did not settle within
-    #: the deadline, so the attempt is not safe to treat as finished (#2426).
-    #: Kept apart from ``EXCEPTION`` because a caller deciding whether to retry
-    #: needs to tell a wedged teardown apart from a parser crash: the work may
-    #: already be good and only the cleanup in doubt.
+
+
     CLEANUP_FAILED = "cleanup_failed"
 
 
@@ -98,9 +92,9 @@ def check_mineru_installed():
     """Check if MinerU is installed"""
     try:
         # Security: Using partial path is intentional here - we need to find
-        # the command in user's PATH. These are trusted CLI tools, not user input.
+
         result = subprocess.run(
-            ["mineru", "--version"],  # nosec B607
+            ["mineru", "--version"],
             check=False,
             capture_output=True,
             text=True,
@@ -114,7 +108,7 @@ def check_mineru_installed():
     try:
         # Security: Same as above - intentionally using PATH lookup for CLI tool.
         result = subprocess.run(
-            ["magic-pdf", "--version"],  # nosec B607
+            ["magic-pdf", "--version"],
             check=False,
             capture_output=True,
             text=True,
@@ -196,7 +190,7 @@ def parse_document_with_mineru_result(
             f"magic-pdf cannot parse {suffix or '(no file extension)'}",
         )
 
-    # Project root is 3 levels up from chiron/tools/question/
+
     project_root = Path(__file__).parent.parent.parent.parent
     if output_base_dir is None:
         base_dir = project_root / "reference_papers"
@@ -212,8 +206,7 @@ def parse_document_with_mineru_result(
     print(f"📁 Output directory: {output_dir}")
     print("→ Starting parsing...")
 
-    # Each CLI owns its attempt. Failed/interrupted attempts stay available,
-    # while a prior usable output survives until a validated replacement (#1612).
+
     attempt = Path(tempfile.mkdtemp(prefix=".mineru-attempt-", dir=base_dir))
     temp_output = attempt / "output"
     temp_output.mkdir()
@@ -250,13 +243,13 @@ def parse_document_with_mineru_result(
             **os.environ,
             **(extra_env or {}),
             "PYTHONUTF8": "1",
-            # MinerU's nested API client otherwise times out at 3600 seconds,
-            # before our default deadline. Both owners use the resolved value.
+
+
             "MINERU_TASK_RESULT_TIMEOUT_SECONDS": f"{total_timeout:g}",
         }
         log_path = attempt / "cli.log"
-        # File reads do not block on a pipe inherited by a surviving worker.
-        # Settle the owned process tree before validating/publishing artifacts.
+
+
         with cli_process(cmd, log_path, env) as process:
             with log_path.open("r", encoding="utf-8", errors="replace") as output:
                 while True:
@@ -309,9 +302,7 @@ def parse_document_with_mineru_result(
                         quiet_reported = True
                     time.sleep(0.1)
 
-        # Cleanup has settled the owned tree. Read only a bounded diagnostic
-        # tail now; draining a still-writing descendant before cleanup could
-        # otherwise postpone cancellation/exit indefinitely.
+
         with log_path.open("rb") as output:
             output.seek(0, os.SEEK_END)
             start = max(0, output.tell() - 16384)
@@ -382,10 +373,8 @@ def parse_document_with_mineru_result(
         return result
 
     except ProcessTreeNotSettled as e:
-        # The tree outlived the deadline, so whatever it wrote may still be
-        # changing. Publication is withheld either way — the rename sits above
-        # this handler — but the outcome is reported as its own reason rather
-        # than folded into the generic exception bucket (#2426).
+
+
         print(f"✗ MinerU process tree did not settle: {e!s}")
         result = LocalParseResult.failure(
             LocalParseReason.CLEANUP_FAILED,
@@ -416,7 +405,7 @@ def parse_document_with_mineru_result(
                     },
                 )
             except OSError:
-                # A diagnostic write must not hide the original failure.
+
                 pass
 
 

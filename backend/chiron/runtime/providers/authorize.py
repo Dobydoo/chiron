@@ -45,10 +45,8 @@ def authorize_mcp_tools(
         return Allowlist.of([])
 
     caller = Allowlist.of(scope.caller_whitelist)
-    # A partner turn is gated by the partner's own configured filter. It must
-    # not fall back to "unrestricted" implicitly: that is enforced where the
-    # partner config is defined (its ``mcp_tools`` default denies), because a
-    # deliberate ``None`` set by the owner is a legitimate "allow everything".
+
+
     shared_gate = caller if scope.is_partner else caller.narrow(user_grant)
     if shared_gate.is_unrestricted:
         return Allowlist.unrestricted()

@@ -111,9 +111,8 @@ class SandboxService:
         :attr:`ExecResult.error`."""
         if not await self._ensure_healthy() or self._backend is None:
             return ExecResult(error=self._health_detail or t("sandbox.no_backend"))
-        # Backstop for the per-user exec grant: pipelines hide the exec tool
-        # when the grant denies it, but any path that reaches the sandbox
-        # directly still answers to the same policy.
+
+
         try:
             from chiron.multi_user.tool_access import exec_override
 

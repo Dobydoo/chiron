@@ -66,7 +66,7 @@ router = APIRouter(
 )
 
 CHIRON_ROOT = Path(__file__).resolve().parents[4]
-R2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024  # free-tier reference, not a hard cap
+R2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024
 
 
 def _chiron_dir(user_id: str) -> Path:
@@ -93,8 +93,6 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-# ── config ─────────────────────────────────────────────────────────
-
 def storage_config(user_id: str) -> dict[str, str] | None:
     """The user's effective R2 config, or None for local mode. Read
     fresh on every call: the mode is decided at action time."""
@@ -115,8 +113,6 @@ def storage_config(user_id: str) -> dict[str, str] | None:
         "access_key": access_key, "secret_key": secret_key,
     }
 
-
-# ── SigV4 S3 client ───────────────────────────────────────────────────
 
 def _sigv4_key(secret: str, datestamp: str, region: str = "auto", service: str = "s3") -> bytes:
     def _h(key: bytes, msg: str) -> bytes:
@@ -215,7 +211,7 @@ async def s3_list(cfg: dict[str, str], prefix: str = "") -> list[tuple[str, int]
     out: list[tuple[str, int]] = []
     token = ""
     ns = "{http://s3.amazonaws.com/doc/2006-03-01/}"
-    for _page in range(100):  # hard cap: 100k objects
+    for _page in range(100):
         params: dict[str, str] = {"list-type": "2", "max-keys": "1000"}
         if prefix:
             params["prefix"] = prefix
@@ -243,8 +239,6 @@ async def s3_list(cfg: dict[str, str], prefix: str = "") -> list[tuple[str, int]
     return out
 
 
-# Bucket health (HEAD bucket), cached per user for a minute so an
-# ingest burst does not pay one probe per document.
 _health_cache: dict[str, tuple[float, bool]] = {}
 
 
@@ -260,8 +254,6 @@ async def r2_healthy(user_id: str, cfg: dict[str, str]) -> bool:
     _health_cache[user_id] = (now, ok)
     return ok
 
-
-# ── library document placement ────────────────────────────────────────
 
 def _doc_registry(user_id: str) -> dict[str, Any]:
     data = _read_json(_chiron_dir(user_id) / "library-storage.json", {})
@@ -289,7 +281,7 @@ async def place_library_doc(user_id: str, entry: dict[str, Any], data: bytes) ->
         return "local"
     registry = _doc_registry(user_id)
     if file_id in registry:
-        return "r2"  # dedupe hit on an already-placed document
+        return "r2"
     cfg = storage_config(user_id)
     if cfg is None:
         return "local"
@@ -308,9 +300,8 @@ async def place_library_doc(user_id: str, entry: dict[str, Any], data: bytes) ->
         "placedAt": int(time.time()),
     }
     _write_json(_chiron_dir(user_id) / "library-storage.json", registry)
-    # The durable copy is in the bucket now; drop the local file the
-    # store just wrote. Bytes are fetched back through
-    # fetch_library_doc_bytes wherever the app needs them.
+
+
     try:
         from chiron.services.storage import file_library as _fl
 
@@ -415,14 +406,8 @@ async def stream_library_doc(user_id: str, entry: dict[str, Any], range_header: 
     )
 
 
-# ── backups ───────────────────────────────────────────────────────────
-#
-# Per-user tar.gz of the data that defines the account: preferences,
-# notes, long-term memory, library metadata (meta/refs/trash JSON +
-# the file-library DB). NEVER included: caches (library index
 # cache) and storage-settings.json, which holds obfuscated R2 secrets
-# (excluded explicitly in _backup_members).
-# Building an archive only READS the sources.
+
 
 _BACKUP_SKIP_DIRS = {"media", "library-index-cache", "backups"}
 _BACKUP_SKIP_FILES = {"backups-index.json"}
@@ -528,11 +513,6 @@ def _backup_info(requester_id: str) -> dict[str, Any]:
     return {"lastAt": max(int(e.get("ts") or 0) for e in entries), "count": len(entries)}
 
 
-# Weekly automatic backup: an in-process timer, armed by the first
-# storage request (which also tells it whose config/mode to use).
-# Every 6 hours it checks the newest archive's age; older than 7
-# days means one run. It exists while the backend runs — the same
-# liveness contract as the other in-process sweeps.
 _auto_state: dict[str, Any] = {"requester": None, "task": None}
 
 
@@ -560,20 +540,6 @@ def _arm_auto_backup(requester_id: str) -> None:
     except RuntimeError:
         pass
 
-
-# ── late migration: local durable files -> bucket ─────────────────────
-#
-# A long-time user who only configures cloud storage later already has
-# durable files on local disk (Library documents).
-# Ingest only ever places NEW files, so without this migration the old
-# ones would stay local forever. The migration is explicit (the panel's
-# "Sinkron ke server" button + confirmation dialog), runs in the
-# background per file — copy, verify (size + SHA-256 of the object read
-# back), only then delete the local copy and flip the index/registry —
-# and persists per-file status in storage-migration.json so an
-# interrupted run resumes where it stopped: already-migrated files are
-# no longer candidates, failed files stay local and untouched. Cache
-# folders are never candidates (only saved media + library documents).
 
 _MIGRATION_STATE_FILE = "storage-migration.json"
 _migration_tasks: dict[str, asyncio.Task] = {}
@@ -640,8 +606,8 @@ async def _migrate_one(user_id: str, cfg: dict[str, str], item: dict[str, Any]) 
     path: Path = item["path"]
     data = await asyncio.to_thread(path.read_bytes)
     digest = hashlib.sha256(data).hexdigest()
-    # Same key shape place_library_doc writes, so the existing
-    # read paths (doc_location/fetch/stream) find the object.
+
+
     key = f"library/{item['id']}-{_safe_name(item['name'])}"
     await s3_put(cfg, key, data, item["contentType"])
     back = await s3_get_bytes(cfg, key)
@@ -745,29 +711,10 @@ async def storage_migrate(payload: TokenPayload = Depends(require_admin)) -> dic
     return await _migration_info(user_id)
 
 
-# ── stats (Storage & Cache panel) ─────────────────────────────────────
-#
-# Category definitions (kept stable; see NOTES.md):
-#   system     runtime code + dependencies (.venv, backend minus its
-#              data dir, web node_modules/dist/src)
-#   userData   everything under any data tree not claimed below
-#              (accounts, settings, memory, KB indexes, chat data)
-#   mediaLocal saved media on local disk (saved-media dirs)
-#   library    Library document files on local disk
-#              (workspace/library/files of every user root)
-#   cache      disposable caches: library index staging cache
-#   others     anything else in the tree (tools, docs, logs, assets)
-# R2 parts (media/library/backup) are bucket-object sums by key
-# prefix and join the pie as their own slices when configured.
-
 _local_stats_cache: dict[str, Any] = {"at": 0.0, "data": None}
 _r2_stats_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
-# The full-tree walk behind _measure_local takes ~10s on this host, so
-# the panel must never block on it after a restart: the last measured
-# totals are persisted to disk, served immediately (stale), and a
-# background refresh replaces them. Only the first-ever request (no
-# disk copy yet) waits for a synchronous walk.
+
 _STATS_DISK_CACHE = CHIRON_ROOT / "backend" / "data" / "storage-stats-cache.json"
 _local_stats_refreshing = False
 
@@ -887,11 +834,6 @@ async def _r2_usage(user_id: str, cfg: dict[str, str]) -> dict[str, Any]:
     return usage
 
 
-# ── storage config (Settings -> Storage) ──────────────────────────
-#
-# The R2 config endpoints live here in the release tree: admins read
-# (masked), save, clear, and test the cloud-storage config that
-# storage_config() above consumes. Values are stored obfuscated in
 # the user's storage-settings.json, the same scheme as email secrets.
 
 _R2_FIELDS = ("r2_endpoint", "r2_bucket", "r2_account_id", "r2_access_key", "r2_secret_key")
@@ -901,8 +843,8 @@ class R2ConfigBody(BaseModel):
     endpoint: str = ""
     bucket: str = ""
     account_id: str = ""
-    access_key: str = ""  # empty = keep the stored value
-    secret_key: str = ""  # empty = keep the stored value
+    access_key: str = ""
+    secret_key: str = ""
 
 
 def _r2_stored(user_id: str) -> dict[str, str]:
@@ -1044,8 +986,8 @@ async def storage_stats(payload: TokenPayload = Depends(require_admin)) -> dict[
     if _local_stats_cache["data"] is None:
         disk = _load_disk_stats()
         if disk is not None:
-            # Serve the persisted totals at once; the refresh below
-            # (at=0.0 marks them stale) swaps in fresh numbers.
+
+
             _local_stats_cache["data"] = disk
             _local_stats_cache["at"] = 0.0
     if _local_stats_cache["data"] is None:
@@ -1090,9 +1032,8 @@ async def storage_clear_cache(payload: TokenPayload = Depends(require_admin)) ->
     assert payload is not None
     freed, removed = await asyncio.to_thread(_clear_cache_dirs)
     if freed:
-        # The panel reads from the stats caches; subtract the freed
-        # bytes from their "cache" category so it reflects the cleanup
-        # at once (the next background refresh re-measures exactly).
+
+
         if _local_stats_cache["data"] is not None:
             data = dict(_local_stats_cache["data"])
             data["cache"] = max(0, int(data.get("cache", 0)) - freed)

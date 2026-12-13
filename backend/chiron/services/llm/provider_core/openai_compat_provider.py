@@ -79,9 +79,8 @@ _INTERNAL_RESPONSE_STATE_KEYS = frozenset({"_provider_response_state", "_respons
 
 _RESPONSES_FAILURE_THRESHOLD = 2
 _RESPONSES_PROBE_INTERVAL_S = 300.0
-# Reporting threshold only. Mirrors the transport idle window in ``chat_stream``
-# so a stretch with no answer/reasoning/tool output is named once; it never
-# shortens a deadline, aborts a stream or triggers a retry.
+
+
 _SEMANTIC_SILENCE_REPORT_S = 90.0
 _INPUT_ITEM_STATUS_PARAM = re.compile(r"^input\[(0|[1-9][0-9]*)\]\.status$")
 _MAX_INPUT_ITEM_INDEX_DIGITS = len(str(sys.maxsize))
@@ -116,9 +115,8 @@ def _tool_call_slot(buffers: dict[int, dict[str, Any]], tc_delta: Any) -> int:
     else:
         last = next(reversed(buffers))
         slot = max(buffers) + 1 if tc_id and buffers[last]["id"] else last
-    # Recency is independent of the wire index: an id-less fragment continues
-    # the last addressed call, including a resumed earlier call. Final responses
-    # use sorted slots so this bookkeeping does not reorder calls.
+
+
     if slot in buffers:
         buffers[slot] = buffers.pop(slot)
     return slot
@@ -265,8 +263,8 @@ class OpenAICompatProvider(LLMProvider):
         effective_base = api_base or (spec.default_api_base if spec else None) or None
         self._effective_base = effective_base
         endpoint = (effective_base or "").rstrip("/")
-        # api_key may be a list (key pool); only the resolved primary key
-        # counts for the configured-key check.
+
+
         placeholder_key = primary_key in {None, "", "no-key", "sk-no-key-required"}
         if (
             provider_name == "openai"
@@ -292,7 +290,7 @@ class OpenAICompatProvider(LLMProvider):
                 in inspect.signature(self._client.responses.create).parameters
             )
         except (AttributeError, TypeError, ValueError):
-            # Test stubs and older SDK facades may expose no Responses client.
+
             self._prompt_cache_options_supported = False
         self._responses_failures: dict[str, int] = {}
         self._responses_tripped_at: dict[str, float] = {}
@@ -343,9 +341,6 @@ class OpenAICompatProvider(LLMProvider):
             )
             os.environ.setdefault(env_name, resolved)
 
-    # ------------------------------------------------------------------
-    # Prompt caching
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _mark_cache_control(msg: dict[str, Any]) -> dict[str, Any]:
@@ -388,12 +383,8 @@ class OpenAICompatProvider(LLMProvider):
             budget -= 1
 
         if stable_history_end and budget > 0:
-            # The loop appends a transient per-turn context message just before
-            # the learner's message and never persists it, so a breakpoint on
-            # the last message alone leaves the next turn's prefix diverging at
-            # that transient block. Mark the end of the durable history — the
-            # last non-empty message before the trailing user turn — so the
-            # previous turn's prefix still matches and can be reused.
+
+
             index = cls._stable_history_end_index(new_messages)
             if index is not None:
                 new_messages[index] = _mark(new_messages[index])
@@ -439,9 +430,6 @@ class OpenAICompatProvider(LLMProvider):
         name = str(model or "").lower()
         return name.startswith(("anthropic/", "claude"))
 
-    # ------------------------------------------------------------------
-    # Message sanitization
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _normalize_tool_call_id(tool_call_id: Any) -> Any:
@@ -473,20 +461,8 @@ class OpenAICompatProvider(LLMProvider):
                 if output_items:
                     clean["_provider_response_state"] = {"responses_output_items": output_items}
             else:
-                # Replay the round's own reasoning on the assistant turn that
-                # produced it. A thinking model's provider rejects a history
-                # that lost it ("the reasoning_content in the thinking mode
-                # must be passed back to the API"), and only a provider that
-                # SENT ``reasoning_content``/``reasoning`` can have put it in
-                # this state — so replaying it is symmetric, never additive.
-                #
-                # This used to be gated on ``"deepseek" in model``, which is
-                # not how a model announces the dialect: Volcengine Ark takes
-                # an endpoint id (``ep-…``) as the model name, and Doubao /
-                # GLM / Qwen / Kimi thinking models speak the same field under
-                # their own names. Every one of them lost its reasoning the
-                # moment a turn replayed history, while the *same* round
-                # inside one turn kept it (the loop sets the field directly).
+
+
                 state = normalize_provider_response_state(message.get("_provider_response_state"))
                 reasoning_content = state.get("reasoning_content") if state is not None else None
                 if isinstance(reasoning_content, str) and reasoning_content:
@@ -495,11 +471,8 @@ class OpenAICompatProvider(LLMProvider):
 
         sanitized = LLMProvider._sanitize_request_messages(prepared, _ALLOWED_MSG_KEYS)
         if responses_api:
-            # Responses function calls use the provider-issued ``call_id`` as
-            # a protocol identity. The converter splits Chiron's compound
-            # ``call_id|item_id`` form itself; hashing it here would make the
-            # later function_call_output point at a different call than the
-            # replayed native function_call item.
+
+
             return sanitized
         id_map: dict[str, str] = {}
 
@@ -523,9 +496,6 @@ class OpenAICompatProvider(LLMProvider):
                 clean["tool_call_id"] = map_id(clean["tool_call_id"])
         return sanitized
 
-    # ------------------------------------------------------------------
-    # Build kwargs
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _supports_temperature(
@@ -574,8 +544,8 @@ class OpenAICompatProvider(LLMProvider):
             kwargs["max_tokens"] = max(1, max_tokens)
 
         for key, value in model_overrides_for(model_name, spec).items():
-            # None means "drop this parameter" — e.g. Kimi models reject any
-            # explicit temperature and must be sent none.
+
+
             if value is None:
                 kwargs.pop(key, None)
             else:
@@ -839,10 +809,8 @@ class OpenAICompatProvider(LLMProvider):
                 "not supported",
             )
         )
-        # DeepSeek V4 reports a very specific three-part error when a
-        # Responses continuation cannot replay its prior reasoning item.  Keep
-        # these markers conjunctive: each phrase on its own is common in
-        # unrelated validation errors and must not trip the circuit breaker.
+
+
         reasoning_replay_rejected = (
             any(field in body_text for field in ("reasoning_text", "reasoning_content"))
             and "thinking mode" in body_text
@@ -896,7 +864,7 @@ class OpenAICompatProvider(LLMProvider):
         if not is_forced_tool_choice_unsupported(exc):
             return False
         target = model or self.default_model
-        # loguru formats with ``{}``, not printf placeholders.
+
         logger.warning(
             "provider refused a forced tool_choice for model={}; retrying with "
             "tool_choice=required. error={}",
@@ -955,10 +923,8 @@ class OpenAICompatProvider(LLMProvider):
         }
         if self._supports_explicit_prompt_cache(model_name):
             if mark_stable_history_breakpoint(input_items):
-                # Explicit-only mode: the breakpoint above is the reusable
-                # prefix. Last-turn assistant text and tool output stay
-                # uncached but small; the next turn matches everything before
-                # the trailing runtime snapshot (#2297).
+
+
                 body["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
 
         if self._supports_temperature(model_name, reasoning_effort):
@@ -981,9 +947,6 @@ class OpenAICompatProvider(LLMProvider):
             )
         return body
 
-    # ------------------------------------------------------------------
-    # Response parsing
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _maybe_mapping(value: Any) -> dict[str, Any] | None:
@@ -1072,9 +1035,7 @@ class OpenAICompatProvider(LLMProvider):
         if not reasoning_content and getattr(msg, "reasoning", None):
             reasoning_content = msg.reasoning
 
-        # ``reasoning`` is a private trace on gateways such as OpenRouter.  It
-        # must never be promoted to visible content when the provider omits a
-        # final answer (the old fallback here leaked untagged scratchpads).
+
         if content and reasoning_content and content == reasoning_content:
             content = None
 
@@ -1104,11 +1065,8 @@ class OpenAICompatProvider(LLMProvider):
             if not chunk.choices:
                 usage = cls._extract_usage(chunk) or usage
                 continue
-            # Some providers (CodeBuddy) attach usage to the chunk carrying the
-            # last delta rather than to a final choice-less one. Only a report
-            # with real numbers replaces what we already have: a gateway that
-            # echoes a zero-filled usage object on every delta would otherwise
-            # wipe the counts on its way past.
+
+
             delta_usage = cls._extract_usage(chunk)
             if delta_usage and any(
                 delta_usage.get(key)
@@ -1161,9 +1119,6 @@ class OpenAICompatProvider(LLMProvider):
         )
         return LLMResponse(content=msg, finish_reason="error")
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _is_tool_format_error(e: Exception) -> bool:
@@ -1177,8 +1132,8 @@ class OpenAICompatProvider(LLMProvider):
         text = str(getattr(e, "body", None) or getattr(e, "message", None) or e).lower()
         return (
             any(kw in text for kw in ("function.arguments", "must be in json format"))
-            # Regex marker — must be searched, not membership-tested, or the
-            # ``.*`` is taken literally and the marker never matches.
+
+
             or re.search(r"invalid.*parameter.*function", text) is not None
         )
 
@@ -1254,8 +1209,8 @@ class OpenAICompatProvider(LLMProvider):
                 raise
         except Exception as e:
             if self._note_forced_tool_choice_rejected(e, tool_choice, model):
-                # ``"required"`` cannot be refused for the same reason, so this
-                # retries at most once.
+
+
                 return await self.chat(
                     messages,
                     tools,
@@ -1290,9 +1245,8 @@ class OpenAICompatProvider(LLMProvider):
         tool_choice: str | dict[str, Any] | None = None,
         on_content_delta: Callable[[str], Awaitable[None]] | None = None,
         on_reasoning_delta: Callable[[str], Awaitable[None]] | None = None,
-        # Declared, never forwarded to the wire: ``extra_kwargs`` becomes
-        # request body below, so a callback passed through it would be
-        # serialised into the request.
+
+
         on_tool_args_delta: ToolArgsDeltaHook | None = None,
         **extra_kwargs: Any,
     ) -> LLMResponse:
@@ -1335,8 +1289,7 @@ class OpenAICompatProvider(LLMProvider):
                     async with managed_openai_stream(stream):
                         progress = _SemanticProgress()
 
-                        # The acquired provider lease and current account own this operation.
-                        # Stored official Responses alone support the first recovery adapter.
+
                         from chiron.multi_user.paths import get_account_path_service
                         from chiron.services.workspace.context import current_workspace_id
 
@@ -1481,8 +1434,8 @@ class OpenAICompatProvider(LLMProvider):
             async with managed_openai_stream(stream):
                 chunks: list[Any] = []
                 stream_iter = stream.__aiter__()
-                # Mirrors the accumulation ``_parse_chunks`` does after the fact,
-                # but live, so ``on_tool_args_delta`` can report a call while it is
+
+
                 # still being written. The authoritative parse stays below.
                 streaming_tool_args: dict[int, dict[str, str]] = {}
                 while True:
@@ -1525,10 +1478,8 @@ class OpenAICompatProvider(LLMProvider):
             )
         except Exception as e:
             if self._note_forced_tool_choice_rejected(e, tool_choice, model):
-                # Safe to replay: the refusal happens when the request is
-                # created, so no part of a response has been streamed yet.
-                # ``"required"`` cannot be refused for the same reason, so
-                # this retries at most once.
+
+
                 return await self.chat_stream(
                     messages,
                     tools,

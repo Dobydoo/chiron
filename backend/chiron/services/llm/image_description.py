@@ -54,17 +54,17 @@ class _ImageDescriptionClient(LLMClient):
         history: list[dict[str, str]] | None = None,
         **kwargs: Any,
     ) -> str:
-        # The caption batcher passes this flag too; the validated verdict wins.
+
         kwargs.pop("allow_image_fallback", None)
-        # Preserve the full resolved profile (including wire API and endpoint)
-        # rather than rebuilding an override from a subset of its fields.
+
+
         return await complete_with_config(
             config=self.config,
             prompt=prompt,
             system_prompt=system_prompt or "You are a helpful assistant.",
             messages=history or None,
-            # The validated selection decided images are supported; the factory
-            # would otherwise strip them for the model it detects on its own.
+
+
             allow_image_fallback=False,
             **kwargs,
         )

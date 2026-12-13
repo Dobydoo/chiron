@@ -23,9 +23,8 @@ async def read_workspace_indexes(
 ) -> tuple[list[dict[str, Any]], list[str]]:
     catalog = get_content_workspace_service().list_workspaces()
     names = {row["workspace_id"]: row["display_name"] for row in catalog}
-    # Archived workspaces are hidden everywhere else (the picker and the
-    # catalog resolve path both skip them), so polling them here only reports
-    # a folder the learner has already retired.
+
+
     ids = [""] + [
         row["workspace_id"]
         for row in catalog
@@ -45,7 +44,7 @@ async def read_workspace_indexes(
                     for row in await reader()
                 )
         except Exception:
-            # One offline folder must not hide the rest of the account history.
+
             logger.warning(
                 "Workspace navigation index unavailable: %s", workspace_id, exc_info=True
             )
@@ -59,8 +58,8 @@ async def session_index(limit: int, offset: int) -> dict[str, Any]:
     async def read():
         store = get_session_store()
         rows = []
-        # Read only the prefix needed for the globally sorted page. Store APIs
-        # have their own page caps; never pass an unbounded offset+limit to them.
+
+
         for start in range(0, offset + limit, 100):
             size = min(100, offset + limit - start)
             page = await store.list_sessions(limit=size, offset=start)

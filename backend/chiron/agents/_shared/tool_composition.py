@@ -32,19 +32,13 @@ from chiron.tools.builtin import (
     USER_TOGGLEABLE_TOOL_NAMES,
 )
 
-# Tools whose mounting is owned by the pipeline (auto-on under specific
-# context conditions), not by the user's composer toggles. Membership here
-# hides the tool from ``{tool_list}`` until its corresponding condition fires
-# in :func:`compose_enabled_tools`. Derived from
-# ``CONFIGURABLE_BUILTIN_TOOL_NAMES`` so the partner config surface and the
-# auto-mount set can never drift apart.
+
 AUTO_MOUNTED_TOOLS: frozenset[str] = frozenset(CONFIGURABLE_BUILTIN_TOOL_NAMES)
 
-# Conditional auto-mounts: tool name -> the ``ToolMountFlags`` attribute that
-# gates it. Single source of truth shared by the default composition (mount
+
 # when the flag is set) and the authoritative capability path (a capability's
-# declared built-in is dropped when its gate is unmet — e.g. ``rag`` without a KB).
-# Insertion order fixes the default surface's conditional-tool order.
+
+
 _CONDITIONAL_MOUNT_FLAGS: dict[str, str] = {
     "preprint": "has_scientific_research",
     "research_audit": "has_scientific_research",
@@ -60,7 +54,7 @@ _CONDITIONAL_MOUNT_FLAGS: dict[str, str] = {
     "question_bank": "has_question_bank",
     "read_skill": "has_skills",
     "load_tools": "has_deferred_tools",
-    # The single execution surface for source code and shell scripts.
+
     "exec": "has_exec",
     "mastery_topics": "has_mastery_topics",
     "mastery_sessions": "has_mastery_nav",
@@ -68,9 +62,7 @@ _CONDITIONAL_MOUNT_FLAGS: dict[str, str] = {
     "mastery_new_session": "has_mastery_nav",
 }
 
-# Built-ins that are the non-exclusive surface's always-on auto-mounts: they
-# ride on every chat turn unless the partner ``builtin_whitelist`` denies
-# them. ``ask_user`` is additionally the floor of the exclusive branch.
+
 _ALWAYS_ON_TOOLS: tuple[str, ...] = (
     "write_memory",
     "learning_status",
@@ -81,13 +73,10 @@ _ALWAYS_ON_TOOLS: tuple[str, ...] = (
     "cron",
 )
 
-# Built-ins that survive an exclusive knowledge capability when other KBs are
-# co-selected: retrieval over them, and enumeration of what they hold.
+
 _KB_COEXISTING_TOOLS: tuple[str, ...] = ("rag", "kb_files", "knowledge_frontier")
 
-# The workspace is the user's shared content surface, not a capability or an
-# optional enhancement.  These tools therefore survive exclusive capability
-# surfaces and per-partner built-in filters.
+
 WORKSPACE_BASELINE_TOOLS: tuple[str, ...] = (
     "workspace_list",
     "workspace_read",
@@ -97,9 +86,8 @@ WORKSPACE_BASELINE_TOOLS: tuple[str, ...] = (
     "search_notes",
     "save_practice_task",
     "save_study_plan",
-    # The Chiron apps are part of the workspace surface too: the agent
-    # can use the same Calendar / Email / Notes / Task Board / Find
-    # Books apps the user sees, scoped to the signed-in user.
+
+
     "calendar_events",
     "email_messages",
     "email_draft",
@@ -190,14 +178,10 @@ class ToolMountFlags:
     has_deferred_tools: bool = False
     has_scientific_research: bool = False
     has_exec: bool = False
-    #: The learner has at least one mastery topic to be sent back to.
+
     has_mastery_nav: bool = False
-    #: …and this turn is not itself a mastery turn. The tutoring surface has
-    #: ``mastery_paths`` for reading the atlas, so listing topics twice with
-    #: two differently-named tools only invites the model to pick the wrong
-    #: one. The hand-off tools stay mounted there: sending the learner to
-    #: another topic's own screen is safer mid-course than re-pointing the
-    #: conversation under them.
+
+
     has_mastery_topics: bool = False
 
 
@@ -272,11 +256,8 @@ def compose_enabled_tools(
     """
     if exclusive:
         owned = [str(name) for name in capability_owned if str(name).strip()]
-        # The KB built-ins are the ones that coexist with an exclusive knowledge
-        # capability: they serve co-selected KBs the capability's own tools don't
-        # touch (e.g. LlamaIndex KBs alongside an Obsidian vault). The caller
-        # sets ``has_kb`` only for those coexisting KBs, so a pure-capability
-        # turn still mounts nothing but ``owned`` + the ``ask_user`` floor (#650).
+
+
         extra = (
             [
                 name

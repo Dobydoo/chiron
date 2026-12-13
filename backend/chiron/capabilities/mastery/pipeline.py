@@ -70,8 +70,8 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
 
     prompt_module = "mastery"
     prompt_agent = "mastery_loop"
-    # Labels, notices and the KB-seed header are engine copy, shared with every
-    # loop; the mastery pack states only the tutor's own blocks.
+
+
     prompt_base_module = "chat"
     prompt_base_agent = "agentic_chat"
     prompt_assembler_class = MasteryPromptAssembler
@@ -90,9 +90,7 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
         from chiron.learning.policy import next_objective
         from chiron.learning.storage import LearningStore
 
-        # Remove only our previous packet, not user or durable model messages.
-        # Keep the archive boundary aligned when a packet came from history;
-        # otherwise saving this turn can skip a fresh snapshot or user input.
+
         history_end = getattr(self, "_model_turn_start", 0)
         self._model_turn_start = history_end - sum(
             bool(m.get("_lesson_packet")) for m in messages[:history_end]
@@ -119,10 +117,10 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
         if not kp_id:
             self._lesson_pixels = None
             return []
-        # This hook runs before EVERY model request, including administrative
+
         # replies. It owns current, authorized packet delivery, not paid work.
-        # Preparation is requested explicitly by the existing lesson tool;
-        # a cache miss is not a failed retrieval or proof of missing content.
+
+
         failure = None
         try:
             topic = await asyncio.to_thread(store.get_topic, path_id, progress=progress)
@@ -131,7 +129,7 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
                 self._lesson_pixels = None
                 if progress.lesson_evidence.get(kp_id):
                     raise LessonUnavailable("This objective's selected PDF materials have changed.")
-                return []  # Preserve the existing text/Office tutoring route.
+                return []
             evidence = await asyncio.to_thread(
                 cached_lesson, store, progress, kp_id, self.llm_config
             )
@@ -204,9 +202,8 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
         messages.append(message)
         pixels = getattr(self, "_lesson_pixels", None)
         if pixels is None or pixels[0] != evidence["id"]:
-            # The native visual workflow owns a two-image request budget.
-            # Other prepared pages remain in the packet and can be inspected
-            # explicitly through rag when the current question needs them.
+
+
             pixels = (
                 evidence["id"],
                 await asyncio.to_thread(image_message, evidence["sources"][:2]),
@@ -215,8 +212,8 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
         return [pixels[1]]
 
     async def _retrieve_kb_seed_block(self, context, stream):
-        # The objective-bound preparation is the retrieval owner in this loop.
-        # A generic whole-library seed could contradict selected-file scope.
+
+
         import asyncio
 
         from chiron.learning.lesson_evidence import selected_scope
@@ -243,7 +240,7 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
             context.allowed_builtin_tools is not None
             and "load_tools" not in context.allowed_builtin_tools
         ):
-            return  # A restricted caller must retain eager access to owned tools.
+            return
         from chiron.runtime.providers.view import ProviderToolView
         from chiron.runtime.registry.deferred_tools import (
             DeferredToolLoader,
@@ -320,8 +317,8 @@ class MasteryLoopPipeline(AgenticLoopPipeline):
         return messages
 
     async def run(self, context: UnifiedContext, stream: Any) -> dict[str, Any]:
-        # Tells MasteryLoopCapability that the playbook is already the
-        # foundation of this prompt, so it does not contribute a second copy.
+
+
         context.metadata[NATIVE_LOOP_FLAG] = True
         import asyncio
 

@@ -139,9 +139,6 @@ async def _build(path_id: str, modules: list[dict]) -> dict:
     return json.loads(result.content)
 
 
-# ── 1. unrelated replace must not inherit positional state ─────────────────
-
-
 @pytest.mark.asyncio
 async def test_replace_unrelated_objective_does_not_inherit_positional_state(path_id):
     first = await _build(
@@ -182,9 +179,6 @@ async def test_replace_unrelated_objective_does_not_inherit_positional_state(pat
     assert old_id in identity["dropped"]
     assert new_kp["id"] in identity["minted"]
     assert old_id not in identity["preserved"]
-
-
-# ── 2. reorder of unchanged objectives keeps evidence ──────────────────────
 
 
 @pytest.mark.asyncio
@@ -241,9 +235,6 @@ async def test_replace_reorder_keeps_evidence_with_the_objective(path_id):
     assert {a.knowledge_point_id for a in progress.quiz_attempts} == {first_id, second_id}
 
 
-# ── 3. deleting a pending objective abandons the interaction ───────────────
-
-
 def test_deleting_pending_objective_abandons_question_and_interaction(tmp_path):
     store = LearningStore(root=tmp_path)
     service = LearningService(store)
@@ -287,9 +278,6 @@ def test_deleting_pending_objective_abandons_question_and_interaction(tmp_path):
     abandoned = store.get_interaction("test", "q-drop")
     assert abandoned is not None
     assert abandoned.status == InteractionStatus.ABANDONED
-
-
-# ── 4. full replace vs targeted revise ─────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -384,9 +372,6 @@ async def test_targeted_revise_resets_only_the_rewritten_waypoint(path_id):
         event for event in reversed(events) if event.event_type == "path.module_revised"
     )
     assert last_replace.payload["identity_map"]["mode"] == "explicit"
-
-
-# ── 5. invalid question void / correct ─────────────────────────────────────
 
 
 def test_void_invalid_question_recomputes_mastery_and_review(tmp_path):
@@ -532,10 +517,8 @@ async def test_repair_question_tool_voids_wrong_key_from_question_bank(
             ],
         )
     )
-    # The card shuffles options at registration (choice questions), so the
-    # factually-true statement no longer owns a fixed label. Resolve its
-    # rendered label from the persisted card; the registered (wrong) key
-    # follows the "also false" body and can never collide with this label.
+
+
     truth_label = next(
         option["label"]
         for option in quiz["pending_question"]["options"]
@@ -578,9 +561,6 @@ async def test_repair_question_tool_voids_wrong_key_from_question_bank(
         session["id"], question_id=quiz["question_id"]
     )
     assert [attempt["result"] for attempt in attempts] == ["incorrect", "voided"]
-
-
-# ── 6. defer advances without faking mastery ───────────────────────────────
 
 
 @pytest.mark.asyncio

@@ -82,7 +82,7 @@ def remote_version(config: DoclingConfig) -> str:
             value.get(key) for key in ("docling", "docling-serve", "version")
         ):
             raise ValueError("missing server version")
-        # Docling Serve and its converter can be upgraded independently.
+
         return json.dumps(
             {
                 key: str(value[key])
@@ -210,7 +210,7 @@ def _get_text(client: httpx.Client, url: str, headers: dict[str, str]) -> str:
     if not text:
         return "reachable"
     if text.startswith("{"):
-        # /version returns JSON like {"docling-serve": "1.29.0", ...}; summarise it.
+
         try:
             obj = json.loads(text)
             version = obj.get("docling-serve") or obj.get("version")

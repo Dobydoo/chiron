@@ -33,25 +33,23 @@ from .selection_grounding import rendered_markdown_text
 logger = logging.getLogger(__name__)
 
 TUTOR_SOURCE_KEY = "tutor_source_message_id"
-# Set once attribution has been attempted (successfully or not) so a thread is
-# not re-scanned on every read. Clearing an anchor also sets it, which keeps a
-# deliberate detach from being undone by a later backfill.
+
+
 BACKFILL_ATTEMPTED_KEY = "tutor_source_backfill_attempted"
-# A failed attribution is not final: keep the reason, retry after a cooldown.
-# Kept in memory so a scan that found nothing does not repeat on every thread
-# list read; a process restart also gives every unresolved thread one retry.
+
+
 BACKFILL_FAILED_AT_KEY = "tutor_source_backfill_failed_at"
 BACKFILL_RETRY_SECONDS = 3600
 _FAILED_UNTIL: dict[str, float] = {}
-# One request may have to recover several threads; each needs the thread's
-# transcript and (at most once) the parent's. Keep a single caller bounded.
+
+
 MAX_BACKFILLED_THREADS = 50
-# Shorter passages match too many messages to be evidence of a source.
+
 MIN_QUOTE_CHARS = 8
 _TRANSCRIPT_ROLES = frozenset({"user", "assistant"})
 _OMITTED_MARKER = re.compile(r"\[(?:earlier|later) content omitted\]", re.IGNORECASE)
-# The sidebar prompt is the one deterministic record older selection threads
-# kept. Parse the two shapes the formatter emits, not arbitrary prose.
+
+
 _EN_PROMPT = re.compile(
     r"\[Containing message\]\s*\n\s*Message role:\s*(?P<role>\w+)\s*\n"
     r"(?P<containing>.*?)\n\s*\[Learner's exact selection\]\s*\n"
@@ -65,9 +63,7 @@ _ZH_PROMPT = re.compile(
     re.DOTALL,
 )
 
-# Parent locks are per event loop and per store (account). A loop can outlive
-# individual calls, so a WeakKeyDictionary keeps the registry from pinning
-# closed loops; tests using several `asyncio.run` calls each get their own lock.
+
 _LOCKS_GUARD = threading.Lock()
 _PARENT_LOCKS: weakref.WeakKeyDictionary[
     asyncio.AbstractEventLoop, dict[tuple[str, str], asyncio.Lock]
@@ -108,8 +104,8 @@ def _projected(content: str) -> str:
     try:
         return rendered_markdown_text(content)
     except Exception:
-        # A message the Markdown projection cannot read simply does not
-        # ground this passage; it must not take the whole scan down.
+
+
         logger.debug("tutor thread backfill: unreadable message", exc_info=True)
         return _normalized(content)
 
@@ -224,8 +220,8 @@ def locate_selected_message(
     if len(matches) == 1:
         return matches[0][0]
     if not role and not raw_containing:
-        # No prompt evidence: preserve the historical assistant-first heuristic
-        # for threads whose passage appears in both sides of the conversation.
+
+
         return locate_quote_message(messages, needle, projections=projections)
     return None
 
@@ -358,7 +354,7 @@ async def parent_message_role(
     if getter is not None:
         role = await getter(parent_session_id, message_id)
         return role if role in _TRANSCRIPT_ROLES else None
-    # Store doubles used by tests may not implement the narrow lookup.
+
     messages = await store.get_messages(parent_session_id)
     for message in messages:
         if str(message.get("id")) == str(message_id):
@@ -390,7 +386,7 @@ def _locate_for_thread(
             return evidence.source_id
     if evidence.prompt is not None:
         # The prompt is authoritative evidence; if it cannot identify one
-        # message, do not fall back to the weaker assistant-first heuristic.
+
         return locate_selected_message(
             parent_messages,
             evidence.prompt.selection,
@@ -427,16 +423,15 @@ async def _claim_source(
             BACKFILL_ATTEMPTED_KEY: True,
         }
     else:
-        # Do not set BACKFILL_ATTEMPTED_KEY: that is also what a deliberate
-        # detach writes, and it must stay final. A failed attempt is recorded
-        # separately and only cools the scan down.
+
+
         updates = {BACKFILL_FAILED_AT_KEY: time.time()}
     unset = (TUTOR_SOURCE_KEY, BACKFILL_ATTEMPTED_KEY)
     conditional = getattr(store, "update_session_preferences_if_unset", None)
     if conditional is not None:
         claimed = bool(await conditional(thread_session_id, updates, unset=unset, touch=False))
     else:
-        # Compatibility for test doubles: re-check immediately before the merge.
+
         session = await store.get_session(thread_session_id)
         if session is None:
             return None
@@ -489,8 +484,8 @@ async def backfill_thread_sources(
             if not thread_session_id:
                 continue
             try:
-                # The snapshot may predate a turn that attached/moved or a
-                # learner who detached; re-read before doing the expensive scan.
+
+
                 fresh = await store.get_session(thread_session_id)
                 if fresh is None:
                     continue

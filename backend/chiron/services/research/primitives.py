@@ -204,7 +204,7 @@ class ResearchClient:
         extracted, images = await asyncio.to_thread(read_pdf, raw, pages, figures)
         if self.cache_root is not None:
             self.cache_root.mkdir(parents=True, exist_ok=True)
-            # Complete bytes only; failed downloads never become a reusable PDF.
+
             import tempfile
 
             with tempfile.NamedTemporaryFile(dir=self.cache_root, delete=False) as handle:

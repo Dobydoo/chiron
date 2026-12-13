@@ -80,11 +80,7 @@ DETACHED_WORKER_ENV = "CHIRON_DETACHED_WORKER"
 DETACHED_TOKEN_ENV = "CHIRON_DETACHED_TOKEN"
 DETACHED_RUNTIME_DIR = Path("data") / "user" / "runtime"
 
-#: Health checks only ever target loopback URLs, but plain ``urlopen`` still
-#: routes them through a configured proxy (``http_proxy`` env var or system
-#: proxy settings). A dead or strict proxy then makes every probe fail and the
-#: supervisor kills a healthy service. Build one proxy-free opener and reuse
-#: it for all local health checks.
+
 _LOOPBACK_OPENER = urlrequest.build_opener(urlrequest.ProxyHandler({}))
 
 
@@ -95,8 +91,6 @@ def _apply_single_user_allocator_env(env: dict[str, str]) -> None:
     env.setdefault("MALLOC_TRIM_THRESHOLD_", "131072")
 
 
-# Mutable holder so module-level helpers can format messages in the active
-# UI language without threading the labels through every function.
 _ACTIVE_LABELS: dict[str, str] = labels_for("en")
 
 
@@ -236,8 +230,8 @@ def _send_tree_signal(pid: int | None, pgid: int | None, sig: signal.Signals | i
             timeout=SHUTDOWN_REAP_SECONDS,
             **_no_window_kwargs(),
         )
-        # Exit code 128 is taskkill's "process not found": the tree is
-        # already gone, which is what the caller wanted anyway.
+
+
         if completed.returncode not in (0, 128):
             raise RuntimeError(f"taskkill {pid} failed with exit code {completed.returncode}")
         return
@@ -318,7 +312,7 @@ def _terminate_all(
         except psutil.NoSuchProcess:
             return False
         except psutil.AccessDenied:
-            # Still attempt termination; signal failures are logged below.
+
             return True
 
     active = []
@@ -336,8 +330,8 @@ def _terminate_all(
         if running or _group_alive(proc):
             active.append(proc)
             if not running and os.name != "nt":
-                # Recover same-group children even when the launcher has
-                # already reaped npm or another short-lived parent.
+
+
                 for child in psutil.process_iter():
                     try:
                         if os.getpgid(child.pid) == proc.pgid:
@@ -367,7 +361,7 @@ def _terminate_all(
         for parent in parents:
             if parent.is_running():
                 remember_children(parent)
-        # poll() also reaps direct children after SIGKILL.
+
         roots_alive = any([proc.process.poll() is None for proc in active])
         children_alive = False
         for child in list(descendants.values()):
@@ -385,7 +379,7 @@ def _terminate_all(
         wake.wait(min(0.05, max(0.0, deadline - time.monotonic())))
     if pending() or any(_group_alive(proc) for proc in active):
         signal_trees(KILL_SIGNAL)
-        # One shared deadline, rather than a timeout for each child.
+
         deadline = time.monotonic() + SHUTDOWN_REAP_SECONDS
         for proc in active:
             try:
@@ -669,13 +663,11 @@ def _owned_orphan_started_at(
         if supervisor <= 0 or _is_pid_alive(supervisor):
             return None
         if role == "start.backend":
-            # Framework Python on macOS runs Python.app after entering through
-            # the sys.executable launcher. Compare actual process executables
-            # on both sides so that our own backend is not mistaken for a
-            # foreign interpreter.
+
+
             interpreter = Path(psutil.Process().exe()).resolve()
-            # Multiprocess uvicorn workers have spawn command lines; their
-            # parent carries the exact application command and interpreter.
+
+
             for candidate in [process, *process.parents()]:
                 if candidate.pid <= 1:
                     break
@@ -1007,10 +999,8 @@ def _ensure_source_production_build(
             pass
 
     _log(f"Building the source frontend for production in {source} ...")
-    # Next rewrites these source-controlled files to point at whichever dist
-    # directory was built most recently. Preserve the developer's versions so
-    # a production launch neither dirties the checkout nor breaks the next
-    # explicit ``--dev`` typecheck.
+
+
     generated_config = [source / "next-env.d.ts", source / "tsconfig.json"]
     snapshots = {path: path.read_bytes() if path.is_file() else None for path in generated_config}
     try:
@@ -1339,8 +1329,8 @@ def _launch_detached(
         "shell": False,
     }
     if sys.platform == "win32":
-        # A venv redirector's interpreter child must inherit a hidden console;
-        # DETACHED_PROCESS lets that child allocate a visible console (#2421).
+
+
         kwargs["creationflags"] = (
             subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
             | subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
@@ -1349,7 +1339,7 @@ def _launch_detached(
         kwargs["start_new_session"] = True
 
     with paths.log.open("a", encoding="utf-8") as log:
-        process = subprocess.Popen(command, stdout=log, **kwargs)  # nosec B603
+        process = subprocess.Popen(command, stdout=log, **kwargs)
 
     _write_detached_state(
         paths,
@@ -1451,8 +1441,8 @@ def _handoff_pending_update(
         return False
     if job.status != "pending":
         return False
-    # A pending job from an older backend can reach this launcher despite the
-    # API guard. Keep the service alive: setsid does not leave its cgroup.
+
+
     if running_under_systemd_service():
         try:
             store.mark_failed(job.id, SYSTEMD_UPDATE_REASON)
@@ -1646,39 +1636,24 @@ def start(
     common_env["HOSTNAME"] = "0.0.0.0"
     common_env["NEXT_PUBLIC_API_BASE"] = api_base
     common_env["NEXT_PUBLIC_AUTH_ENABLED"] = "true" if auth_enabled else "false"
-    # The Next.js middleware (web/proxy.ts) runs in the frontend's Node runtime
-    # and reads these at request time to forward /api/* and /ws/* to the backend
-    # and to gate the login redirect. The browser uses relative paths, so the
-    # frontend server reaches the backend on the IPv4 loopback at the resolved port —
-    # use backend_url (not api_base, which may be an external browser URL).
+
+
     common_env["CHIRON_API_BASE_URL"] = backend_url
     common_env["CHIRON_AUTH_ENABLED"] = "true" if auth_enabled else "false"
     common_env["PYTHONUNBUFFERED"] = "1"
     common_env["PYTHONIOENCODING"] = "utf-8:replace"
-    # Anchor for chiron.runtime.memory_probe: the backend and the frontend
-    # are siblings under this process, so only the supervisor's pid identifies
-    # the tree that is "Chiron". Without it the probe can only measure the
-    # backend itself.
+
+
     common_env[SUPERVISOR_PID_ENV] = str(os.getpid())
     common_env[LAUNCHER_PID_ENV] = str(os.getpid())
     common_env.pop(DETACHED_WORKER_ENV, None)
     common_env.pop(DETACHED_TOKEN_ENV, None)
     _apply_single_user_allocator_env(common_env)
-    # ``CHIRON_NEXT_DIST_DIR`` is a build-only override.  In particular it
-    # must not leak into the backend: commands launched by agent tools inherit
-    # the backend environment, and an ordinary ``npm run build`` would then
-    # clean the live ``.next-chiron`` tree out from under the standalone
-    # server.  The generated server.js already embeds its distDir in
-    # ``__NEXT_PRIVATE_STANDALONE_CONFIG``, so neither long-running child needs
-    # this variable after the build has completed.
+
+
     common_env.pop("CHIRON_NEXT_DIST_DIR", None)
-    # Name the variables the children should read as "the launcher rendered this
-    # out of the settings files", so the backend does not mistake our own export
-    # for a deployment override and answer forever with the value it started with
-    # — that is how the update-check toggle wrote system.json while the live API
-    # kept reporting the old state (#1536). A key we then overwrote with a
-    # resolved value (a port moved after a conflict, the browser-facing API base)
-    # is deliberately left off: there the environment is the newer truth.
+
+
     derived_keys = get_runtime_settings_service().settings_derived_keys()
     common_env[SETTINGS_DERIVED_ENV_KEYS] = ",".join(
         sorted(key for key in derived_keys if common_env.get(key) == runtime_env.get(key))
@@ -1689,9 +1664,8 @@ def start(
         "-m",
         "uvicorn",
         "chiron.api.main:app",
-        # Uvicorn adds its app-dir to sys.path even with PYTHONSAFEPATH=1.
-        # The runtime home may contain stale source files after an upgrade;
-        # import the backend from the same installation as this launcher.
+
+
         "--app-dir",
         str(PACKAGE_ROOT),
         "--host",
@@ -1700,24 +1674,17 @@ def start(
         str(backend_port),
         "--log-level",
         "info",
-        # Disable uvicorn's per-request access log. The selective_access_log
-        # middleware (chiron/api/main.py) surfaces only non-200s, so routine
-        # 200 polling (/settings, /tools, /knowledge-bases, ...) stays out of the
-        # logs — matching run_server.py's access_log=False.
+
+
         "--no-access-log",
-        # Do not replace the backend peer with client-controlled XFF values.
+
         "--no-proxy-headers",
-        # Chat attachments ride the unified WS as base64 in one JSON message;
-        # uvicorn's default 16MB frame cap would sever the socket on uploads
-        # allowed by the configured policy. Derived from system.json — raising
-        # the attachment limits therefore takes a restart to fully apply.
+
+
         "--ws-max-size",
         str(get_ws_max_size()),
-        # Outlast the frontend proxy's idle socket pool. web/proxy.ts forwards
-        # over Node's http.globalAgent, which reaps idle sockets on its own 5s
-        # timer — the same value as uvicorn's default, so both ends raced to
-        # close the same socket and a FIN landing on a reuse surfaced as
-        # ECONNRESET ("Failed to proxy ... socket hang up" -> 500).
+
+
         "--timeout-keep-alive",
         str(HTTP_KEEP_ALIVE_TIMEOUT),
         "--timeout-graceful-shutdown",
@@ -1840,8 +1807,8 @@ def start(
         raise
     finally:
         cleanup()
-        # A clean stop before readiness is still an incomplete update; leave a
-        # durable failure instead of a job that polls forever.
+
+
         _fail_restarted_update(
             runtime_home,
             "Chiron stopped before the update restart completed.",

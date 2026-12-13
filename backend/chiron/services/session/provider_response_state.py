@@ -11,10 +11,7 @@ MAX_RESPONSE_OUTPUT_BYTES = 256 * 1024
 MAX_THINKING_BLOCKS = 64
 MAX_THINKING_BLOCK_BYTES = 256 * 1024
 
-# These are the output item kinds emitted by the Responses API that the
-# agentic loop can legitimately need on the next request.  In particular,
-# function_call_output is an input item built from our own tool message and
-# must never be accepted from persisted provider state.
+
 _ALLOWED_RESPONSE_OUTPUT_TYPES = frozenset(
     {"reasoning", "message", "function_call", "web_search_call", "web_search"}
 )

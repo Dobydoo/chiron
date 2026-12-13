@@ -62,19 +62,14 @@ _PBKDF2_ITERATIONS = 200_000
 _GRANT_TTL_SECONDS = 12 * 3600
 _MAX_VERIFY_FAILURES = 5
 _VERIFY_LOCKOUT_SECONDS = 60
-# Auto-lock choices: "session" (no idle expiry), "immediate"
-# (client-driven), or an idle timeout in seconds (stored as string).
+
+
 _AUTO_LOCK_VALUES = ("immediate", "60", "300", "900", "1800", "3600", "session")
 
 
 def _auto_lock(user_id: str) -> str:
     value = _privacy(user_id).get("auto_lock")
     return value if value in _AUTO_LOCK_VALUES else "session"
-
-
-# ---------------------------------------------------------------------------
-# Storage
-# ---------------------------------------------------------------------------
 
 
 def _user_dir(user_id: str) -> Path:
@@ -111,9 +106,7 @@ def _privacy(user_id: str) -> dict[str, Any]:
     return data
 
 
-# ---------------------------------------------------------------------------
 # PIN hashing / account password
-# ---------------------------------------------------------------------------
 
 
 def _hash_pin(pin: str) -> dict[str, Any]:
@@ -156,11 +149,6 @@ def _check_account_password(username: str, password: str) -> bool:
         return False
 
 
-# ---------------------------------------------------------------------------
-# Session grants
-# ---------------------------------------------------------------------------
-
-
 def _token_key(authorization: str | None, dt_token: str | None) -> str:
     raw = ""
     if authorization and authorization.lower().startswith("bearer "):
@@ -179,9 +167,8 @@ def _grants(user_id: str) -> dict[str, Any]:
     for k, v in data.items():
         if not isinstance(v, dict) or float(v.get("exp") or 0) <= now:
             continue
-        # Timed auto-lock: a grant dies once it has been idle (no
-        # client activity heartbeat) longer than the configured
-        # timeout, regardless of the 12h absolute cap.
+
+
         if idle_limit is not None and now - float(v.get("act") or 0) > idle_limit:
             continue
         live[k] = v
@@ -231,11 +218,6 @@ def _revoke(user_id: str, token_key: str, scope: str | None) -> None:
     _write_json(user_id, "privacy-grants.json", grants)
 
 
-# ---------------------------------------------------------------------------
-# Guard dependency for data routers
-# ---------------------------------------------------------------------------
-
-
 def privacy_guard(scope: str):
     """FastAPI dependency: 403 {"code": "locked"} while `scope` is
     locked for this user and the session holds no grant for it."""
@@ -283,11 +265,6 @@ def library_guard():
         raise HTTPException(status_code=403, detail={"code": "locked", "scope": scope})
 
     return _dep
-
-
-# ---------------------------------------------------------------------------
-# Endpoints
-# ---------------------------------------------------------------------------
 
 
 class PinBody(BaseModel):

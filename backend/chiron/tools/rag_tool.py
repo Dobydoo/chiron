@@ -81,7 +81,6 @@ def get_current_provider() -> str:
     return RAGService.get_current_provider()
 
 
-# Backward-compat aliases used by a few callers / tests
 get_available_plugins = get_available_providers
 list_providers = RAGService.list_providers
 

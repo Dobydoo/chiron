@@ -13,14 +13,14 @@ from dataclasses import dataclass, field
 
 # Auth header styles understood by the OpenAI-compatible adapter.
 AUTH_BEARER = "bearer"  # Authorization: Bearer <key>  (OpenAI, Groq, SiliconFlow, OpenRouter)
-AUTH_API_KEY_HEADER = "api_key_header"  # api-key: <key>  (Azure OpenAI)
+AUTH_API_KEY_HEADER = "api_key_header"
 AUTH_TOKEN = "token"  # Authorization: Token <key>  (reserved for Deepgram-style)
 
-# STT request encodings.
-STT_MULTIPART = "multipart"  # OpenAI/Groq/SiliconFlow/Azure: file upload + form fields
-STT_BASE64_JSON = "base64_json"  # OpenRouter: {model, input_audio:{data,format}}
 
-# OpenAI caps speech input at 4096 chars; keep a safe generic ceiling.
+STT_MULTIPART = "multipart"
+STT_BASE64_JSON = "base64_json"
+
+
 DEFAULT_MAX_INPUT_CHARS = 4096
 DEFAULT_TTS_REQUEST_TIMEOUT = 60
 TTS_REQUEST_TIMEOUT_MIN = 5
@@ -52,7 +52,7 @@ class TTSConfig:
     adapter: str = "openai_compat"
     auth_style: str = AUTH_BEARER
     api_key: str = ""
-    app_id: str = ""  # Volcengine legacy Speech application; empty uses X-Api-Key.
+    app_id: str = ""
     resource_id: str = ""
     base_url: str = ""
     api_version: str | None = None
@@ -77,7 +77,7 @@ class STTConfig:
     request_style: str = STT_MULTIPART
     auth_style: str = AUTH_BEARER
     api_key: str = ""
-    app_id: str = ""  # Volcengine legacy Speech application; empty uses X-Api-Key.
+    app_id: str = ""
     resource_id: str = ""
     base_url: str = ""
     api_version: str | None = None

@@ -73,9 +73,8 @@ async def list_apps() -> dict[str, Any]:
     ]
     return {
         "apps": rows,
-        # Why the list may be unusable even though it is not empty. Reported as a
-        # field rather than left for the reader to infer from every row being
-        # `granted: false`.
+
+
         "access": {
             "unrestricted": granted is None,
             "exec_denied": exec_allowed is False,
@@ -148,9 +147,8 @@ async def install(app_id: str) -> dict[str, Any]:
             detail={
                 "code": outcome.code or "cli.install_failed",
                 "message": outcome.message,
-                # The install output is the only actionable thing about a failed
-                # install, so it travels with the refusal instead of only landing
-                # in a log file on the server.
+
+
                 "log": outcome.log,
             },
         )
@@ -184,11 +182,11 @@ def _app_row(app: InstalledApp, *, granted: set[str] | None, disabled: set[str])
         "pin": app.pin,
         "trust": entry.trust.value if entry else "third-party",
         "granted": is_granted,
-        # Only meaningful when granted; a denied app reports enabled=false so the
-        # UI never shows an "on" switch for something that cannot run.
+
+
         "enabled": is_granted and app.id not in disabled,
-        # An app still installed but no longer in the snapshot: an admin can
-        # remove it, and the chat agent is not offered it.
+
+
         "in_catalog": entry is not None,
     }
 
@@ -210,9 +208,8 @@ def _catalog_row(entry: CliAppEntry, installed: dict[str, InstalledApp]) -> dict
         "install_target": entry.install.target,
         "installable": entry.install.installable,
         "pinned": entry.install.pinned,
-        # Present only when it is not installable, and written for a person: it
-        # is the difference between "we did not get to this one" and "its
-        # published install command is a shell script we will not run".
+
+
         "unsupported_reason": entry.install.reason,
         "install_notes": entry.install_notes,
         "installed": entry.id in installed,

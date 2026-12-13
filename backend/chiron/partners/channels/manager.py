@@ -19,9 +19,8 @@ def _logger():
     return _log
 
 
-# Retry delays for message sending (exponential backoff: 1s, 2s, 4s)
 _SEND_RETRY_DELAYS = (1, 2, 4)
-# Recent outbound replies remembered to drop a channel's duplicate sends.
+
 _REPLY_FINGERPRINT_LIMIT = 2048
 
 _BOOL_CAMEL_ALIASES: dict[str, str] = {
@@ -63,9 +62,7 @@ def coalesce_stream_deltas(
     final_metadata = dict(first_msg.metadata or {})
     non_matching: list[OutboundMessage] = []
 
-    # Only merge consecutive deltas of the same stream segment. As soon
-    # as we hit any other message, stop and hand that boundary back to
-    # the dispatcher via `pending`.
+
     while True:
         next_msg = _drain_outbound(bus)
         if next_msg is None:
@@ -85,7 +82,7 @@ def coalesce_stream_deltas(
                     final_metadata["_stream_final"] = True
                 break
         else:
-            # First non-matching message defines the coalescing boundary.
+
             non_matching.append(next_msg)
             break
 
@@ -93,8 +90,8 @@ def coalesce_stream_deltas(
         channel=first_msg.channel,
         chat_id=first_msg.chat_id,
         content=combined_content,
-        # Routing hints belong to the segment, not to one delta: keep the first
-        # message's so a merged frame still replies/threads where it started.
+
+
         reply_to=first_msg.reply_to,
         media=list(first_msg.media),
         metadata=final_metadata,
@@ -132,8 +129,8 @@ def coalesce_progress_messages(
             and bool(next_meta.get("_progress"))
             and not next_meta.get("_stream_delta")
             and not next_meta.get("_stream_end")
-            # The "thinking…" notice carries its own lifecycle (it is retracted
-            # once output starts), so it must stay a message of its own.
+
+
             and not next_meta.get("_thinking_notice")
             and not (first_msg.metadata or {}).get("_thinking_notice")
             and bool(next_meta.get("_tool_hint")) == is_tool_hint
@@ -255,8 +252,8 @@ class ChannelManager:
                     channel = cls(section, self.bus)
                 channel.partner_id = self._partner_id
                 channel.transcription_api_key = self._groq_api_key
-                # Effective delivery flags are per-channel only. Historical
-                # top-level channel config keys are ignored at runtime.
+
+
                 channel.send_progress = self._resolve_bool_override(
                     section, "send_progress", default=True
                 )
@@ -305,9 +302,8 @@ class ChannelManager:
         manager_revision = channel.setup_revision
         start_task = asyncio.create_task(channel.start())
         try:
-            # Most implementations set `_running` synchronously before their
-            # first network await. If the channel did not publish a more
-            # precise state of its own, report that its listener is alive —
+
+
             # not that external authentication has necessarily succeeded.
             await asyncio.sleep(0)
             if (
@@ -406,8 +402,7 @@ class ChannelManager:
             key = (msg.channel, msg.chat_id, message_id)
             self._origin_reply_fingerprints[key] = fingerprint
 
-        # Duplicates arrive within moments of the original; without a bound
-        # the map kept one entry per reply for the partner's whole life.
+
         while len(self._origin_reply_fingerprints) > _REPLY_FINGERPRINT_LIMIT:
             self._origin_reply_fingerprints.pop(next(iter(self._origin_reply_fingerprints)))
         return False
@@ -416,8 +411,7 @@ class ChannelManager:
         """Dispatch outbound messages to the appropriate channel."""
         _logger().info("Outbound dispatcher started")
 
-        # Buffer for messages that couldn't be processed during delta
-        # coalescing (asyncio.Queue doesn't support push_front).
+
         pending: list[OutboundMessage] = []
 
         while True:
@@ -438,9 +432,7 @@ class ChannelManager:
                     if not msg.metadata.get("_tool_hint") and not channel.send_progress:
                         continue
 
-                # Coalesce consecutive _stream_delta messages for the same
-                # (channel, chat_id) to reduce edit-API calls when the LLM
-                # generates faster than the channel can process.
+
                 if msg.metadata.get("_stream_delta") and not msg.metadata.get("_stream_end"):
                     msg, extra_pending = self._coalesce_stream_deltas(msg)
                     pending.extend(extra_pending)
@@ -460,10 +452,8 @@ class ChannelManager:
                 await self._send_with_retry(channel, msg)
 
             except asyncio.TimeoutError:
-                # Idle-poll timeout on an empty queue: the cancelled consume
-                # popped no message (a consume finishing despite the timeout
-                # is returned by wait_for), so nothing is skipped. Channel
-                # send timeouts are retried and logged in _send_with_retry.
+
+
                 continue
             except asyncio.CancelledError:
                 break

@@ -59,16 +59,8 @@ class TurnLifecycle:
         self._lock = asyncio.Lock()
         self._executions: dict[str, _TurnExecution] = {}
         self._accepting_turns = True
-        # Per-turn reply queues used by tools that pause the agentic
-        # loop (e.g. ``ask_user``). Queue is created in ``_run_turn``
-        # before the orchestrator is invoked and cleaned up in the
-        # ``finally`` block, so callers of ``submit_user_reply`` see
-        # ``False`` for any turn that is no longer awaiting input.
-        # Each entry is a dict of shape:
-        #   {"text": str, "answers": list[{"questionId": str, "text": str}] | None}
-        # ``text`` is always present (flat fallback for legacy callers);
-        # ``answers`` carries the structured per-question replies when the
-        # frontend sends the v2 ``ask_user`` shape.
+
+
         self._inboxes: dict[str, TurnInbox] = {}
         self._reply_queues: dict[str, asyncio.Queue[dict[str, Any] | None]] = {}
 
@@ -190,9 +182,8 @@ class TurnLifecycle:
             execution = self._executions.get(turn_id)
             if execution is None:
                 return False
-            # Some tests and pause/resubscribe paths create an execution
-            # placeholder without a task. Treat its presence as live so we do
-            # not falsely fail a turn that is still owned by this process.
+
+
             return execution.task is None or not execution.task.done()
 
     async def _transition_execution(
@@ -204,18 +195,8 @@ class TurnLifecycle:
         failure_code: str = "",
         retryable: bool = False,
     ) -> bool:
-        # A turn parked on ``ask_user`` sits at ``waiting_input``, and the
-        # waiter's ``finally`` fires its restore to ``running`` through
-        # ``asyncio.shield`` — fire-and-forget, so on a cancellation it races
-        # this write and loses about as often as it wins. A terminal write
-        # that accepts only ``running`` therefore no-ops on exactly the turns
-        # a learner stopped mid-question: no terminal row, no ``done`` event,
-        # and a durable ``waiting_input`` row that ``_begin_turn_sync`` counts
-        # as active — every later message in that session is refused with
-        # "Session already has an active turn" (#1297, #1359). Both are live
-        # states owned by this execution, so both are valid predecessors of
-        # its terminal state; the fencing token is what proves ownership, and
-        # it is unchanged.
+
+
         fencing_token = execution.lease.fencing_token if execution.lease is not None else None
         for expected in ("running", "waiting_input"):
             if await self.store.transition_turn(
@@ -270,13 +251,8 @@ class TurnLifecycle:
                                 persisted_status or "unknown",
                             )
                             if persisted_status == "waiting_input":
-                                # The owner lease is alive, but the execution
-                                # that owned the ask_user waiter is not. A
-                                # queued command can never reach a queue that
-                                # no longer exists, so the false-positive ACK
-                                # must be followed by a terminal stream; the
-                                # cancellation path persists error+done and
-                                # frees the session for the next turn.
+
+
                                 if execution.task is not None and not execution.task.done():
                                     execution.task.cancel()
                                 return
@@ -301,9 +277,8 @@ class TurnLifecycle:
         except asyncio.CancelledError:
             raise
         except Exception:
-            # Continuing without a provable lease risks split-brain. Stop the
-            # Python coroutine; the leader recovery service writes the durable
-            # retryable failure after Redis becomes available again.
+
+
             execution.lease_lost = True
             if execution.task is not None:
                 execution.task.cancel()
@@ -320,8 +295,8 @@ class TurnLifecycle:
             await self.store.update_turn_status(turn_id, "cancelled", "Turn cancelled")
             return True
         execution.task.cancel()
-        # Wait for the task to finish so its finally block (including save)
-        # completes before the caller proceeds.
+
+
         try:
             await execution.task
         except asyncio.CancelledError:
@@ -386,11 +361,8 @@ class TurnLifecycle:
     ) -> AsyncIterator[dict[str, Any]]:
         backlog = await self.store.get_turn_events(turn_id, after_seq=after_seq)
         last_seq = after_seq
-        # Track whether we ever yielded a terminal event (DONE) — if the live
-        # queue ends WITHOUT one (e.g. a transient send-side stall on
-        # ``safe_send`` swallowed it), we synthesise one before returning so
-        # the frontend's ``isStreaming`` state clears immediately rather than
-        # waiting on the 45s heartbeat-timeout + reconnect catchup path.
+
+
         done_yielded = False
         terminal_error_yielded = False
 
@@ -440,9 +412,8 @@ class TurnLifecycle:
         turn = await self.store.get_turn(turn_id)
         if execution is None:
             if turn is None or turn.get("status") != "running":
-                # Turn already finished and we didn't see a DONE in any of the
-                # persisted history above — synthesise one so the caller can
-                # still close out its streaming state cleanly.
+
+
                 if not done_yielded:
                     if (
                         not terminal_error_yielded
@@ -463,20 +434,16 @@ class TurnLifecycle:
                         seq=last_seq + 1,
                     )
                 return
-            # A running turn may be owned by another worker, including one
-            # whose lease is about to be recovered. Keep watching persisted
-            # events so recovery can reach this subscriber without requiring
-            # the browser to reconnect after its long idle timeout.
+
+
         queue_drained = False
         try:
             while True:
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=_SUBSCRIPTION_POLL_SECONDS)
                 except TimeoutError:
-                    # A dead producer cannot put a sentinel on its old local
-                    # queue. Reconcile against the durable turn, including a
-                    # recovery worker's terminal events, while the socket is
-                    # still open (#1570).
+
+
                     for persisted in await self.store.get_turn_events(turn_id, after_seq=last_seq):
                         seq = int(persisted.get("seq") or 0)
                         if seq <= last_seq:
@@ -521,19 +488,8 @@ class TurnLifecycle:
                     execution.subscribers = [
                         sub for sub in execution.subscribers if sub is not subscriber
                     ]
-            # Safety net: if we drained the live queue (None sentinel arrived)
-            # without ever yielding a DONE, the turn is over server-side but
-            # the frontend wouldn't know. Read the persisted turn status one
-            # more time and synthesise a terminal DONE only for genuinely
-            # terminal turns so ``isStreaming`` clears without waiting on
-            # the heartbeat-reconnect fallback. A running turn may be paused
-            # on ``ask_user`` or may have had this subscription replaced; in
-            # that case a synthetic DONE would falsely mark the turn
-            # completed while the backend is still awaiting input.
-            # Only a producer sentinel proves that this live stream drained.
-            # Cancelling this generator is how the WS router replaces a
-            # subscription during resume; synthesising from that cancellation
-            # races the replacement and emits a second terminal event.
+
+
             if queue_drained and not done_yielded:
                 final_turn = await self.store.get_turn(turn_id)
                 final_status = str((final_turn or {}).get("status") or "").strip()
@@ -718,9 +674,8 @@ class TurnLifecycle:
         if event.type == StreamEventType.DONE or (
             len(execution.events) - len(execution.persisted_events) >= 25
         ):
-            # Never expose DONE to a process-local subscriber before the
-            # complete event prefix is durable. Redis subscribers already
-            # read the same canonical payload from the shared journal.
+
+
             await self._flush_buffered_events(execution)
         elif execution.flush_task is None or execution.flush_task.done():
             execution.flush_task = asyncio.create_task(self._flush_live_prefix(execution))
@@ -739,8 +694,8 @@ class TurnLifecycle:
             try:
                 await self._flush_buffered_events(execution)
             except Exception:
-                # Keep the pending prefix and retry transient storage errors.
-                # Terminal flushes still propagate failure to the turn owner.
+
+
                 logger.exception("Live event persistence failed for turn %s", execution.turn_id)
                 delay = min(delay * 2, 5.0)
                 continue
@@ -775,8 +730,8 @@ class TurnLifecycle:
                     ),
                 )
             except ValueError as exc:
-                # A turn can disappear when the session is deleted while the
-                # turn task is draining post-stream persistence.
+
+
                 if "Turn not found:" not in str(exc):
                     raise
                 logger.warning(
@@ -798,11 +753,8 @@ class TurnLifecycle:
                 try:
                     persisted = await self.store.append_turn_event(execution.turn_id, payload)
                 except ValueError as exc:
-                    # A turn can disappear when the session is deleted while the turn
-                    # task is draining post-stream persistence. Avoid cascading
-                    # failures. The turn will not come back, so drop the whole
-                    # remaining batch with one summary line instead of logging once
-                    # per buffered event.
+
+
                     if "Turn not found:" not in str(exc):
                         raise
                     logger.warning(
@@ -814,8 +766,8 @@ class TurnLifecycle:
                     break
                 persisted_events.append(persisted)
         except Exception:
-            # Cache a committed prefix so retries continue after it instead of
-            # duplicating already persisted events on non-batching backends.
+
+
             execution.persisted_events = persisted_events
             raise
         execution.persisted_events = persisted_events

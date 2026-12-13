@@ -21,10 +21,10 @@ from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
 _TIME_RANGE = ("NoLimit", "OneDay", "OneWeek", "OneMonth", "OneYear")
-# Vertical corpora the engine can bias toward.
+
 _INDUSTRY = ("finance", "law", "medical", "internet", "tax", "news_province", "news_center")
-# IQS always returns a fixed page of 10; there is no count parameter, so the
-# cap has to be applied here or every query hands the model 10 full page bodies.
+
+
 _PAGE_SIZE = 10
 
 
@@ -91,7 +91,7 @@ class AliyunIQSProvider(BaseSearchProvider):
             "query": query,
             "timeRange": time_range,
             "page": int(kwargs.get("page", 1)),
-            # requests serializes bools as "True"/"False"; the API wants lowercase.
+
             "returnMainText": str(return_main_text).lower(),
             "returnMarkdownText": str(return_markdown_text).lower(),
             "enableRerank": str(enable_rerank).lower(),

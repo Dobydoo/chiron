@@ -22,32 +22,31 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 import threading
 
-# Provider capabilities configuration
-# Keys are binding names (lowercase), values are capability dictionaries
+
 PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
-    # OpenAI and OpenAI-compatible providers
+
     "openai": {
         "supports_response_format": True,
         "supports_streaming": True,
         "supports_tools": True,
         "supports_vision": True,
-        "system_in_messages": True,  # System prompt goes in messages array
+        "system_in_messages": True,
         "newer_models_use_max_completion_tokens": True,
     },
-    # Codex uses OpenAI's Responses API and converts image_url message parts
-    # into native input_image blocks before sending the request.
+
+
     "openai_codex": {
         "supports_vision": True,
     },
-    # Custom / user-defined OpenAI-compatible endpoints
+
     "custom": {
         "supports_response_format": True,
         "supports_streaming": True,
-        "supports_tools": True,  # Most OpenAI-compat endpoints support function calling
-        "supports_vision": False,  # Per-model; set True via MODEL_OVERRIDES
+        "supports_tools": True,
+        "supports_vision": False,
         "vision_url_supported": True,
         "system_in_messages": True,
-        "has_thinking_tags": False,  # Per-model; MODEL_OVERRIDES handles qwen/deepseek etc.
+        "has_thinking_tags": False,
     },
     "azure_openai": {
         "supports_response_format": True,
@@ -58,17 +57,17 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "newer_models_use_max_completion_tokens": True,
         "requires_api_version": True,
     },
-    # Anthropic
+
     "anthropic": {
-        "supports_response_format": False,  # Anthropic uses different format
+        "supports_response_format": False,
         "supports_streaming": True,
         "supports_tools": True,
         "supports_vision": True,
-        "vision_url_supported": False,  # Our adapter only emits base64 image source
-        "system_in_messages": False,  # System is a separate parameter
+        "vision_url_supported": False,
+        "system_in_messages": False,
         "has_thinking_tags": False,
     },
-    "claude": {  # Alias for anthropic
+    "claude": {
         "supports_response_format": False,
         "supports_streaming": True,
         "supports_tools": True,
@@ -112,18 +111,17 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "system_in_messages": True,
         "has_thinking_tags": False,
     },
-    # DeepSeek
+
     "deepseek": {
-        "supports_response_format": False,  # DeepSeek doesn't support strict JSON schema yet
+        "supports_response_format": False,
         "supports_streaming": True,
         "supports_tools": True,
         "supports_vision": False,
         "system_in_messages": True,
-        "has_thinking_tags": True,  # DeepSeek reasoner has thinking tags
+        "has_thinking_tags": True,
     },
-    # SiliconFlow exposes OpenAI-compatible chat completions for hosted models
-    # such as DeepSeek and Qwen; model-specific overrides below still govern
-    # response_format, thinking tags, and vision.
+
+
     "siliconflow": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -133,12 +131,8 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "system_in_messages": True,
         "has_thinking_tags": False,
     },
-    # VolcEngine Ark (Doubao) and BytePlus — OpenAI-compatible gateways that
-    # host natively multimodal models (Doubao-Vision). ``supports_vision`` is
-    # the Stage-2 fallback hint (see ``multimodal.py``), not a pre-flight gate:
-    # marking these True means a transient failure never causes images to be
-    # silently dropped. The Ark API expects inline base64 image data, so
-    # url-only attachments are resolved to bytes before sending.
+
+
     "volcengine": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -155,15 +149,15 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "vision_url_supported": False,
         "system_in_messages": True,
     },
-    # OpenRouter (aggregator, generally OpenAI-compatible)
+
     "openrouter": {
-        "supports_response_format": True,  # Depends on underlying model
+        "supports_response_format": True,
         "supports_streaming": True,
         "supports_tools": True,
-        "supports_vision": True,  # Depends on underlying model
+        "supports_vision": True,
         "system_in_messages": True,
     },
-    # Groq (fast inference)
+
     "groq": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -171,7 +165,7 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "supports_vision": True,
         "system_in_messages": True,
     },
-    # Together AI
+
     "together": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -179,14 +173,14 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "supports_vision": True,
         "system_in_messages": True,
     },
-    "together_ai": {  # Alias
+    "together_ai": {
         "supports_response_format": True,
         "supports_streaming": True,
         "supports_tools": True,
         "supports_vision": True,
         "system_in_messages": True,
     },
-    # Mistral
+
     "mistral": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -194,8 +188,8 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "supports_vision": True,
         "system_in_messages": True,
     },
-    # xAI Grok: the OpenAI-compatible endpoint supports tools, structured
-    # output and image input across the current Grok families.
+
+
     "xai": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -204,20 +198,18 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "system_in_messages": True,
         "has_thinking_tags": False,
     },
-    # DashScope / Alibaba Cloud (Qwen family)
-    # Uses OpenAI-compatible API with native function calling support.
+
+
     "dashscope": {
         "supports_response_format": True,
         "supports_streaming": True,
         "supports_tools": True,
-        "supports_vision": False,  # Per-model; set True via MODEL_OVERRIDES
+        "supports_vision": False,
         "system_in_messages": True,
-        "has_thinking_tags": True,  # Qwen reasoner models emit <think/> tags
+        "has_thinking_tags": True,
     },
-    # Moonshot / Kimi — vision is per-model (see MODEL_OVERRIDES below).
-    # Per the official docs the image input must be base64-encoded inline; URL
-    # form is rejected. We therefore force the multimodal layer to resolve any
-    # url-only attachment to bytes before sending.
+
+
     "moonshot": {
         "supports_response_format": True,
         "supports_streaming": True,
@@ -226,9 +218,8 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "vision_url_supported": False,
         "system_in_messages": True,
     },
-    # MiniMax's OpenAI-compatible endpoint supports Chat Completions tools /
-    # function calling for M-series text models. Response-format support is
-    # still disabled by the model override below.
+
+
     "minimax": {
         "supports_response_format": False,
         "supports_streaming": True,
@@ -236,12 +227,12 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "supports_vision": False,
         "system_in_messages": True,
     },
-    # Local providers (generally OpenAI-compatible)
+
     "ollama": {
-        "supports_response_format": True,  # Ollama supports JSON mode
+        "supports_response_format": True,
         "supports_streaming": True,
-        "supports_tools": False,  # Limited tool support
-        "supports_vision": False,  # Depends on model; set True via model overrides
+        "supports_tools": False,
+        "supports_vision": False,
         "system_in_messages": True,
     },
     "lm_studio": {
@@ -259,7 +250,7 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "system_in_messages": True,
     },
     "llama_cpp": {
-        "supports_response_format": True,  # llama.cpp server supports JSON grammar
+        "supports_response_format": True,
         "supports_streaming": True,
         "supports_tools": False,
         "supports_vision": False,
@@ -267,21 +258,19 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
     },
 }
 
-# Default capabilities for unknown providers (assume OpenAI-compatible)
+
 DEFAULT_CAPABILITIES: dict[str, object] = {
     "supports_response_format": True,
     "supports_streaming": True,
     "supports_tools": False,
     "supports_vision": False,
-    "vision_url_supported": True,  # Most OpenAI-compat providers accept image_url URLs
+    "vision_url_supported": True,
     "system_in_messages": True,
     "has_thinking_tags": False,
-    "forced_temperature": None,  # None means no forced value, use requested temperature
+    "forced_temperature": None,
 }
 
-# Model-specific overrides
-# Format: {model_pattern: {capability: value}}
-# Patterns are matched with case-insensitive startswith
+
 MODEL_OVERRIDES: dict[str, dict[str, object]] = {
     "deepseek": {
         "supports_response_format": False,
@@ -293,29 +282,16 @@ MODEL_OVERRIDES: dict[str, dict[str, object]] = {
         "has_thinking_tags": True,
         "supports_vision": False,
     },
-    # DeepSeek-V4.1-Flash is natively multimodal: the vision add-on of the
-    # experimental V4 Flash became part of the main model. ``deepseek-flash``
-    # is its name on DeepSeek's own API; gateways publish dated ids such as
-    # ``deepseek-v4.1-flash-1017``. Keep these overrides narrow so every other
-    # DeepSeek text model stays fail-closed, and keep them vision-only so the
-    # broader ``deepseek`` entry still supplies response-format and
-    # thinking-tag handling. Gateways that namespace model ids (OpenRouter,
-    # resellers on Model Studio) need their own entries, as the Qwen-VL rules
-    # below already do.
-    # https://api-docs.deepseek.com/news/news260910/
+
+
     "deepseek-v4.1-flash": {"supports_vision": True},
     "deepseek-flash": {"supports_vision": True},
     "deepseek-v4-flash-vision-exp": {"supports_vision": True},
     "deepseek/deepseek-v4.1-flash": {"supports_vision": True},
     "deepseek/deepseek-flash": {"supports_vision": True},
     "vanchin/deepseek-v4.1-flash": {"supports_vision": True},
-    # Qwen text models often share the same provider/gateway as Qwen-VL.
-    # Keep thinking-tag handling broad, but only mark explicit VL/vision model
-    # names as image-capable so RAG image indexing can fail closed.
-    # Qwen3.8-Max is natively multimodal despite not using the historical
-    # ``-vl`` suffix. Keep this override narrow so other Qwen text models remain
-    # fail-closed.
-    # https://help.aliyun.com/zh/model-studio/vision-model
+
+
     "qwen3.8-max": {"supports_vision": True},
     "qwen/qwen2.5-vl": {"has_thinking_tags": True, "supports_vision": True},
     "qwen/qwen3-vl": {"has_thinking_tags": True, "supports_vision": True},
@@ -335,14 +311,8 @@ MODEL_OVERRIDES: dict[str, dict[str, object]] = {
     "minimax": {
         "supports_response_format": False,
     },
-    # NOTE: supports_response_format and system_in_messages are binding-level
-    # capabilities, NOT model-level. When using OpenRouter or other OpenAI-compatible
-    # proxies (binding="openai"), they handle response_format translation and expect
-    # system prompts in messages. The native Anthropic limitations are already
-    # handled by PROVIDER_CAPABILITIES["anthropic"] / ["claude"] above.
-    # Only model-intrinsic capabilities (like has_thinking_tags) belong here.
-    # Reasoning models - only support temperature=1.0
-    # See: https://github.com/Dobydoo/chiron/issues/141
+
+
     "gpt-5": {
         "forced_temperature": 1.0,
     },
@@ -352,15 +322,12 @@ MODEL_OVERRIDES: dict[str, dict[str, object]] = {
     "o3": {
         "forced_temperature": 1.0,
     },
-    # Vision-capable model families
+
     "gpt-4o": {"supports_vision": True},
     "gpt-4-turbo": {"supports_vision": True},
     "gpt-4-vision": {"supports_vision": True},
-    # Anthropic moved to `claude-<family>-<version>` after Claude 3, so no model id
-    # begins with "claude-4" and that prefix matched nothing. Every Claude model from
-    # 3 onward is multimodal, so match the vendor prefix rather than enumerating
-    # versions that go stale. A future text-only model can be excluded by adding a
-    # longer, more specific key (longest prefix wins in get_capability).
+
+
     "claude-": {"supports_vision": True},
     "gemini": {"supports_vision": True},
     "gemma": {"supports_vision": False, "supports_response_format": False},
@@ -369,8 +336,8 @@ MODEL_OVERRIDES: dict[str, dict[str, object]] = {
     "moondream": {"supports_vision": True},
     "minicpm-v": {"supports_vision": True},
     "gpt-3.5": {"supports_vision": False},
-    # Moonshot / Kimi vision models
-    # https://platform.kimi.com/docs/guide/use-kimi-vision-model
+
+
     "moonshot-v1-8k-vision": {"supports_vision": True},
     "moonshot-v1-32k-vision": {"supports_vision": True},
     "moonshot-v1-128k-vision": {"supports_vision": True},
@@ -380,13 +347,6 @@ MODEL_OVERRIDES: dict[str, dict[str, object]] = {
 }
 
 
-# Per-model overrides typed by the user in Settings > Models, keyed by the
-# catalog's user-facing names and translated to capability names here so the
-# rest of this module keeps one vocabulary. The table is replaced wholesale on
-# every catalog resolution, so an override removed in Settings stops applying
-# without a restart. Lookup is by model id first because the runtime often
-# asks under a *normalized* binding (an Anthropic-format custom endpoint is
-# asked about as ``anthropic``) while the catalog stores the vendor binding.
 CATALOG_CAPABILITY_FIELDS: dict[str, str] = {
     "tools": "supports_tools",
     "vision": "supports_vision",
@@ -485,40 +445,30 @@ def _static_capability(
 ) -> object:
     binding_lower = (binding or "openai").lower()
 
-    # 1. Check model-specific overrides first
+
     if model:
-        # Google's model list returns resource names ("models/gemini-2.5-flash")
-        # while every MODEL_OVERRIDES key is a bare id, so a catalog-supplied id
-        # missed each vendor rule and fell through to the binding default. The
-        # embedding layer already strips this prefix (see embedding_endpoint.py
-        # and embedding/adapters/gemini.py); match the same normalized form here
-        # so "Vision: Auto" resolves identically for both spellings (#1579).
+
+
         model_lower = model.lower().removeprefix("models/")
-        # Sort by pattern length descending to match most specific first
+
         for pattern, overrides in sorted(MODEL_OVERRIDES.items(), key=lambda x: -len(x[0])):
             if model_lower.startswith(pattern):
                 if capability in overrides:
                     return overrides[capability]
 
-    # 2. Check provider capabilities
+
     provider_caps = PROVIDER_CAPABILITIES.get(binding_lower, {})
     if capability in provider_caps:
         return provider_caps[capability]
 
-    # 3. Check default capabilities for unknown providers
+
     if capability in DEFAULT_CAPABILITIES:
         return DEFAULT_CAPABILITIES[capability]
 
-    # 4. Return explicit default
+
     return default
 
 
-# Runtime cache for response_format incompatibilities discovered at request time.
-# Keyed by (binding_lower, model_lower). Populated when a provider rejects a
-# request with response_format={"type": "json_object"} (commonly LM Studio /
-# Ollama serving Gemma/Qwen-style models that only accept "json_schema" or "text").
-# Once a pair is recorded here, subsequent calls skip response_format entirely
-# instead of paying the cost of a failed request + retry.
 _RUNTIME_DISABLED_RESPONSE_FORMAT: set[tuple[str, str]] = set()
 
 
@@ -543,11 +493,6 @@ def is_response_format_disabled_at_runtime(binding: str | None, model: str | Non
     return (binding.lower(), model.lower()) in _RUNTIME_DISABLED_RESPONSE_FORMAT
 
 
-# Runtime cache for providers that refuse to be told *which* tool to call.
-# Keyed by (binding_lower, model_lower), populated when a request naming a
-# function is rejected (DeepSeek V4 with thinking: "Thinking mode does not
-# support this tool_choice"). Recorded so the next forced round asks for
-# ``"required"`` up front instead of paying for a failed request first.
 _RUNTIME_DISABLED_FORCED_TOOL_CHOICE: set[tuple[str, str]] = set()
 
 
@@ -733,10 +678,6 @@ def get_effective_temperature(
     return requested_temp
 
 
-#: Bindings whose upstream tracks a multi-turn conversation by an id the caller
-#: supplies, so each request carries the turn's own session id. Stated here
-#: rather than tested inline: the chat loop and the explore capability both
-#: need it, and neither should have to name a provider to run a turn.
 SESSION_SCOPED_BINDINGS: frozenset[str] = frozenset({"codebuddy", "openai_codex", "claude_code"})
 
 

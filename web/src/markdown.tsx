@@ -3,30 +3,8 @@ import DOMPurify from 'dompurify'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 
-// AI-generated text is markdown; render it (marked) and sanitize
-// (DOMPurify strips scripts and non-http(s)/mailto hrefs by default).
-// Shared by chat answers and Tasks & Practice (question, options,
-// explanation) so LaTeX formulas render the same everywhere.
 marked.setOptions({ breaks: true })
 
-// LaTeX math ($...$ inline, $$...$$ display) is extracted BEFORE marked
-// runs and swapped back in as KaTeX HTML after sanitizing — KaTeX's
-// output relies on MathML and inline styles that DOMPurify would
-// mangle, and the TeX source is rendered locally with trust disabled
-// and error fallback to the literal text, so the injected HTML is
-// always KaTeX-generated, never raw user markup.
-//
-// The delimiter rules are deliberately conservative so dollar prices
-// are never mistaken for math (pandoc-style):
-//  - an opening $ may not be followed by whitespace;
-//  - a closing $ may not be preceded by whitespace, nor followed by a
-//    digit, and meeting another $ that fails those tests aborts the
-//    span (so "$1.500 dan CP $2.900" pairs nothing: the second $ is
-//    preceded by a space, and no valid close follows it);
-//  - \$ is an escaped literal dollar, never a delimiter;
-//  - code fences and inline code spans are copied verbatim, so shell
-//    variables and code samples keep their dollars;
-//  - an inline span may not cross a blank line.
 interface MathSeg { tex: string; display: boolean }
 function extractMath(src: string): { text: string; segs: MathSeg[] } {
   const segs: MathSeg[] = []
@@ -105,8 +83,6 @@ export function renderMarkdown(text: string): string {
   return clean
 }
 
-// Rich AI text (markdown + LaTeX) as a block. The `md` class carries
-// the shared typography, including KaTeX sizing and display overflow.
 export function RichText({ text, className }: { text: string; className?: string }) {
   return (
     <div

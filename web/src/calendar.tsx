@@ -11,7 +11,7 @@ import { getEmailAccounts, ProviderLogo, syncEmailAccountNow, type EmailAccount 
 import { relTime } from './wm'
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-// Weekday header names (Monday first) in the active UI language.
+
 const dayNames = (locale: string): string[] =>
   Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: 'short' }))
 
@@ -39,7 +39,7 @@ const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.
 const parseKey = (k: string) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d) }
 const addDaysKey = (k: string, n: number) => { const d = parseKey(k); d.setDate(d.getDate() + n); return keyOf(d) }
 const dayStartISO = (k: string) => new Date(`${k}T00:00:00`).toISOString()
-const HOUR_H = 48 // px per hour in the week/day time grid
+const HOUR_H = 48
 
 function occDayKeys(o: CalOccurrence): string[] {
   if (o.all_day) {
@@ -63,17 +63,17 @@ function timeRangeLabel(o: CalOccurrence, t: TFunc, lang: Lang): string {
 type CalView = 'month' | 'week' | 'day'
 
 interface FormState {
-  eventId: string | null // null = acara baru
+  eventId: string | null
   title: string
   calendarId: string
   allDay: boolean
-  startLocal: string // datetime-local (timed) atau date (all-day, hari pertama)
-  endLocal: string // datetime-local (timed) atau date (all-day, hari terakhir inklusif)
+  startLocal: string
+  endLocal: string
   location: string
   notes: string
-  rrule: string // '' | FREQ=... | '__custom'
+  rrule: string
   rruleCustom: string | null
-  reminder: string // '' | minutes | '__custom'
+  reminder: string
   remindersCustom: number[] | null
 }
 
@@ -101,7 +101,6 @@ function formFromOcc(o: CalOccurrence): FormState {
   }
 }
 
-// Side-by-side layout for overlapping timed events in one day column.
 interface Placed { o: CalOccurrence; start: number; end: number; col: number; ncols: number }
 function layoutDay(events: CalOccurrence[]): Placed[] {
   const items = events.map((o) => {
@@ -163,10 +162,6 @@ export function CalendarApp({ arg }: { arg?: string }) {
     setCursor({ y: d.getFullYear(), m: d.getMonth() })
   }, [])
 
-  // Jump-to-date: the Notification Center and the sidebar's weekly
-  // reminder group open Calendar on a chosen day. wm passes it via the
-  // window arg (fresh window), a pending window global (window not
-  // mounted yet), or a live CustomEvent (window already open).
   useEffect(() => {
     const go = (key: unknown) => {
       if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return
@@ -211,12 +206,11 @@ export function CalendarApp({ arg }: { arg?: string }) {
       setCalendars(cals)
       setOccs(await listOccurrences(dayStartISO(range.startK), dayStartISO(range.endK), TZ))
       setErr('')
-      // The Google sync indicator is optional chrome: when a Google
-      // account is connected it shows the last-sync time up top.
+
       try {
         const r = await getEmailAccounts()
         setGoogleAcct(r.accounts.find((a) => a.auth_type === 'oauth' && a.oauth_provider === 'google') ?? null)
-      } catch { /* email scope may be PIN-locked; the indicator just hides */ }
+      } catch {  }
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : t('cal.loadFail'))
     } finally { setLoading(false) }
@@ -227,12 +221,11 @@ export function CalendarApp({ arg }: { arg?: string }) {
     setSyncBusy(true)
     try {
       await syncEmailAccountNow(googleAcct.id)
-    } catch { /* the indicator re-reads the outcome below either way */ }
+    } catch {  }
     setSyncBusy(false)
     await refresh()
   }
 
-  // Synced rows are owned by Google: view-only in this app.
   const isGoogleOcc = useCallback((o: CalOccurrence) => (
     o.external_id != null || o.source === 'import'
     || (!!googleAcct?.google_calendar_id && o.calendar_id === googleAcct.google_calendar_id)
@@ -244,9 +237,6 @@ export function CalendarApp({ arg }: { arg?: string }) {
   const calName = (c?: CalCalendar) => (c ? (c.name.trim() || t('cal.defaultName')) : t('cal.defaultName'))
   const occColor = (o: CalOccurrence) => o.color || calById(o.calendar_id)?.color || '#b0501e'
 
-  // Colour picker on each calendar row: paint the dot optimistically,
-  // then save through the calendar update endpoint (debounced, since
-  // a colour input fires change events while the user is picking).
   const colorSaveTimer = useRef<number | undefined>(undefined)
   const pickCalendarColor = (c: CalCalendar, color: string) => {
     setCalendars((prev) => prev.map((x) => (x.id === c.id ? { ...x, color } : x)))
@@ -302,15 +292,13 @@ export function CalendarApp({ arg }: { arg?: string }) {
 
   const goToday = () => pickDay(todayKey)
 
-  // Scroll the time grid so the morning is in view on view/week change.
   const scrollKey = view === 'month' ? '' : view === 'week' ? weekKeys[0] : focus
   useEffect(() => {
     const el = timeScrollRef.current
     if (!el || !scrollKey) return
     const days = view === 'week' ? weekKeys : [focus]
     const now = new Date()
-    // The sticky day-head sits in flow at the top of the scroller,
-    // so its height rides along in the scroll offset.
+
     const headH = (el.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
     el.scrollTop = headH + (days.includes(todayKey)
       ? Math.max(0, (now.getHours() - 1) * HOUR_H)
@@ -558,14 +546,9 @@ export function CalendarApp({ arg }: { arg?: string }) {
               </div>
             ) : (
               <div className="cal-view-wrap cal-time-wrap" key={view}>
-                {/* Head + all-day row live INSIDE the scroll container,
-                    sticky at its top: they then share the exact content
-                    width of the time body below (which the vertical
-                    scrollbar narrows), so day columns, grid lines and
-                    event blocks stay on one axis. When the head sat
-                    outside the scroller it was a scrollbar-width wider
-                    and every column drifted further right than the
-                    grid under it. */}
+                {
+
+}
                 <div className="cal-time-scroll" ref={timeScrollRef}>
                 <div className="cal-time-sticky">
                 <div className="cal-time-head" style={{ gridTemplateColumns: `52px repeat(${timeDays.length}, 1fr)` }}>

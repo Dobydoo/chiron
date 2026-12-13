@@ -18,8 +18,8 @@ class TaskIDManager:
 
     _instance: Optional["TaskIDManager"] = None
     _lock = threading.Lock()
-    _task_ids: dict[str, str] = {}  # task_key -> task_id
-    _task_metadata: dict[str, dict] = {}  # task_id -> metadata
+    _task_ids: dict[str, str] = {}
+    _task_metadata: dict[str, dict] = {}
 
     @classmethod
     def get_instance(cls) -> "TaskIDManager":
@@ -43,16 +43,16 @@ class TaskIDManager:
         """
         self.cleanup_old_tasks()
         with self._lock:
-            # If task already exists, return existing ID
+
             if task_key in self._task_ids:
                 return self._task_ids[task_key]
 
-            # Generate new ID
+
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             unique_id = str(uuid.uuid4())[:8]
             task_id = f"{task_type}_{timestamp}_{unique_id}"
 
-            # Save mapping and metadata
+
             self._task_ids[task_key] = task_id
             self._task_metadata[task_id] = {
                 "task_type": task_type,

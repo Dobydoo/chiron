@@ -70,7 +70,7 @@ def requested_exercises(query: str) -> tuple[list[tuple[int, int]], str | None]:
             key = (_number(chapter[1]), int(match[1]))
             if all(key) and key not in keys:
                 keys.append(key)
-    # Bounded explicit ranges, e.g. 2-13 至 2-15.
+
     for left, right in zip(matches, matches[1:]):
         if re.fullmatch(r"\s*(?:到|至|~|～)\s*", query[left.end() : right.start()]):
             a, b = (int(left[1]), int(left[2])), (int(right[1]), int(right[2]))
@@ -147,7 +147,7 @@ def collect_exercises(blocks: list[dict[str, Any]]) -> list[Exercise]:
         text = _text(block)
         normal = _normal(text)
         compact = re.sub(r"\s+", "", normal)
-        # TOC lines are not chapter boundaries or exercise headings.
+
         toc = "……" in text or "..." in text or "…" in text
         heading = _CHAPTER.match(normal)
         chapter_title = heading and (
@@ -167,14 +167,13 @@ def collect_exercises(blocks: list[dict[str, Any]]) -> list[Exercise]:
             continue
         caption = re.fullmatch(r"(?:习题|思考题)\s*(\d+)\s*[-.]\s*(\d+)", normal)
         if caption and block.get("type") != "image":
-            # OCR occasionally drops the next question's opening paragraph.
-            # A later question's figure caption still gives us a boundary;
-            # never append its continuation to the preceding problem.
+
+
             if current and int(caption[1]) == current.chapter and int(caption[2]) > current.number:
                 current = None
             continue
-        # A new numbered section ends the exercise area even when OCR omitted
-        # the intervening chapter title (common in image-based title pages).
+
+
         if block.get("text_level") and _START.match(normal):
             kind = None
             current = None
@@ -191,7 +190,7 @@ def collect_exercises(blocks: list[dict[str, Any]]) -> list[Exercise]:
                     current.pages.add(_page(block))
                 else:
                     current.unlocated = True
-            # Captions are image metadata, never the start of another exercise.
+
             continue
         if toc:
             current = None
@@ -199,7 +198,7 @@ def collect_exercises(blocks: list[dict[str, Any]]) -> list[Exercise]:
             continue
         if not text or re.fullmatch(r"\d+", text):
             continue
-        # Some parsers put consecutive numbered problems in one text block.
+
         pieces = (
             re.split(r"\n(?=\s*\d{1,3}(?:[-.]\d{1,3}[.、]?\s*|[.、]\s+)\S)", text)
             if block.get("type") == "text"
@@ -210,7 +209,7 @@ def collect_exercises(blocks: list[dict[str, Any]]) -> list[Exercise]:
             if match:
                 c = int(match[1]) if match[1] else chapter
                 n = int(match[2] or match[3])
-                # A different chapter here is usually a decimal measurement.
+
                 if c and n and (section_chapter is None or c == section_chapter):
                     chapter = c
                     section_chapter = c
@@ -229,7 +228,7 @@ def collect_exercises(blocks: list[dict[str, Any]]) -> list[Exercise]:
 
 @lru_cache(maxsize=32)
 def _source_hash(path: str, mtime: int, size: int) -> str:
-    # mtime and size invalidate the bounded cache when a source changes.
+
     return source_hash_from_path(Path(path))
 
 

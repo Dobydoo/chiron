@@ -207,7 +207,7 @@ def guardian_can_access(
 ) -> bool:
     try:
         # Account presets may change after authorization. Re-check the current
-        # identities so an old relationship never turns a former learner (or a
+
         # learner promoted into the guardian role) into an authorization path.
         _require_ordinary_user(guardian_user_id, "guardian")
         _require_ordinary_user(learner_user_id, "learner")

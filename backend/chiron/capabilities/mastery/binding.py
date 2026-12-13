@@ -30,8 +30,7 @@ from chiron.learning.identity import sanitize_mastery_path_id
 
 logger = logging.getLogger(__name__)
 
-# Rebinds the running turn to a path id. Injected by the loop capability, which
-# is the only layer that holds the turn context.
+
 PathBinder = Callable[[str], None]
 
 
@@ -65,15 +64,13 @@ async def rebind_active_path(
             "ids you can switch to, or mastery_build to create one here."
         )
 
-    # One lease row per turn: the old one has to go before the new one can be
-    # taken, and both are scoped to this turn so a concurrent conversation on
-    # either path is never disturbed.
+
     released = await asyncio.to_thread(store.release_leases_for_turn, turn_id)
     try:
         await asyncio.to_thread(store.acquire_path_lease, target, session_id, turn_id)
     except PathLeaseConflictError as exc:
-        # Put the learner back where they were rather than stranding the turn
-        # with no lease at all.
+
+
         if released and released != target:
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(store.acquire_path_lease, released, session_id, turn_id)
@@ -112,13 +109,11 @@ async def leave_active_path(
         require_existing=False,
     )
     if session_id:
-        # Mark the conversation as the scratch path's owner, the same way an
-        # unbound mastery turn resolves it, so deleting the conversation takes
-        # the scratch path with it instead of leaving an empty orphan behind.
-        # Ownership is sticky in the store, so this can only ever add it.
+
+
         await asyncio.to_thread(LearningStore().bind_session, resolved, session_id, owns_path=True)
-    # Clear the stored association so the next turn resolves the fallback for
-    # itself rather than being pinned to a scratch id that may be renamed.
+
+
     await _remember_on_session(session_id, "")
     return resolved
 

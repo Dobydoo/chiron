@@ -153,39 +153,33 @@ class TurnExecutor:
         assistant_content = ""
         provider_response_state: dict[str, Any] | None = None
         context: UnifiedContext | None = None
-        # Keep every published answer segment, including commentary before tools.
+
         content_segments: list[tuple[str | None, str]] = []
 
         def _persisted_answer() -> str:
-            # clean_thinking_tags is a second line of defence: providers that
-            # inline <think> in the content channel are split at streaming
-            # time by the agent loop, but anything that slips through must
-            # never be persisted as the user-facing answer.
+
+
             return _assemble_persisted_answer(content_segments)
 
-        # Files the model generated this turn (exec artifacts),
-        # persisted as assistant-message attachments so the UI shows openable
-        # cards. Deduped by URL across the turn's SOURCES events.
+
         generated_attachments: list[dict[str, Any]] = []
         seen_artifact_urls: set[str] = set()
         stream_done_sent = False
         llm_scope_token: Token[LLMConfig | None] | None = None
-        # Chiron fork: per-task model slot override token (see the slot
-        # block right after activate_llm_selection below).
+
+
         slot_scope_token: Token[LLMConfig | None] | None = None
         reset_active_llm_selection: Callable[[Token[LLMConfig | None] | None], None] | None = None
-        # One queue per turn for ``ask_user`` style pause-resume.
-        # Created here (BEFORE the orchestrator runs) so the pipeline can
-        # await on the awaitable we publish into ``context.metadata``.
-        # Cleaned up unconditionally in the outer ``finally``.
+
+
         reply_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._reply_queues[turn_id] = reply_queue
         inbox = TurnInbox()
         self._inboxes[turn_id] = inbox
 
         async def _wait_for_user_reply() -> dict[str, Any] | None:
-            # Publish the pause so a turn that wants the same mastery path can
-            # tell "busy generating" apart from "parked, learner walked away".
+
+
             entered_waiting = await self.store.transition_turn(
                 execution.turn_id,
                 "waiting_input",
@@ -202,9 +196,8 @@ class TurnExecutor:
                 return await reply_queue.get()
             finally:
                 execution.awaiting_user_reply = False
-                # Restore the active execution state before the loop resumes or
-                # the outer cancellation handler performs its terminal CAS.
-                # A stale fencing token is rejected by the repository.
+
+
                 with contextlib.suppress(Exception):
                     await asyncio.shield(
                         self.store.transition_turn(
@@ -219,12 +212,7 @@ class TurnExecutor:
                         )
                     )
 
-        # What this conversation narrowed its reach to. Entered before the turn
-        # body so prompt building, the deferred tool view and ``read_skill``
-        # all resolve against the same selection; ContextVars are task-local,
-        # so a concurrent turn in another conversation is unaffected.
-        # #1920/#1926: context condensation and pre-capability grading are
-        # part of this turn too; the orchestrator inherits this collector.
+
         from chiron.services.llm.metrics import TurnUsage, current_usage
         from chiron.services.workspace.resources import turn_resource_selection
 
@@ -239,8 +227,8 @@ class TurnExecutor:
             )
         )
         try:
-            # A queued turn may start after a learner's material grant changes.
-            # Recheck before prompt construction and reading-tool execution.
+
+
             material_id = _reading_material_id(payload.get("reading_material_id"))
             if material_id:
                 from chiron.multi_user.learning_access import assert_learning_material
@@ -274,12 +262,8 @@ class TurnExecutor:
             persist_user_message = bool(payload.get("persist_user_message", True))
             is_regenerate = bool(payload.get("regenerate", False))
             raw_user_content = str(payload.get("content", "") or "")
-            # Edit-branching tip: when the FE includes ``parent_message_id``
-            # (even as ``null``), the new user message attaches at that
-            # exact parent — creating a sibling of any existing children
-            # and forcing LLM context to come from that parent's ancestor
-            # chain only. When the key is absent (legacy callers), the
-            # store auto-appends to the latest message in the session.
+
+
             branch_parent_explicit = "parent_message_id" in payload
             branch_parent_raw = payload.get("parent_message_id")
             branch_parent_id: int | None
@@ -333,11 +317,7 @@ class TurnExecutor:
                 }
                 attachment_records.append(record)
 
-            # Persist original bytes to the attachment store before extraction
-            # so the frontend preview drawer can fetch the file later. The
-            # extractor will clear base64 on documents to keep DB rows lean,
-            # but the URL we record here outlives that pruning. Upload errors
-            # are non-fatal — extraction still runs from the in-memory base64.
+
             attachment_store = get_attachment_store()
             materialize_session = getattr(attachment_store, "materialize_session", None)
             if callable(materialize_session):
@@ -347,7 +327,7 @@ class TurnExecutor:
                     logger.warning("could not move previous attachments into workspace: %s", exc)
             for record in attachment_records:
                 if record.get("url"):
-                    continue  # already hosted (e.g. legacy URL)
+                    continue
                 b64 = record.get("base64") or ""
                 if not b64:
                     continue
@@ -377,12 +357,7 @@ class TurnExecutor:
 
             from chiron.utils.document_extractor import extract_documents_from_records
 
-            # Keep the built-in extractor as a graceful fallback, then replace
-            # every PDF's result with the configured parser output. Running the
-            # configured parser regardless of a native text layer is what lets
-            # OCR/layout engines see scanned pages and figures.
-            # A quote is text the learner pointed at, not a document: read it
-            # back as-is and keep it out of extraction.
+
             quotes = read_quotes(attachment_records)
             quote_records = [r for r in attachment_records if is_quote(r)]
             document_texts, attachment_records = extract_documents_from_records(
@@ -437,17 +412,7 @@ class TurnExecutor:
                 on_progress=_attachment_progress,
             )
 
-            # Immersive reading: the page the user is currently looking at
-            # rides along as image attachments, so a vision model sees what
-            # the question is about. A drawn page (vector diagram — common in
-            # slide-exported PDFs) leads with a full-page render, since its
-            # figures only exist as vectors and the embedded rasters alone
-            # would be meaningless fragments; the page's embedded figures
-            # follow. Total stays within READING_VIEWPORT_MAX_IMAGES (the
-            # render takes one slot). Keyed on the resolved workspace mode —
-            # the web composer sends capability "chat" with workspace_mode
-            # "immersive_reading", and the mode resolver falls back to the
-            # capability name for direct callers, so both shapes land here.
+
             if workspace_mode == "immersive_reading":
                 attachment_records.extend(
                     _reading_viewport_image_attachments(
@@ -456,10 +421,7 @@ class TurnExecutor:
                     )
                 )
 
-            # Embedded images harvested out of office documents during
-            # extraction arrive with base64 and no URL — host them too so
-            # message previews survive the base64 pruning below and the
-            # reader pane can display them.
+
             for record in attachment_records:
                 if record.get("url") or not record.get("base64"):
                     continue
@@ -499,10 +461,8 @@ class TurnExecutor:
                 )
                 for r in attachment_records
             ]
-            # DB persistence copy: drop base64 unconditionally now that the
-            # original bytes live in the attachment store. Image attachments
-            # used to keep base64 here (which bloated message rows); the URL
-            # is now the stable source for previews.
+
+
             persisted_attachment_records = [
                 {
                     **{k: v for k, v in r.items() if k != "base64"},
@@ -511,13 +471,7 @@ class TurnExecutor:
                 for r in attachment_records
             ]
 
-            # Images attached in earlier turns of this conversation stay
-            # readable (#1438): re-attach them (URL-only; the multimodal layer
-            # resolves the bytes from the attachment store at request time) so
-            # a vision model keeps seeing an image the learner attached before.
-            # Text attachments are not repeated here — the source inventory's
-            # historical walk already serves them. A side chat is deliberately
-            # isolated from its own conversation's context.
+
             if not side_chat_context:
                 from chiron.services.session.source_inventory import (
                     collect_prior_image_attachments,
@@ -539,9 +493,8 @@ class TurnExecutor:
                         filename=rec.get("filename", ""),
                         mime_type=rec.get("mime_type", ""),
                         id=rec.get("id", ""),
-                        # Prior-turn images are labelled for the model (#2632):
-                        # without the marker the multimodal layer presents them
-                        # like current-turn uploads.
+
+
                         historical=bool(rec.get("historical", False)),
                         source_message_id=str(rec.get("source_message_id", "") or ""),
                     )
@@ -555,10 +508,7 @@ class TurnExecutor:
                     language=str(payload.get("language", "en") or "en"),
                 )
 
-            # Quiz follow-up context is part of the child session's durable
-            # history and is inserted exactly once. Selection tutoring is
-            # intentionally different: its source passage remains a per-turn
-            # sidebar context and must not be copied into chat history.
+
             if followup_question_context:
                 existing_messages = await self.store.get_messages_for_context(
                     session_id, leaf_message_id=branch_parent_id
@@ -576,12 +526,7 @@ class TurnExecutor:
 
             llm_config, llm_scope_token = activate_llm_selection(payload.get("llm_selection"))
 
-            # Chiron fork: AI personalization prefs (Settings > AI /
-            # Koneksi, stored server-side in chiron_prefs). A locked
-            # reply language overrides the client-detected payload
-            # language for the whole turn and is marked fixed so the
-            # prompt layer does not offer a user override; the other
-            # prefs are applied below (memory gate + persona append).
+
             chiron_ai_prefs: dict = {}
             chiron_custom_instructions = ""
             try:
@@ -602,12 +547,7 @@ class TurnExecutor:
                 chiron_ai_prefs = {}
                 chiron_custom_instructions = ""
 
-            # Chiron fork: per-task model slots (Settings > Koneksi AI >
-            # Model per tugas). A resolved slot for this turn's
-            # capability (deep_research -> research slot, everything
-            # else -> chat slot) replaces the activated config for the
-            # whole turn. ANY failure falls back to the main connection:
-            # a broken slot must never break a turn.
+
             try:
                 from chiron.multi_user.context import get_current_user as _get_user
                 from chiron.services.chiron_model_slots import (
@@ -652,8 +592,7 @@ class TurnExecutor:
 
                 memory_context = get_memory_store().read_l3_concat()
 
-            # One snapshot per turn; selected-text tutoring stays independent
-            # of an unrelated mission from earlier conversations (#1407).
+
             learning_journal_context = ""
             if not side_chat_context:
                 try:
@@ -661,11 +600,9 @@ class TurnExecutor:
                 except (OSError, ValueError):
                     logger.exception("Unable to read the learning journal; preserving its file")
 
-            # Persona: at most one behaviour preset per turn, eagerly
-            # injected (a persona must shape the voice from the first
-            # token). Resolution: the user's own workspace first, then
+
             # admin-authored presets for every role (personas carry no
-            # privileged workflow, so no grant gate applies).
+
             from chiron.multi_user.context import get_current_user
             from chiron.services.persona import (
                 get_persona_service,
@@ -683,10 +620,8 @@ class TurnExecutor:
                     learner_profile_prompt = prompt_block(account[1].get("learner_profile"))
             requested_persona = str(payload.get("persona") or "").strip()
             if not requested_persona:
-                # Chiron fork: fall back to the user's stored personality
-                # preference (Settings > Kepribadian AI) so the chosen
-                # style applies to every turn and client, not only to
-                # callers that pass a persona explicitly.
+
+
                 try:
                     from chiron.api.routers.chiron_prefs import get_personality
 
@@ -705,9 +640,8 @@ class TurnExecutor:
             )
             active_persona = requested_persona if persona_context else ""
             if chiron_custom_instructions:
-                # Chiron fork: the user's own custom instructions
-                # (Settings > AI) ride along with the persona block so
-                # they shape every turn, whatever capability runs.
+
+
                 _custom_block = (
                     "# Custom instructions from the user\n\n"
                     "The user wrote these instructions for you in their "
@@ -723,11 +657,7 @@ class TurnExecutor:
 
             skills_manifest = skill_manifest()
 
-            # Chat capability uses the lightweight manifest + read_source
-            # affordance (no upstream LLM call, no wholesale-dump into the
-            # user message). All other capabilities keep the legacy concat
-            # path because their internal pipelines consume the named blocks
-            # (``[Notebook Context]`` etc.) directly.
+
             is_chat_capability = (capability_name or "") in {"", "chat"}
 
             source_manifest_text = ""
@@ -744,10 +674,8 @@ class TurnExecutor:
                     if notebook_references
                     else []
                 )
-                # Current turn ordinal = (#user messages on this branch's
-                # ancestor chain) + 1. ``_count_branch_user_turns`` walks
-                # the same lineage the inventory builder uses, so we agree
-                # on what "turn N" means for the historical labels.
+
+
                 current_turn_ordinal = (
                     await _count_branch_user_turns(self.store, session_id, branch_parent_id) + 1
                 )
@@ -897,24 +825,7 @@ class TurnExecutor:
                     context_parts.append(f"[User Question]\n{raw_user_content}")
                     effective_user_message = "\n\n".join(context_parts)
 
-            # A mastery topic carries materials the learner chose once, in the
-            # create-topic wizard. They grounded the outline and were then never
-            # seen again: the tutor taught the learner's own book from parametric
-            # memory while its prompt claimed to teach *from* it.
-            #
-            # Deliberately NOT fed into ``source_index``: that key is what wakes
-            # the explore_context pre-pass, which forces a bounded "read
-            # everything relevant" investigation before the tutor's first LLM
-            # call — the right posture for chat, wrong for tutoring, where the
-            # model should decide for itself, turn by turn, whether a knowledge
-            # point needs the source text at all. Mastery instead gets its own
-            # index (``mastery_topic_source_index``) that only
-            # ``MasteryLoopCapability`` wires to ``read_source``, so the manifest
-            # (rendered into ``context.source_manifest`` below) is the only thing
-            # every turn pays for; reading a material is the tutor's own call.
-            #
-            # Guarded on an empty chat-path index so materials the learner
-            # attached to *this turn* (which took the chat path above) always win.
+
             mastery_topic_source_index: dict[str, str] = {}
             if workspace_mode == WORKSPACE_MODE_MASTERY and not source_index:
                 topic_path_id = _mastery_path_id(payload.get("mastery_path_id"))
@@ -923,10 +834,7 @@ class TurnExecutor:
                         _topic_material_manifest, topic_path_id
                     )
 
-            # A card answer rides in on this turn's message, because posing a
-            # question ends its turn. Rule on it before the tutor starts: the
-            # card is on screen showing only what the learner picked, and the
-            # verdict it is waiting for is already server-side.
+
             mastery_card_grade: dict[str, Any] | None = None
             mastery_card_rejection: dict[str, Any] | None = None
             mastery_card_skip: dict[str, Any] | None = None
@@ -939,20 +847,15 @@ class TurnExecutor:
                 if mastery_card_grade and mastery_card_grade.get("reason") == "stale_card":
                     mastery_card_rejection = mastery_card_grade
                     mastery_card_grade = None
-                # And its counterpart: a question the learner declined instead
-                # of answering. Dropped here for the same reason a card answer
-                # is graded here — the path must already be clear of it when
-                # the tutor reads its first mastery_status.
+
+
                 mastery_card_skip = await self._skip_card_question(
                     execution,
                     path_id=_mastery_path_id(payload.get("mastery_path_id")),
                     skip=payload.get("mastery_skip") or {},
                 )
 
-            # Agentic actions receive workspace behavior through loop
-            # capabilities and tools. Standalone pipelines (Quiz, Research,
-            # Visualize) cannot call those hooks, so give them a bounded,
-            # explicit snapshot of the same workspace instead.
+
             if not is_chat_capability and capability_name not in {
                 "ask_questions",
                 "deep_solve",
@@ -974,8 +877,8 @@ class TurnExecutor:
                         source_manifest_text,
                         mastery_topic_source_index,
                     )
-                # Audio overview reads the page itself and takes the message as
-                # its topic, so the page must not be folded into the message.
+
+
                 elif payload.get("note_document_id") and capability_name != "audio_overview":
                     from chiron.modules.catalog import require_module
 
@@ -998,14 +901,11 @@ class TurnExecutor:
             conversation_history = list(history_result.conversation_history)
             conversation_context_text = history_result.context_text
 
-            # SQLite returns integer rowids; PocketBase returns its string
-            # record ids. Both are opaque to this layer — they only flow into
-            # ``parent_message_id`` chaining and the DONE reconcile metadata.
+
             new_user_message_id: int | str | None = None
             if persist_user_message:
-                # Pass parent explicitly only when the FE pinned it (covers
-                # both branched edits with a positive id and root edits
-                # with explicit null). Otherwise let the store auto-append.
+
+
                 parent_kwargs: dict[str, Any] = (
                     {"parent_message_id": branch_parent_id} if branch_parent_explicit else {}
                 )
@@ -1032,19 +932,14 @@ class TurnExecutor:
                             memory_references=memory_references,
                             llm_selection=payload.get("llm_selection"),
                         ),
-                        # A recovered worker_lost turn may never have an
-                        # assistant row. Keep its exact user-row association.
+
+
                         "turn_id": turn_id,
                     },
                     **parent_kwargs,
                 )
 
-            # The main chat surface is the learner's primary source of
-            # questions. Record it as an L1 trace so the memory backlog and
-            # ``recall.recent_queries`` see ordinary conversation, not only KB
-            # searches. Side chats stay isolated from global memory, regenerate
-            # turns do not persist a user row, and trace capture must never
-            # break the turn.
+
             if new_user_message_id is not None and not side_chat_context:
                 trace_text = raw_user_content.strip()
                 if trace_text:
@@ -1086,8 +981,8 @@ class TurnExecutor:
                 user_message=effective_user_message,
                 conversation_history=conversation_history,
                 enabled_tools=payload.get("tools"),
-                # A side chat stays isolated from global memory and every
-                # other auto-mounted built-in.
+
+
                 allowed_builtin_tools=[] if side_chat_context else None,
                 active_capability=payload.get("capability"),
                 knowledge_bases=payload.get("knowledge_bases", []),
@@ -1136,31 +1031,27 @@ class TurnExecutor:
                     "learner_profile_prompt": learner_profile_prompt,
                     "mastery_path_id": _mastery_path_id(payload.get("mastery_path_id")),
                     "mastery_mode": workspace_mode == WORKSPACE_MODE_MASTERY,
-                    # What this conversation is doing. It picks the tutor's
-                    # prompt block and decides which tools will run, so it has
-                    # to reach the turn context, not just the payload. Raw:
-                    # "never recorded" is a distinct state from any mode.
+
+
                     "mastery_session_mode": payload.get("mastery_session_mode"),
-                    # The ruling this turn opened with, when it opened with one.
-                    # The tutor reads it as a seed rather than grading again.
+
+
                     "mastery_card_grade": mastery_card_grade or {},
                     "mastery_card_rejection": mastery_card_rejection or {},
-                    # The question this turn opened by dropping, if it did.
+
                     "mastery_card_skip": mastery_card_skip or {},
-                    # Whether the message is a pick on the open card at all,
-                    # graded or not: "A" is an answer, not something to search.
+
+
                     "mastery_card_answered": workspace_mode == WORKSPACE_MODE_MASTERY
                     and bool(payload.get("mastery_answer")),
                     "mastery_path_lease_managed": mastery_lease_managed,
-                    # Immersive reading: the open material activates the reading
-                    # capability and binds its tools; the viewport tells the
-                    # model where the user is actually looking.
+
+
                     "note_document_id": payload.get("note_document_id"),
                     "note_generation": payload.get("note_generation") or {},
                     # What this conversation is authoring, for the creator
-                    # loop extension (chiron.capabilities.creator). Empty
-                    # string, like every other turn-kind flag here, means
-                    # "not active" rather than absent.
+
+
                     "create_target": payload.get("create_target") or "",
                     "reading_material_id": _reading_material_id(payload.get("reading_material_id")),
                     "reading_material_revision": _reading_material_revision(
@@ -1182,17 +1073,11 @@ class TurnExecutor:
                     "llm_provider": str(getattr(llm_config, "provider_name", "") or ""),
                     "llm_reasoning_effort": str(getattr(llm_config, "reasoning_effort", "") or ""),
                     "capability_route": payload.get("capability_route"),
-                    # Per-turn full-text payload for read_source. Empty when
-                    # the manifest is empty (non-chat capabilities, or chat
-                    # turns with no attached sources). Consumed by the chat
-                    # pipeline's tool kwargs injector, and — a non-empty value
-                    # here specifically — by the explore_context pre-pass.
+
+
                     "source_index": source_index,
-                    # A mastery topic's materials, read on demand by the
-                    # tutor's own read_source calls (see
-                    # ``MasteryLoopCapability.augment_kwargs``). Kept separate
-                    # from ``source_index`` so topic materials never trigger
-                    # explore_context's forced pre-pass.
+
+
                     "mastery_topic_source_index": {
                         **mastery_topic_source_index,
                         **getattr(history_result, "history_sources", {}),
@@ -1217,11 +1102,8 @@ class TurnExecutor:
                     continue
                 payload_event = await self._publish_live_event(execution, event)
                 if payload_event.get("type") not in {"done", "session"}:
-                    # Cards and tool calls render between runs of answer
-                    # text. Persist the exact boundary each one sat at so a
-                    # reloaded turn lays the answer out the way it streamed,
-                    # and so future context can replay assistant -> user ->
-                    # assistant in order.
+
+
                     _stamp_content_offset(payload_event, _persisted_answer)
                     assistant_events.append(payload_event)
                 if _should_capture_assistant_content(event):
@@ -1246,9 +1128,8 @@ class TurnExecutor:
                 ),
             } or None
             if side_chat_context:
-                # Persist the identity beside the prompt so a future backfill
-                # does not have to parse localized instructions. The preference
-                # on the thread remains the canonical anchor.
+
+
                 source_message_id = side_chat_context.get("quoted_message_id")
                 if source_message_id is None and side_chat_context.get("selected_text"):
                     source_message_id = side_chat_context.get("source_message_id")
@@ -1259,11 +1140,7 @@ class TurnExecutor:
                         "role": str(side_chat_context.get("source_message_role") or ""),
                     }
 
-            # A mastery turn may have changed which path it is on
-            # (``mastery_switch`` / ``mastery_leave``). The conversation's
-            # stored preference already followed it; tell the open client too,
-            # so what it shows as "currently mastering" is not the path the
-            # turn merely started on.
+
             await self._publish_mastery_path_change(
                 execution,
                 capability_name=capability_name,
@@ -1271,34 +1148,24 @@ class TurnExecutor:
                 ended_on=str(context.metadata.get("mastery_path_id") or ""),
                 mastery_mode=mastery_lease_managed,
             )
-            # …and it may have changed what the conversation is *doing*
-            # (``mastery_mode``). Same reason as the path above: the stored
-            # preference already followed it, the open client has not.
+
+
             await self._publish_mastery_mode_change(
                 execution,
                 started_in=str(payload.get("mastery_session_mode") or ""),
                 ended_in=str(context.metadata.get("mastery_session_mode") or ""),
             )
 
-            # Office binaries the browser cannot render need their text pulled
-            # out now, while the files are still on disk, or their preview card
-            # opens empty. Skipped on the cancelled path below: that one is
-            # already unwinding and must not start new blocking work.
+
             await fill_preview_text(generated_attachments)
 
-            # Persist every published content segment. Apply the CJK Markdown
-            # repair only after every streamed segment has
-            # arrived, so no incomplete response is ever rewritten.
+
             assistant_content = _repair_chinese_emphasis_for_persistence(
                 _persisted_answer(),
                 str(payload.get("language", "en") or "en"),
             )
 
-            # Assistant continues the same branch as the user message it
-            # answers. If we just persisted a new user row we chain off
-            # that; if we did not (regenerate path) and the caller pinned a
-            # parent, we use it; otherwise we let the store auto-append
-            # (legacy behavior).
+
             if new_user_message_id is not None:
                 assistant_message_id = await self.store.add_message(
                     session_id=session_id,
@@ -1322,10 +1189,8 @@ class TurnExecutor:
                     metadata=assistant_provider_metadata,
                 )
             elif is_regenerate and payload.get("regenerated_from_message_id") is not None:
-                # Regenerate reuses the saved user row. PocketBase ids are
-                # strings, so they cannot travel through the SQLite-only
-                # parent_message_id request field, but the assistant still
-                # needs an explicit link to hide an older failed attempt.
+
+
                 assistant_message_id = await self.store.add_message(
                     session_id=session_id,
                     role="assistant",
@@ -1367,9 +1232,8 @@ class TurnExecutor:
                 pending_done_event.metadata["error_code"] = failure_code
             if retryable:
                 pending_done_event.metadata["retryable"] = True
-            # Attach the persisted row ids so the frontend can reconcile its
-            # optimistic (negative) message ids with a targeted in-place swap
-            # instead of refetching and re-rendering the whole session.
+
+
             accepted_user_message_id = new_user_message_id
             if accepted_user_message_id is None and is_regenerate:
                 accepted_user_message_id = payload.get("regenerated_from_message_id")
@@ -1383,9 +1247,8 @@ class TurnExecutor:
             }
             if persisted_ids:
                 pending_done_event.metadata = {**pending_done_event.metadata, **persisted_ids}
-            # A learning block's "Generate" ran a pipeline that cannot propose
-            # edits itself; file its result on that block before DONE, so the
-            # page finds the review as soon as it hears the turn ended.
+
+
             note_generation = payload.get("note_generation") or {}
             if (
                 turn_status == "completed"
@@ -1417,10 +1280,8 @@ class TurnExecutor:
                     logger.warning(
                         "Filing the generated note block failed for turn %s", turn_id, exc_info=True
                     )
-            # Commit all non-terminal events and the terminal row before DONE
-            # becomes visible. The DONE envelope itself is then appended and
-            # synchronously flushed, so a reconnect can never observe a
-            # terminal row with a missing durable event prefix.
+
+
             await self._flush_buffered_events(execution)
             transitioned = await self._transition_execution(
                 execution,
@@ -1436,11 +1297,8 @@ class TurnExecutor:
             stream_done_sent = True
             await self._flush_buffered_events(execution)
             if not is_regenerate and turn_status == "completed":
-                # Title generation is post-turn metadata. Keep it after DONE
-                # so the composer and duration clock stop as soon as the
-                # assistant answer is saved; the frontend keeps this socket
-                # open briefly so the later ``session_meta`` title update can
-                # still arrive.
+
+
                 try:
                     current_usage.reset(usage_token)
                     usage_token = None
@@ -1450,29 +1308,18 @@ class TurnExecutor:
                         ui_language=str(payload.get("language", "en") or "en"),
                     )
                 except Exception:
-                    # Not debug: this step is the only thing that names a
-                    # conversation, and it has no other error surface. Hiding
-                    # its failures below the default log level is what let a
-                    # broken title path go unnoticed.
+
+
                     logger.warning(
                         "Session title generation failed for turn %s", turn_id, exc_info=True
                     )
-            # Flush once every terminal/post-turn event (DONE, and the title
-            # ``session_meta`` above) has been published, not before: a
-            # client that reconnects after this task's ``finally`` pops
-            # ``execution`` from ``_executions`` falls back entirely to this
-            # persisted backlog, and ``subscribe_turn`` synthesises an
-            # id-less DONE when it finds none there -- permanently orphaning
-            # the just-persisted assistant reply from that client's
-            # reconcile path (it can still see the message after a full
-            # session reload, since the row itself is fine; only the
-            # targeted in-place swap is unreachable).
+
+
             await self._flush_buffered_events(execution)
         except asyncio.CancelledError:
             if execution.lease_lost:
-                # The owner can no longer prove it holds the fencing token.
-                # Do not publish or persist anything else; leader recovery
-                # preserves the shared stream and writes worker_lost.
+
+
                 raise
             terminal_status = "failed" if execution.shutdown_requested else "cancelled"
             terminal_error = (
@@ -1499,13 +1346,8 @@ class TurnExecutor:
                 )
             with contextlib.suppress(Exception):
                 await self._flush_buffered_events(execution)
-            # Best-effort: persist what the turn already produced (streamed
-            # answer text, trace events, generated files) so cancelling a
-            # turn does not erase visible work — files the model created are
-            # on disk either way and must stay reachable. Shielded because
-            # we are already unwinding a cancellation. Every step is
-            # suppressed separately so the status update below always runs —
-            # a turn left "running" gets mislabelled as a restart orphan.
+
+
             partial_content = _persisted_answer()
             if partial_content or generated_attachments or assistant_events:
                 with contextlib.suppress(Exception):
@@ -1577,9 +1419,8 @@ class TurnExecutor:
                     exc,
                     exc_info=True,
                 )
-                # Suppress each step separately: a flush failure must not
-                # also skip the status update, or the turn stays "running"
-                # forever and gets mislabelled as a server-restart orphan.
+
+
                 with contextlib.suppress(Exception):
                     await self._flush_buffered_events(execution)
                 with contextlib.suppress(Exception):
@@ -1636,8 +1477,8 @@ class TurnExecutor:
                     await execution.flush_task
             resource_scope.close()
             if slot_scope_token is not None:
-                # Reset the slot override BEFORE the activation token so
-                # the context unwinds in reverse order of installation.
+
+
                 with contextlib.suppress(Exception):
                     from chiron.services.llm.config import (
                         reset_scoped_llm_config as _reset_scoped,
@@ -1646,18 +1487,14 @@ class TurnExecutor:
                     _reset_scoped(slot_scope_token)
             if llm_scope_token is not None and reset_active_llm_selection is not None:
                 reset_active_llm_selection(llm_scope_token)
-            # Drop the reply queue first — any in-flight ``submit_user_reply``
-            # that finds the queue gone will return ``False`` rather than
-            # accumulating on a dead turn.
+
+
             self._reply_queues.pop(turn_id, None)
             self._inboxes.pop(turn_id, None)
             if bool(payload.get("mastery_path_lease_managed")):
                 from chiron.learning.storage import LearningStore
 
-                # By turn, not by the path the turn started on: mastery_switch
-                # can move a turn onto a different path mid-flight, and freeing
-                # the original id would release someone else's lease while
-                # leaking the one this turn actually holds.
+
                 with contextlib.suppress(Exception):
                     await asyncio.shield(
                         asyncio.to_thread(LearningStore().release_leases_for_turn, turn_id)
@@ -1681,8 +1518,5 @@ class TurnExecutor:
             if execution.lease is not None and self.coordinator is not None:
                 with contextlib.suppress(Exception):
                     await self.coordinator.release_turn(execution.lease)
-            # Release turn-owned references here and let Python's generational
-            # GC manage ordinary chat allocations. A full gc.collect() in a
-            # worker thread still holds the GIL and delays this turn's DONE
-            # frame and unrelated streams. Allocation-heavy workers retain
-            # their explicit memory-reclamation boundary.
+
+

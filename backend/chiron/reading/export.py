@@ -38,8 +38,7 @@ logger = logging.getLogger(__name__)
 
 ExportFormat = Literal["auto", "pdf", "markdown"]
 
-# Notes attached to a whole unit have no geometry; anchor their sticky icon a
-# little inside the top-left corner so it is visible but not clipped.
+
 _NOTE_FALLBACK_INSET = 24.0
 
 
@@ -79,11 +78,6 @@ def export_material(
     return _export_markdown(store, manifest, annotations)
 
 
-# ---------------------------------------------------------------------------
-# PDF
-# ---------------------------------------------------------------------------
-
-
 def _export_pdf(
     store: ReadingStore,
     manifest: MaterialManifest,
@@ -97,8 +91,8 @@ def _export_pdf(
     filename = f"{stem}-annotated.pdf"
 
     if not annotations:
-        # Nothing to draw — hand back the original bytes rather than paying a
-        # re-serialisation that could only degrade the file.
+
+
         return ExportResult(
             filename=filename,
             media_type="application/pdf",
@@ -158,7 +152,7 @@ def _draw_annotation(pymupdf, page, annotation: Annotation) -> None:
                 annot.set_info(content=body)
         annot.update()
     except Exception:
-        # One bad rectangle must not lose the other marks on the page.
+
         logger.warning(
             "Skipped annotation %s on locator %s during export",
             annotation.annotation_id,
@@ -198,11 +192,6 @@ def _annotation_body(annotation: Annotation) -> str:
     if note:
         return note
     return ""
-
-
-# ---------------------------------------------------------------------------
-# Markdown
-# ---------------------------------------------------------------------------
 
 
 def _export_markdown(

@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-#: Reasoning level to ask for on a second attempt, after a first one spent its
-#: whole ``max_tokens`` budget thinking and returned no answer. ``"low"``
-#: rather than ``"minimal"``: local/Qwen models served via vLLM reject
-#: ``"minimal"``, and it disables thinking outright rather than trimming it.
+
 RETRY_REASONING_EFFORT = "low"
 
 _THINKING_STYLE_MAP = {
@@ -15,10 +12,8 @@ _THINKING_STYLE_MAP = {
     "enable_thinking": lambda enabled: {"enable_thinking": enabled},
     "reasoning_split": lambda enabled: {"reasoning_split": enabled},
 }
-# These values are used by callers that need a guaranteed reader-facing
-# response.  ``minimal``/``minimum`` are retained as off sentinels for
-# provider-native thinking controls for backwards compatibility; OpenRouter
-# receives the canonical ``none`` value below.
+
+
 _THINKING_OFF_EFFORTS = frozenset({"none", "minimal", "minimum"})
 _PROVIDER_THINKING_STYLES = {
     "deepseek": "thinking_type",
@@ -33,17 +28,13 @@ _PROVIDER_REASONING_PATTERNS = {
     "deepseek": ("deepseek-v4-pro", "deepseek-reasoner"),
     "dashscope": ("qwen3", "qwen-3", "qwq", "qwen-plus"),
 }
-# Models that ship with thinking enabled by default and burn the entire
-# `max_tokens` budget on reasoning unless we explicitly turn it off via the
-# top-level ``reasoning_effort`` field. Substring match — also catches the
-# ``models/<id>`` prefix some clients use.
+
+
 _PROVIDER_DEFAULT_OFF_PATTERNS: dict[str, tuple[str, ...]] = {
     "gemini": ("gemini-2.5", "gemini-3"),
 }
-# Models matched above that cannot turn thinking off at all: they reject
-# ``reasoning_effort="none"`` with a 400, and "minimal" is the lowest level
-# they accept (#734). Kept beside the patterns it narrows so adding a family
-# to one table is an obvious prompt to check the other.
+
+
 _MINIMAL_NOT_OFF_PATTERNS: dict[str, tuple[str, ...]] = {
     "gemini": ("gemini-3", "gemini-2.5-pro"),
 }
@@ -51,19 +42,8 @@ _CUSTOM_MODEL_THINKING_STYLES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("qwen3", "qwen-3", "qwq", "qwen-plus"), "enable_thinking"),
     (("deepseek-v4-pro", "deepseek-reasoner", "deepseek-r1"), "thinking_type"),
 )
-# Models we send an explicit "thinking off" to, by model substring and by
-# (provider, model) pair. Both are deliberately EMPTY.
-#
-# ``deepseek-v4-flash`` used to be listed here to dodge the mid-conversation
-# ``reasoning_content must be passed back`` 400 (#1058). That is not what fixes
-# it — echoing the previous round's reasoning on the assistant turn that issued
-# the tool calls is, and that landed in the same change (see
-# ``assistant_message_with_tool_calls``). Keeping the switch off as well bought
-# nothing and cost every flash user their entire reasoning stream: the model
-# emits reasoning happily, and we were the ones suppressing it.
-#
-# Add a model here only when the provider itself cannot be made to work with
-# thinking on — not to work around a payload we control.
+
+
 _THINKING_DISABLED_BY_DEFAULT_MODELS: tuple[str, ...] = ()
 _THINKING_DISABLED_BY_DEFAULT: tuple[tuple[str, str], ...] = ()
 
@@ -81,14 +61,14 @@ def minimax_reasoning_kwargs(
         return None
     if name == "minimax-m3":
         if not effort and not anthropic:
-            # Omission retains each protocol's own default, including when an
-            # agentic OpenAI facade forwards this request to Anthropic Messages.
+
+
             return {}
         enabled = effort not in {"none", "minimal", "minimum"} if effort else not anthropic
         thinking = {"type": "adaptive" if enabled else "disabled"}
         return {"thinking": thinking} if anthropic else {"extra_body": {"thinking": thinking}}
-    # Flash always uses adaptive reasoning. Saved off/binary values fall back
-    # to the vendor default effort rather than sending an unsupported mode.
+
+
     thinking = {"type": "adaptive"}
     result: dict[str, Any] = (
         {"thinking": thinking}
@@ -116,8 +96,8 @@ def _custom_thinking_style(model_name: str) -> tuple[str, tuple[str, ...]]:
     for patterns, style in _CUSTOM_MODEL_THINKING_STYLES:
         if _matches(model_name, patterns):
             return style, patterns
-    # A model listed as thinking-off needs a style to express that in, but it
-    # must NOT inherit the high-effort patterns used by pro/reasoner.
+
+
     if any(pattern in model_name.lower() for pattern in _THINKING_DISABLED_BY_DEFAULT_MODELS):
         return "thinking_type", ()
     return "", ()
@@ -205,9 +185,8 @@ def build_openai_compatible_reasoning_kwargs(
         thinking_style = _PROVIDER_THINKING_STYLES.get(provider_name, "")
     if not patterns:
         patterns = _PROVIDER_REASONING_PATTERNS.get(provider_name, ())
-    # Infer style from the model id when the binding has none of its own —
-    # covers ``custom`` endpoints and ``openai`` bindings aimed at DeepSeek /
-    # Qwen gateways (#1058).
+
+
     if not thinking_style:
         custom_style, custom_patterns = _custom_thinking_style(model_name)
         if custom_style:
@@ -215,9 +194,7 @@ def build_openai_compatible_reasoning_kwargs(
             if not patterns:
                 patterns = custom_patterns
 
-    # Qwen Instruct variants do not implement thinking controls, even when a
-    # caller explicitly requests an effort. Do not replace the unsupported
-    # native parameter with the equally unsupported top-level effort field.
+
     model_tokens = model_name.lower().replace("_", "-").split("-")
     if thinking_style == "enable_thinking" and "instruct" in model_tokens:
         return {}
@@ -229,8 +206,8 @@ def build_openai_compatible_reasoning_kwargs(
         else:
             resolved_effort = default_reasoning_effort_for(provider_name, model_name)
     elif str(resolved_effort).strip().lower() == "none":
-        # An explicit "off" is subject to the same vendor limit as an inferred
-        # one — see ``thinking_off_effort_for``.
+
+
         resolved_effort = thinking_off_effort_for(provider_name, model_name)
 
     semantic_effort: str | None = None
@@ -240,10 +217,8 @@ def build_openai_compatible_reasoning_kwargs(
             semantic_effort = "minimal"
 
     kwargs: dict[str, Any] = {}
-    # OpenRouter exposes a provider-neutral reasoning object.  Keep the
-    # explicit off request and exclude any reasoning trace from the response;
-    # this is important for models whose gateway response otherwise uses the
-    # ``reasoning`` field alongside ``content``.
+
+
     if provider_name == "openrouter" and semantic_effort == "none":
         kwargs["extra_body"] = {
             "reasoning": {"effort": "none", "exclude": True},

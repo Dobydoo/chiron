@@ -43,9 +43,7 @@ CredentialTarget = Literal["env", "header", "url_param", "arg"]
 CatalogTier = Literal["curated", "registry"]
 CatalogTrust = Literal["verified", "unverified"]
 
-#: Closed set, because the store's category filter is a fixed row of chips: a
-#: free-form string here would let one entry invent a bucket nothing else lands
-#: in, and the UI would show an empty tab.
+
 CatalogCategory = Literal[
     "search",
     "docs",
@@ -64,14 +62,11 @@ CATALOG_TIERS: tuple[str, ...] = get_args(CatalogTier)
 CREDENTIAL_TARGETS: tuple[str, ...] = get_args(CredentialTarget)
 TRANSPORTS: tuple[str, ...] = get_args(Transport)
 
-#: An entry id is used verbatim as the installed server's name and as the
+
 #: secrets-file name, so it is the intersection of what both accept, lowercased.
 ENTRY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
-#: One transport, four spellings in the wild: ours (``streamableHttp``), the
-#: official registry's (``streamable-http``), the snake_case some clients emit,
-#: and the bare ``http`` of the shared MCP config format. Every consumer goes
-#: through :func:`normalize_transport` instead of comparing raw strings.
+
 _TRANSPORT_ALIASES: dict[str, Transport] = {
     "stdio": "stdio",
     "sse": "sse",
@@ -108,7 +103,7 @@ class CredentialField:
 
     key: str
     label_i18n: dict[str, str]
-    #: ``(kind, name)`` — the env var / header / query parameter / CLI flag.
+
     target: tuple[CredentialTarget, str]
     secret: bool = True
     required: bool = True
@@ -116,7 +111,7 @@ class CredentialField:
     #: Applied on the way into the secret store, never into the config: the
     #: connect-time resolver matches ``${secret:...}`` only as a whole value, so
     #: a config holding ``"Bearer ${secret:...}"`` would ship that text
-    #: verbatim to the server. Fields whose target needs a prefix put it here.
+
     value_template: str = "{value}"
 
     def __post_init__(self) -> None:
@@ -153,9 +148,8 @@ class McpCatalogEntry:
     homepage: str = ""
     docs_url: str = ""
     requires_i18n: dict[str, str] = field(default_factory=dict)
-    #: Relative path the app serves itself, or empty for an initials avatar.
-    #: Never a third-party CDN: the browser fetching one logo per installed
-    #: service would hand that vendor every user's app list on every render.
+
+
     logo_url: str = ""
     trust: CatalogTrust = "verified"
     self_service: bool = True
@@ -182,10 +176,8 @@ class McpCatalogEntry:
                 f"Catalog entry {self.id!r} declares transport {self.transport!r} but its "
                 f"server template resolves to {resolved!r}"
             )
-        # The check above cannot fire for a JSON entry — the loader stamps
-        # ``type`` from ``transport``, so ``resolved_type()`` echoes it back. The
-        # shape is what actually distinguishes the two, and getting it wrong is
-        # how a "remote" entry ends up carrying a command.
+
+
         if self.transport == "stdio":
             if not self.server_template.command or self.server_template.url:
                 raise ValueError(
@@ -244,7 +236,7 @@ def build_server_config(entry: McpCatalogEntry, values: dict[str, str]) -> Built
     credentials.
     """
     cfg = MCPServerConfig.model_validate(entry.server_template.model_dump(mode="json"))
-    # Provenance, so "already installed?" survives the installer renaming it.
+
     cfg.catalog_entry = entry.id
     to_store: dict[str, str] = {}
     for spec in entry.fields:
@@ -255,9 +247,8 @@ def build_server_config(entry: McpCatalogEntry, values: dict[str, str]) -> Built
             continue
         if spec.secret:
             injected = secret_reference(entry.id, spec.key)
-            # Rendered here, not at the injection site: the config holds a bare
-            # reference (the only form the resolver matches), so the decoration
-            # has to live with the stored value.
+
+
             to_store[spec.key] = spec.render(raw)
         else:
             injected = spec.render(raw)

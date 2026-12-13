@@ -15,9 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 SOURCE_SCHEMA_VERSION = 1
 CATALOG_FILENAME = "source_pages.json"
-# MinerU content_list mixes body text with page chrome. These are the layout
-# helpers already dropped before LightRAG indexing and exercise lookup.
-# Margin notes (aside_text) and page footnotes stay, because they carry text.
+
+
 _PAGE_FURNITURE_TYPES = frozenset({"header", "footer", "page_header", "page_footer", "page_number"})
 
 
@@ -183,9 +182,8 @@ def build_pdf_documents(path: Path, parsed: Any, kb_dir: Path) -> list[Any]:
             raise SourcePageError("Password protected PDFs cannot supply teaching evidence.")
         for index, page in enumerate(pdf):
             located = "\n\n".join(grouped.get(index, []))
-            # Furniture-only pages must not fall back to the text layer, or the
-            # printed page number is indexed after its block was dropped.
-            # Pages with other blocks keep the previous native-text fallback.
+
+
             if located.strip():
                 text = located.strip()
             elif index in furniture_pages and index not in content_pages:
@@ -331,8 +329,8 @@ def legacy_page_index(
         docstore.add_documents(nodes)
         docstore.persist(str(stage / "docstore.json"))
         persist_page_catalog(documents, stage)
-        # The publication is atomic. Concurrent identical preparations may
-        # reuse the first complete directory; neither changes the vector index.
+
+
         try:
             os.replace(stage, target)
         except OSError:

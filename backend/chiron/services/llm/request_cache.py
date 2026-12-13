@@ -26,8 +26,7 @@ def fingerprint_request(
 ) -> dict[str, Any]:
     from chiron.services.session.context_builder import _count_model_context_tokens
 
-    # Hash the complete replay payload, including image bytes. Only the token
-    # estimate uses the image-aware view; Base64 and URLs are not language tokens.
+
     return {
         "route": _digest(route),
         "tools": _digest(tools or []),

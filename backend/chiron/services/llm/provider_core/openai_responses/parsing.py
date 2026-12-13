@@ -21,17 +21,10 @@ FINISH_REASON_MAP = {
     "cancelled": "error",
 }
 
-# Output-item types a provider's server-side web search emits. OpenAI and
-# DeepSeek name the item "web_search_call"; "web_search" is accepted
-# defensively for providers that shorten it.
+
 _WEB_SEARCH_ITEM_TYPES = {"web_search_call", "web_search"}
 
-# Stateless Responses endpoints require selected output items to be replayed
-# verbatim on the next request. DeepSeek V4 is especially strict here: when
-# thinking is enabled, omitting the preceding ``reasoning`` item produces a
-# 400 ("reasoning_text ... must be passed back"). Keep adjacent messages and
-# function calls so their original chronology survives the compatibility
-# layer as well.
+
 _REPLAYABLE_OUTPUT_ITEM_TYPES = {
     "reasoning",
     "message",
@@ -39,12 +32,7 @@ _REPLAYABLE_OUTPUT_ITEM_TYPES = {
     *_WEB_SEARCH_ITEM_TYPES,
 }
 
-#: Reports a function call's arguments *as they stream*, so a caller can put a
-#: partially written call on screen instead of waiting for the closing brace.
-#: Called with ``(call_id, tool_name, arguments_so_far)`` — the accumulated
-#: text, not the fragment, so a consumer never has to reassemble it. Purely a
-#: side channel: the dispatched call is still built from the finished
-#: arguments by :func:`_build_tool_call`.
+
 ToolArgsDeltaHook = Callable[[str, str, str], Awaitable[None]]
 
 
@@ -141,9 +129,7 @@ class _ToolCallBuffers:
     SSE and SDK consumers share the same correlation rules.
     """
 
-    #: Stands in for the output-item id when a provider omits one. It is not an
-    #: identity — several calls in one response can carry it — so it is never
-    #: registered as a lookup key (see :meth:`add`).
+
     PLACEHOLDER_ITEM_ID = "fc_0"
 
     def __init__(self) -> None:
@@ -159,9 +145,8 @@ class _ToolCallBuffers:
     ) -> None:
         buffer = _ToolCallBuffer(call_id, item_id or self.PLACEHOLDER_ITEM_ID, name, arguments)
         self._by_identity[call_id] = buffer
-        # Only a real id becomes an alias. Aliasing the placeholder would let
-        # the *next* call that omits its item id resolve to this buffer and be
-        # dispatched under this call's tool name, with this call's arguments.
+
+
         if item_id and item_id != self.PLACEHOLDER_ITEM_ID:
             self._by_identity[item_id] = buffer
 
@@ -424,8 +409,8 @@ async def consume_sse(
                 call_id = item.get("call_id")
                 if not call_id:
                     continue
-                # Look up by the ids this item actually carries; the
-                # placeholder is only a fallback for the id we report back.
+
+
                 raw_item_id = item.get("id")
                 buf = tool_call_buffers.get(call_id=call_id, item_id=raw_item_id)
                 tool_calls.append(
@@ -439,8 +424,8 @@ async def consume_sse(
                 )
         elif event_type in {"response.completed", "response.incomplete"}:
             terminal_received = True
-            # The documented shape nests the terminal payload under
-            # ``response``; a few gateways flatten it onto the event itself.
+
+
             response = event.get("response") or event
             status = _response_field(response, "status") or (
                 "incomplete" if event_type == "response.incomplete" else "completed"
@@ -500,10 +485,8 @@ def parse_response_output(response: Any) -> LLMResponse:
                 if summary.get("type") == "summary_text" and summary.get("text"):
                     reasoning_content = (reasoning_content or "") + summary["text"]
         elif item_type in _WEB_SEARCH_ITEM_TYPES:
-            # This action already ran inside the provider and accompanies a
-            # terminal answer. Preserve it verbatim as provider metadata; do
-            # not synthesize a local ToolCallRequest and trigger a fake second
-            # agent-loop round.
+
+
             native_output_items.append(dict(item))
             native_citations.extend(_citations_from_content_blocks(item.get("results")))
         elif item_type == "function_call":
@@ -520,7 +503,7 @@ def parse_response_output(response: Any) -> LLMResponse:
                 )
             )
 
-    # The Responses API names its counters input_/output_tokens.
+
     usage = _response_usage(response)
 
     finish_reason = map_finish_reason(
@@ -528,9 +511,8 @@ def parse_response_output(response: Any) -> LLMResponse:
         _incomplete_reason(response),
     )
     if not any(item.get("type") == "reasoning" for item in native_output_items):
-        # Preserve the established metadata contract for ordinary native web
-        # search responses. Message/function-call items only need verbatim
-        # replay when they accompany provider-private reasoning state.
+
+
         native_output_items = [
             item for item in native_output_items if item.get("type") in _WEB_SEARCH_ITEM_TYPES
         ]

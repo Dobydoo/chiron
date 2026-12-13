@@ -10,7 +10,7 @@ import psutil
 
 
 def new_worker_id() -> str:
-    # Creation time distinguishes a restarted worker from an unrelated reused PID.
+
     born = psutil.Process().create_time()
     return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}:{born}"
 

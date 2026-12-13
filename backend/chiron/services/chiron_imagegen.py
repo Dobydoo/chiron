@@ -79,7 +79,7 @@ def image_slot_configured(user_id: str) -> bool:
         if slot["source"] == "manual":
             return bool(slot["model"])
         if main is not None and base_url != main.base_url:
-            return True  # own endpoint: optimistic (see docstring)
+            return True
         return recommend_model("image", catalog_model_ids()) is not None
     except Exception:
         return False

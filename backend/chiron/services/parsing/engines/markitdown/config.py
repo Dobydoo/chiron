@@ -12,8 +12,8 @@ from chiron.services.config.runtime_settings import (
 
 @dataclass(frozen=True)
 class MarkItDownConfig:
-    # Reserved: when True, use Chiron's VLM to caption images during
-    # conversion. Wiring is deferred; the field keeps the signature/UI stable.
+
+
     enable_llm_image_description: bool = False
 
 

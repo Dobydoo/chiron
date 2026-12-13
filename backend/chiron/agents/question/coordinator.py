@@ -48,8 +48,8 @@ class AgentCoordinator:
         enabled_tools: list[str] | None = None,
         enable_idea_rag: bool | None = None,
     ) -> None:
-        # The new pipeline reads provider settings from the shared config
-        # service. Keep these attributes only for compatibility/debugging.
+
+
         self.api_key = api_key
         self.base_url = base_url
         self.api_version = api_version
@@ -76,8 +76,7 @@ class AgentCoordinator:
     ) -> dict[str, Any]:
         """Generate a quiz from a topic using the new pipeline."""
 
-        # The legacy WebSocket route still sends singular type and preference
-        # fields (#2433). Preserve their meaning at this compatibility boundary.
+
         if preference.strip():
             user_topic = f"{user_topic}\n\n{preference.strip()}"
         if question_types is None and question_type.strip():

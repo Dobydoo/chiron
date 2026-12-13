@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Guard against pathological uploads (the providers cap well below this anyway).
-_MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB, matching OpenAI's limit.
+
+_MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 
 class TTSRequest(BaseModel):
@@ -46,7 +46,7 @@ async def text_to_speech(payload: TTSRequest) -> Response:
             voice=payload.voice,
             response_format=payload.format,
         )
-    except ValueError as exc:  # missing/invalid configuration
+    except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except VoiceProviderTimeout as exc:
         raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(exc)) from exc

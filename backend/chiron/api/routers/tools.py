@@ -66,28 +66,20 @@ class BuiltinToolPayload(BaseModel):
     parameters: list[ToolParameterPayload]
     hints: dict[Literal["en", "zh"], ToolHintsPayload]
     aliases: list[str] = []
-    # True iff the user is allowed to switch this tool on/off from the
-    # /settings/tools UI. Locked-on tools (auto-mounted by the chat
-    # pipeline under context gates) report ``False`` and the UI renders
-    # them as informational entries only.
+
+
     toggleable: bool = False
-    # Whether the tool is currently on. For toggleable tools this
-    # reflects the user's saved preference; for locked-on tools this is
-    # always ``True``.
+
+
     enabled: bool = True
-    # ``coming_soon`` tools are NOT registered with the runtime — the chat
-    # agent cannot invoke them. They are listed here only so the settings
-    # page can render a placeholder card explaining the capability is on
-    # the roadmap. The frontend should lock the toggle and show a badge.
+
+
     coming_soon: bool = False
-    # The capability that owns this tool (e.g. ``solve`` / ``mastery``), or
-    # ``None`` for a plain system built-in. Owned tools are reused by their
-    # capability on top of the shared built-in surface; the settings UI groups
-    # them under their owner, below the built-in section.
+
+
     capability: str | None = None
-    # Runtime readiness is separate from the saved on/off preference.  A tool
-    # may be enabled in the composer while its backing service still needs
-    # configuration (notably web_search with provider="none").
+
+
     available: bool = True
     unavailable_reason: str | None = None
 
@@ -245,8 +237,8 @@ async def list_builtin_tools() -> ToolsListResponse:
             )
         except Exception:
             logger.exception("Failed to serialise coming-soon tool %s", tool_type.__name__)
-    # Guard against the unlikely case of name collision (e.g. someone
-    # accidentally registers the same tool both as built-in and coming-soon).
+
+
     seen: set[str] = set()
     deduped: list[BuiltinToolPayload] = []
     for payload in payloads:
@@ -254,9 +246,8 @@ async def list_builtin_tools() -> ToolsListResponse:
             continue
         seen.add(payload.name)
         deduped.append(payload)
-    # Toggleable tools outside the user's admin grant don't exist for them:
-    # hidden here so the settings page and composer match what turn_runtime
-    # will actually allow.
+
+
     from chiron.multi_user.tool_access import allowed_optional_tools
 
     allowed = allowed_optional_tools()

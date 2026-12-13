@@ -44,33 +44,25 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-#: The tokenizer ``count_tokens`` uses when a verified local copy is usable.
+
 ENCODING_NAME = "cl100k_base"
 
-#: tiktoken caches each encoding's ranks at ``<cache dir>/<sha1(url)>`` and
-#: downloads them over HTTPS on any cache miss — see tiktoken's
-#: ``read_file_cached``. The URL has been stable since tiktoken first shipped
-#: ``cl100k_base``; if it ever changes, this probe stops matching and counting
-#: stays on the heuristic — a different file is never fetched or trusted.
+
 _BLOB_URL = "https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken"
 _CACHE_KEY = hashlib.sha1(_BLOB_URL.encode(), usedforsecurity=False).hexdigest()
-#: Published by tiktoken's own ``cl100k_base`` constructor. Anything else in
-#: the cache slot is ignored (tiktoken itself would delete it and re-download).
+
+
 _EXPECTED_SHA256 = "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"
-#: tiktoken's default cache directory when no environment override is set.
+
 _DEFAULT_CACHE_DIRNAME = "data-gym-cache"
-#: The published ranks file is ~1.7 MB; anything larger cannot be it, and the
-#: cap bounds memory if the cache slot is swapped for something huge.
+
+
 _MAX_RANKS_BYTES = 4 * 1024 * 1024
-#: How often a transient miss (cold, disabled, untrusted or unreadable cache)
-#: may be re-attempted in the background.
+
+
 _RETRY_INTERVAL_SECONDS = 30.0
 
-#: Constructor constants mirroring tiktoken's own ``cl100k_base`` plugin
-#: (``tiktoken_ext.openai_public``, tiktoken 0.14.0). They define the
-#: encoding's splitter and special tokens; only the ranks come from the
-#: verified file. ``test_real_warm_cache_parity`` pins them against the
-#: installed tiktoken, so drift fails CI instead of miscounting.
+
 _PAT_STR = (
     r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}++|\p{N}{1,3}+"""
     r"""| ?[^\s\p{L}\p{N}]++[\r\n]*+|\s++$|\s*[\r\n]|\s+(?!\S)|\s"""
@@ -83,20 +75,19 @@ _SPECIAL_TOKENS = {
     "<|endofprompt|>": 100276,
 }
 
-#: Guards all flag transitions below; never held across I/O.
+
 _state_lock = threading.Lock()
 _encoding: Any | None = None
-#: Latched when no locally verifiable path to the encoding exists (tiktoken
-#: missing, or verified bytes that fail to build) so repeated counting never
-#: pays for the attempt again this process.
+
+
 _latched_unusable = False
-#: True while the one-and-only background attempt is in flight.
+
 _acquiring = False
-#: Earliest background re-attempt after a transient miss (monotonic).
+
 _next_retry_monotonic = 0.0
-#: Bumped by test resets; a worker from an older generation must not publish.
+
 _generation = 0
-#: The in-flight worker, so tests can join it deterministically.
+
 _worker_thread: threading.Thread | None = None
 _warned_untrusted = False
 
@@ -180,10 +171,10 @@ def _acquire_encoding(tiktoken_module: Any) -> Any | None:
     if isinstance(resident, dict):
         encoding = resident.get(ENCODING_NAME)
         if encoding is not None:
-            return encoding  # already built by tiktoken in this process
+            return encoding
     cache_dir = _cache_dir()
     if cache_dir is None:
-        return None  # cache explicitly disabled: a load would download
+        return None
     ranks = _verified_ranks_bytes(cache_dir)
     if ranks is None:
         return None

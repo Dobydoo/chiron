@@ -43,7 +43,6 @@ class GraphRagPipeline:
         self.logger = logging.getLogger(__name__)
         self.kb_base_dir = kb_base_dir or DEFAULT_KB_BASE_DIR
 
-    # ----- helpers --------------------------------------------------------
 
     def _ensure_available(self) -> None:
         if not gr_config.is_graphrag_available():
@@ -78,12 +77,11 @@ class GraphRagPipeline:
         with tempfile.TemporaryDirectory(prefix="chiron-graphrag-preflight-") as temp_dir:
             probe_root = Path(temp_dir)
             gr_config.write_settings_payload(probe_root, settings)
-            # Check the cheaper embedding request first so an invalid endpoint
-            # does not trigger a structured completion call unnecessarily.
+
+
             await engine.preflight_embedding(probe_root)
             await engine.preflight_completion(probe_root)
 
-    # ----- indexing -------------------------------------------------------
 
     async def initialize(self, kb_name: str, file_paths: List[str], **kwargs) -> bool:
         self._ensure_available()
@@ -139,12 +137,11 @@ class GraphRagPipeline:
             is_update,
         )
         try:
-            # Refresh settings so a changed model/endpoint is picked up.
+
             settings = gr_config.build_settings()
             if is_update:
-                # An update reuses the active version directory. Validate the
-                # exact settings snapshot first so a bad provider configuration
-                # cannot overwrite a working settings.yaml or add input files.
+
+
                 await self._preflight_settings(settings)
             gr_config.write_settings_payload(root_dir, settings)
             count = await ingestion.prepare_input(file_paths, root_dir)
@@ -184,7 +181,6 @@ class GraphRagPipeline:
             preflight_embedding_model=preflight_embedding_model,
         )
 
-    # ----- retrieval ------------------------------------------------------
 
     async def search(self, query: str, kb_name: str, **kwargs) -> Dict[str, Any]:
         kb_dir = resolve_kb_dir(self.kb_base_dir, kb_name)
@@ -240,7 +236,6 @@ class GraphRagPipeline:
             "error_type": error_type,
         }
 
-    # ----- lifecycle ------------------------------------------------------
 
     async def delete(self, kb_name: str, **kwargs) -> bool:
         kb_dir = resolve_kb_dir(self.kb_base_dir, kb_name)
@@ -256,8 +251,8 @@ def _context_to_sources(context_data: dict[str, Any]) -> list[dict[str, Any]]:
     sources: list[dict[str, Any]] = []
     if not isinstance(context_data, dict):
         return sources
-    # ``sources`` are the text units; ``reports`` are community summaries. Prefer
-    # the most concrete provenance available.
+
+
     for key in ("sources", "reports", "entities"):
         records = context_data.get(key)
         if not isinstance(records, list):

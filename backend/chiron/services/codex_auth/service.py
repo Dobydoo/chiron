@@ -190,8 +190,8 @@ def _managed_profile(
         "managed_by": MANAGED_BY,
         "read_only": True,
         # A Codex token authorizes exactly one person's ChatGPT plan, so this
-        # profile stays with the operator who signed in and is never shared with
-        # other users through grants (see chiron/multi_user/model_access.py).
+
+
         "owner_bound": True,
         "models": [_managed_model(model, overrides.get(model.slug)) for model in snapshot.models],
     }
@@ -343,7 +343,7 @@ def sync_codex_catalog(
         llm = catalog["services"]["llm"]
         profiles = llm.setdefault("profiles", [])
         # OAuth refreshes rebuild managed profiles, so preserve only the user-selected
-        # reasoning override by the provider's stable model slug.
+
         managed_indexes = _managed_profile_indexes(profiles)
         account_binding = _codex_account_binding(account_id) if account_id is not None else None
         existing_profile = profiles[managed_indexes[0]] if managed_indexes else None
@@ -618,8 +618,8 @@ class CodexOAuthService:
                 ):
                     remove_codex_catalog(self._model_catalog)
             operation.operation_state = "fetching_models"
-            # Catalog reads reject another account or credential generation,
-            # while retaining this account's last successful client version.
+
+
             snapshot = await self._catalog.get(committed, force=True)
             async with self._catalog_sync_lock:
                 sync_result = sync_codex_catalog(
@@ -718,10 +718,10 @@ class CodexOAuthService:
                     401,
                 )
             if self._store.authentication_rejected(credentials.generation):
-                # A refresh was rejected — the stored session no
+
                 # longer refreshes (revoked, de-authorized). Fail fast with a
-                # terminal error instead of asking the token endpoint again
-                # on this turn, after a cooldown, or after restart (#1454).
+
+
                 raise CodexAuthError(
                     "authentication_required",
                     "Codex sign-in could not be renewed. Sign in to Codex again.",
@@ -766,17 +766,12 @@ class CodexOAuthService:
         ):
             raise _stale_codex_config()
 
-        # Only a binding that is PRESENT and different is an account switch.
-        # Profiles published before this key existed carry none at all, and
-        # reading absence as a mismatch would lock every account that signed in
-        # before it shipped out of Codex until they re-ran "Refresh models".
+
         binding = profile.get("codex_account_binding")
         if binding is not None and binding != _codex_account_binding(token.account_id):
             raise _stale_codex_config()
 
-        # Membership only. ``reasoning_effort`` is a per-request knob, not part
-        # of the identity that ties a config to a token: a caller that varies it
-        # for one turn is making a legal request, not presenting a stale config.
+
         for model in profile.get("models", []):
             if isinstance(model, Mapping) and model.get("model") == model_slug:
                 return
@@ -789,8 +784,8 @@ class CodexOAuthService:
         try:
             payload = await self._oauth.refresh(credentials.refresh_token)
         except CodexAuthError as exc:
-            # Only a rejected refresh grant means the user must sign in again.
-            # Transport failures and provider 5xx responses are transient.
+
+
             if exc.code == "token_refresh_rejected":
                 self._store.mark_authentication_rejected(credentials.generation)
             raise
@@ -809,8 +804,8 @@ class CodexOAuthService:
             refreshed,
             expected_generation=credentials.generation,
         )
-        # Generation matching invalidates model data without discarding the
-        # same account's successful catalog client version.
+
+
         return committed
 
     async def recover_after_unauthorized(self, generation: int) -> None:
@@ -865,9 +860,8 @@ class CodexOAuthService:
                     try:
                         await self._oauth.revoke(credentials)
                     except Exception as exc:
-                        # Never log credential material: record only the error
-                        # kind and status so operators know the remote token
-                        # may still be valid.
+
+
                         logger.warning(
                             "Codex token revocation failed during logout; the "
                             "remote token may still be valid (error=%s, http_status=%s)",
@@ -1201,10 +1195,8 @@ def _codex_secrets_root() -> Path:
     secrets_root = get_owner_secrets_dir()
     key = str(secrets_root)
     if key not in _RELOCATED_SECRET_ROOTS:
-        # Memoised only on success: a relocation that failed (a permission
-        # problem, say) leaves the token in the exposed location, and retrying
-        # on the next resolution is strictly better than deciding once per
-        # process that the move is done.
+
+
         if _relocate_legacy_store(_codex_user_root(), secrets_root):
             _RELOCATED_SECRET_ROOTS.add(key)
     return secrets_root
@@ -1225,9 +1217,8 @@ def _relocate_legacy_store(user_root: Path, secrets_root: Path) -> bool:
     legacy = CodexCredentialStore(user_root)
     target = CodexCredentialStore(secrets_root).root
     try:
-        # The legacy tree is inside a subtree other accounts' sandboxed exec can
-        # write. Checking only the leaf is not enough: a symlinked ``private/``
-        # would make this relocate *another* account's store into this owner's
+
+
         # secrets dir, where the server would then use it as their login.
         legacy.assert_safe_location()
     except CodexAuthError:
@@ -1235,7 +1226,7 @@ def _relocate_legacy_store(user_root: Path, secrets_root: Path) -> bool:
             "Refusing to relocate Codex credentials: %s is not a plain directory",
             legacy.root,
         )
-        return True  # nothing we will ever move; do not retry
+        return True
     if not legacy.root.is_dir():
         return True
     if target.exists():
@@ -1250,9 +1241,8 @@ def _relocate_legacy_store(user_root: Path, secrets_root: Path) -> bool:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(legacy.root), str(target))
     except OSError:
-        # A failed copy leaves a partial target and an intact source; a failed
-        # source cleanup leaves a complete target. Only the former is safe to
-        # discard, and the credential file is what tells the two apart.
+
+
         if legacy.credentials_path.exists():
             shutil.rmtree(target, ignore_errors=True)
         logger.warning("Could not relocate Codex credentials %s -> %s", legacy.root, target)

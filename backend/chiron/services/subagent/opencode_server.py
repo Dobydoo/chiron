@@ -35,9 +35,9 @@ from chiron.services.subagent.process import resolve_cli_command
 
 logger = logging.getLogger(__name__)
 
-# How long a server may sit unused before the next acquire() reaps it.
+
 _IDLE_TTL_SECONDS = 15 * 60
-# How long we wait for a fresh spawn to start answering HTTP.
+
 _READY_TIMEOUT_SECONDS = 30.0
 _READY_POLL_SECONDS = 0.3
 _TERMINATE_GRACE_SECONDS = 5.0
@@ -88,7 +88,7 @@ async def acquire_server(
         if handle is not None and handle.alive:
             handle.touch()
             return handle
-        if handle is not None:  # died in between — clean up before respawn
+        if handle is not None:
             _terminate_sync(handle)
             _servers.pop(key, None)
         handle = await _spawn(cli_command, cwd=cwd, env_prefix=env_prefix, username=username)

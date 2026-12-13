@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Single-call follow-up agent for quiz question threads.
 """

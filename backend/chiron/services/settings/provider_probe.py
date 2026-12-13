@@ -62,7 +62,7 @@ def model_services(item: dict) -> list[str]:
         detected.add("llm")
     if "audio" in outputs or kinds & {"TTS", "Realtime-Text-to-Speech"}:
         detected.add("tts")
-    # Audio understanding does not establish a transcription endpoint.
+
     if kinds & {"ASR", "Realtime-ASR"} or item.get("type") in ("transcription", "speech-to-text"):
         detected.add("stt")
     if "image" in outputs or "IG" in kinds:
@@ -96,7 +96,7 @@ def discovery_request(binding: str, base_url: str, api_version: str = "") -> tup
     if binding == "ollama":
         path = path.removesuffix("/v1") + "/api/tags"
     elif binding == "dashscope" and (parsed.hostname or "").endswith(".aliyuncs.com"):
-        # The official native catalog includes capability metadata and pagination.
+
         path = path.replace("/compatible-mode/v1", "/api/v1")
         if "/services/" in path:
             path = path.split("/services/", 1)[0]
@@ -186,7 +186,7 @@ async def probe_search_provider(
         )
         return {"status": category, "models": [], "http_status": status}
     except Exception:
-        # No upstream exception text: it may contain the submitted key.
+
         return {"status": "http_error", "models": []}
 
 
@@ -210,13 +210,13 @@ async def probe_provider(
     try:
         parsed = urlsplit(base_url)
         valid = parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username
-        # Accessing .port validates malformed/non-numeric ports as well.
+
         parsed.port
     except ValueError:
         valid = False
     if not valid:
         return {"status": "invalid_url", "models": []}
-    # Other services store the full inference endpoint. Discovery lives beside it.
+
     for suffix in (
         "/embeddings",
         "/audio/speech",

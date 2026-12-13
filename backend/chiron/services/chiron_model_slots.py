@@ -60,9 +60,6 @@ _SLOTS_FILE = "model-slots.json"
 _OBF_PREFIX = "obf1:"
 
 
-# ── Storage ──────────────────────────────────────────────────────────
-
-
 def _user_dir(user_id: str):
     safe = "".join(c for c in user_id if c.isalnum() or c in ("-", "_")) or "local"
     d = USERS_ROOT / safe / "chiron"
@@ -209,8 +206,6 @@ def public_slots(user_id: str) -> dict[str, dict[str, Any]]:
     }
 
 
-# ── Recommendation heuristics ────────────────────────────────────────
-
 _NON_TEXT_SIGNALS = (
     "embedding", "embed", "whisper", "transcribe", "tts", "text-to-speech",
     "speech", "audio", "moderation", "rerank", "clip", "dall", "imagen",
@@ -295,7 +290,7 @@ def recommend_model(task: str, model_ids: list[str]) -> str | None:
         return sum(1 for sig in _FLAGSHIP_SIGNALS if _has_signal(bare, sig))
 
     if task == "memory":
-        # Small, fast, cheap — but never a reasoning-heavy model.
+
         scored = [
             (small_score(m) * 10 - reasoning_score(m) * 5 - flagship_score(m), _version_score(m), m)
             for m in text_ids
@@ -311,7 +306,7 @@ def recommend_model(task: str, model_ids: list[str]) -> str | None:
         scored.sort(key=lambda x: (-x[0], -x[1], x[2]))
         return scored[0][2]
 
-    # chat: strongest general model; small variants are a last resort.
+
     scored = [
         (flagship_score(m) * 6 + reasoning_score(m) * 2 - small_score(m) * 6, _version_score(m), m)
         for m in text_ids
@@ -320,15 +315,12 @@ def recommend_model(task: str, model_ids: list[str]) -> str | None:
     return scored[0][2]
 
 
-# ── Main connection + endpoint model lists ───────────────────────────
-
-
 @dataclass
 class MainConnection:
     model: str
     base_url: str
     key: str
-    resolved: Any  # ResolvedLLMConfig
+    resolved: Any
 
 
 def main_connection() -> MainConnection | None:
@@ -422,9 +414,6 @@ def fetch_endpoint_models(base_url: str, api_key: str, *, timeout: float = 6.0) 
     return ids
 
 
-# ── Slot resolution ──────────────────────────────────────────────────
-
-
 @dataclass
 class SlotParts:
     model: str
@@ -453,15 +442,15 @@ def resolve_slot_parts(user_id: str, slot_name: str) -> SlotParts | None:
 
 
 def _resolve_slot_parts(user_id: str, slot_name: str) -> SlotParts | None:
-    # Slot keys are obfuscated with the slot OWNER's id (the admin for
-    # non-admin callers), so deobfuscation must use that same id.
+
+
     user_id = _slots_owner_id(user_id)
     slots = read_slots(user_id)
     slot = slots.get(slot_name) or _default_slot()
     main = main_connection()
     if main is None:
-        # Without a main connection there is nothing to inherit keys
-        # or fall back to; a fully self-contained slot can still work.
+
+
         if not slot["base_url"]:
             return None
         key = deobfuscate_key(user_id, slot["api_key"])
@@ -475,7 +464,7 @@ def _resolve_slot_parts(user_id: str, slot_name: str) -> SlotParts | None:
             return None
         return SlotParts(model=model, base_url=slot["base_url"].rstrip("/"), key=key)
 
-    # Effective connection: the slot's override wins (never for chat).
+
     base_url = main.base_url
     key = main.key
     if slot_name != "chat" and slot["base_url"]:
@@ -489,8 +478,8 @@ def _resolve_slot_parts(user_id: str, slot_name: str) -> SlotParts | None:
 
     if slot_name == "image":
         if source == "same":
-            # "Same as Chat" carries no image setup: not configured.
-            # (Matches the tool-mount gate in chiron_imagegen.)
+
+
             return None
         if source == "manual" and slot["model"]:
             model = slot["model"]
@@ -498,27 +487,27 @@ def _resolve_slot_parts(user_id: str, slot_name: str) -> SlotParts | None:
             ids = catalog_model_ids() if on_main_endpoint else fetch_endpoint_models(base_url, key)
             model = recommend_model("image", ids) or ""
             if not model and base_url == META_IMAGE_BASE:
-                # Meta's catalog endpoint may not list the image model;
-                # the documented default still applies.
+
+
                 model = META_IMAGE_MODEL
         if not (model and base_url and key):
             return None
         return SlotParts(model=model, base_url=base_url, key=key)
 
-    # Text slots (chat / research / memory).
+
     if source == "same":
-        return None  # exactly the main connection — nothing to override
+        return None
     if source == "manual":
         model = slot["model"]
         if not model:
             return None
-    else:  # auto
+    else:
         ids = catalog_model_ids() if on_main_endpoint else fetch_endpoint_models(base_url, key)
         model = recommend_model(slot_name, ids) or ""
         if not model:
             return None
     if model == main.model and base_url == main.base_url and key == main.key:
-        return None  # resolves to the main connection anyway
+        return None
     return SlotParts(model=model, base_url=base_url, key=key)
 
 

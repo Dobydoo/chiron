@@ -34,9 +34,7 @@ from chiron.runtime.stream_bus import StreamBus
 
 from .streaming import BookStream
 
-# Enough to replay the tail of an in-flight stage to a reconnecting client
-# (a page emits ~2 events per block), without pinning a whole book's event
-# log in memory for the lifetime of the process.
+
 BOOK_EVENT_HISTORY_LIMIT = 400
 
 _buses: dict[str, StreamBus] = {}

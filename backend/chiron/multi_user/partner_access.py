@@ -33,8 +33,8 @@ from .models import CurrentUser
 
 
 def _manager() -> Any:
-    # Imported lazily: the partner service pulls in the whole runtime stack,
-    # which imports this module back.
+
+
     from chiron.services.partners import get_partner_manager
 
     return get_partner_manager()
@@ -101,9 +101,6 @@ def assert_partner_manageable(partner_id: str) -> None:
         raise AccessError(status_code=403, detail="You cannot manage this partner")
 
 
-# Identity-only card fields a consumer needs (partner list page, connect modal).
-# Deliberately excludes channels / llm_selection / tool config so a user who was
-# merely *assigned* a partner sees its face, never its wiring.
 _CARD_FIELDS = (
     "partner_id",
     "name",

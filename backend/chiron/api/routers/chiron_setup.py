@@ -120,10 +120,6 @@ async def hermes_connect_set(body: HermesConnectBody, _: TokenPayload = Depends(
     return {"ok": True, "hermes": state["hermes"]}
 
 
-# ── First-run wizard ─────────────────────────────────────────────────
-#
-# Public on purpose: on a fresh install nobody can sign in yet, so these
-# endpoints gate on the install still being fresh instead of on a token.
 # The gate is the identity store itself (same rule as /api/auth/register):
 # auth enabled AND zero accounts. The first account closes them for good.
 
@@ -272,8 +268,8 @@ class FirstRunSetupBody(RegisterRequest):
     """
 
     name: str = ""
-    # Provider fields are optional: the wizard Skip path creates the
-    # account only; both must be present to save a provider.
+
+
     base_url: str = ""
     api_key: str = ""
     model: str = ""
@@ -384,9 +380,7 @@ async def first_run_setup_complete(body: FirstRunSetupBody, response: Response) 
     except Exception:
         pass
 
-    # Save the provider as the new admin: install their user context so
-    # the catalog write lands in the admin scope, exactly like a save
-    # from Settings by the signed-in admin would.
+
     payload = TokenPayload(username=body.username, role=role, user_id=user_id)
     ctx_token = set_current_user(user_from_token_payload(payload))
     if body.base_url and body.model:
@@ -401,7 +395,7 @@ async def first_run_setup_complete(body: FirstRunSetupBody, response: Response) 
             "username": body.username,
         }
     })
-    # First entry into the shell shows the one-time UI tour.
+
     try:
         from chiron.api.routers.chiron_prefs import mark_tour_pending
 

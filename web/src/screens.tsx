@@ -8,7 +8,7 @@ import chironLogo from './assets/chiron-logo.png'
 import { useDeviceAccentTheme, useLogoVariant } from './logoAssets'
 
 function BrandLogo({ height = 76 }: { height?: number }) {
-  // The wordmark follows the accent theme like every other logo
+
   // surface (device prefs are the source on the auth screens).
   const logoUrl = useLogoVariant(useDeviceAccentTheme(), 'logo', chironLogo)
   return (
@@ -30,24 +30,21 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   const { t } = useT()
   const [lang, setLang] = useLang()
   const [step, setStep] = useState(1)
-  // Step 2: the first account.
+
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  // Step 3: the AI provider.
+
   const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1')
   const [apiKey, setApiKey] = useState('')
   const [model, setModel] = useState('')
   const [test, setTest] = useState<TestState>({ kind: 'idle' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  // Step 4: telemetry consent. The checkbox starts checked (user
-  // decision 13 Dec 2026) with the full explanation beside it;
-  // unchecking means nothing is sent and no anonymous id is created.
+
   const [telemetryOn, setTelemetryOn] = useState(true)
-  // Step 5: optional Hermes memory connection (decided after sign-in,
-  // since its endpoints are admin-only).
+
   const [hermes, setHermes] = useState<HermesDetect | null>(null)
   const [connectHermes, setConnectHermes] = useState(true)
 
@@ -98,14 +95,12 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       })
       const h = await detectHermes().catch(() => null)
       setHermes(h)
-      setStep(4) /* telemetry step */
+      setStep(4)
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : t('screens.setup.createFail'))
     } finally { setBusy(false) }
   }
 
-  // Skip the provider step: create the account only. The provider can
-  // be connected later from Settings, as the step's intro promises.
   const skipProvider = async () => {
     setErr('')
     setTest({ kind: 'idle' })
@@ -121,7 +116,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
       })
       const h = await detectHermes().catch(() => null)
       setHermes(h)
-      setStep(4) /* telemetry step */
+      setStep(4)
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : t('screens.setup.createFail'))
     } finally { setBusy(false) }
@@ -263,10 +258,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
             <p className="telemetry-status">{telemetryOn ? t('telemetry.on') : t('telemetry.off')}</p>
             <div className="setup-nav">
               <button className="btn-primary" autoFocus onClick={async () => {
-                // Finishing with the box checked is the consent:
-                // the anonymous id is created and the startup event
-                // fires. Unchecked saves nothing at all, so no id
-                // exists and nothing is ever sent.
+
                 if (telemetryOn) await setTelemetry(true).catch(() => undefined)
                 setStep(5)
               }}>{t('screens.setup.nextBtn')}</button>
@@ -321,9 +313,9 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        {/* The logo artwork already carries the "Chiron" wordmark,
-            so there is no separate heading here; the logo runs a
-            touch larger than on the setup screen. */}
+        {
+
+}
         <BrandLogo height={100} />
         <p className="sub">{t('screens.login.sub')}</p>
         <form onSubmit={submit}>

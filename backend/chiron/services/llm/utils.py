@@ -44,7 +44,7 @@ LOCAL_PORTS = [
 LOCAL_HOSTS = [
     "localhost",
     "127.0.0.1",
-    "0.0.0.0",  # nosec B104
+    "0.0.0.0",
 ]
 
 V1_SUFFIX_PORTS = {
@@ -117,7 +117,7 @@ def unreachable_endpoint_hint(base_url: str | None) -> str:
     parsed = urlparse(base_url if "://" in base_url else f"http://{base_url}")
     hostname = (parsed.hostname or "").lower()
     port = f":{parsed.port}" if parsed.port else ""
-    loopback = hostname in {"localhost", "127.0.0.1", "0.0.0.0"}  # nosec B104
+    loopback = hostname in {"localhost", "127.0.0.1", "0.0.0.0"}
 
     if loopback and running_in_container():
         return (
@@ -187,9 +187,7 @@ def clean_thinking_tags(
     if not content:
         return ""
 
-    # Mask Markdown code before recognizing protocol tags. Keep offsets intact
-    # so stripping a real reasoning block can still discard its entire body,
-    # including any code inside that block, without rewriting literal examples.
+
     masked = list(content)
     fenced: list[tuple[int, int]] = []
     cursor = 0
@@ -213,8 +211,8 @@ def clean_thinking_tags(
     for match in inline.finditer(content):
         if any(a <= match.start() < b for a, b in fenced):
             continue
-        # Some adapters wrap individual protocol markers in backticks. Retain
-        # that legacy leading-block form, while protecting whole inline examples.
+
+
         if (
             wrapped
             and match.end() <= wrapped.end()
@@ -225,8 +223,7 @@ def clean_thinking_tags(
     for start, end in ranges:
         masked[start:end] = ["\n" if char == "\n" else " " for char in content[start:end]]
 
-    # Either spelling closes a real block. An unclosed scratchpad must begin
-    # a line; mentioning an opening marker in ordinary prose is not reasoning.
+
     tags = re.compile(
         r"`?<\s*think(?:ing)?\b[^>]*>`?.*?`?<\s*/\s*think(?:ing)?\s*>`?"
         r"|(?:\A|\n)[ \t]*`?<\s*think(?:ing)?\b[^>]*>`?"
@@ -293,10 +290,8 @@ def _extract_content_field(content: object) -> str:
         for part in content:
             if isinstance(part, Mapping):
                 text = part.get("text")
-                # A delta with no text, or an explicit null, contributes
-                # nothing. ``str(None)`` would inject the word "None" into the
-                # reply, which is what a streamed part with an empty text field
-                # used to produce.
+
+
                 if text is not None:
                     parts.append(str(text))
             elif isinstance(part, str):
@@ -330,7 +325,7 @@ def extract_response_content(message: object) -> str:
             return str(message["text"])
         return ""
 
-    # LiteLLM/OpenAI SDK response models often expose attributes instead of dict keys.
+
     if hasattr(message, "content"):
         content = _extract_content_field(getattr(message, "content"))
         if content:
@@ -348,8 +343,7 @@ def extract_response_content(message: object) -> str:
         if dumped is not None and dumped is not message:
             return extract_response_content(dumped)
 
-    # Only stringify simple/primitive values; complex SDK objects with no
-    # extractable content should yield empty string, not their repr.
+
     if isinstance(message, (int, float, bool)):
         return str(message)
     return ""

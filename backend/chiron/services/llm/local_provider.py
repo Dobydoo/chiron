@@ -39,15 +39,15 @@ async def fetch_models(
     """
     base_url = base_url.rstrip("/")
 
-    # Build headers using unified utility
+
     headers = build_auth_headers(api_key)
-    # Remove Content-Type for GET request
+
     headers.pop("Content-Type", None)
 
     timeout = aiohttp.ClientTimeout(total=30)
 
     async with aiohttp.ClientSession(timeout=timeout) as session:
-        # Try Ollama /api/tags first
+
         is_ollama = ":11434" in base_url or "ollama" in base_url.lower()
         if is_ollama:
             try:
@@ -64,14 +64,14 @@ async def fetch_models(
                     exc,
                 )
 
-        # Try OpenAI-compatible /models
+
         try:
             models_url = f"{base_url}/models"
             async with session.get(models_url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
 
-                    # Handle different response formats
+
                     if "data" in data and isinstance(data["data"], list):
                         return collect_model_names(data["data"])
                     elif "models" in data and isinstance(data["models"], list):

@@ -34,9 +34,8 @@ class TopicSubscription:
         self._hub = hub
         self.path_id = path_id
         self.scope = scope
-        # A wake-up is only a hint to replay SQLite. Keeping the newest signal
-        # is sufficient and prevents a slow/background tab from accumulating
-        # an unbounded in-memory queue.
+
+
         self.queue: asyncio.Queue[TopicSignal] = asyncio.Queue(maxsize=1)
         self.loop = asyncio.get_running_loop()
         self._closed = False

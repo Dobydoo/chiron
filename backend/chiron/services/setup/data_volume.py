@@ -156,8 +156,8 @@ def check_container_data_volume(data_root: Path | str | None = None) -> None:
 def _try_write_or_raise(path: Path, uid: int, gid: int) -> None:
     probe = path / f"{_PROBE_PREFIX}-{os.getpid()}"
     try:
-        # Create as the process that will write the data. A root parent can
-        # receive EACCES on a root-squashed NAS mount even when PUID can write.
+
+
         path.mkdir(parents=True, exist_ok=True)
         probe.write_text("ok", encoding="utf-8")
         probe.unlink(missing_ok=True)

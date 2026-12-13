@@ -49,9 +49,6 @@ _TERMINAL = {"expired", "expired_done"}
 _DONE = {"done", "done_early"}
 
 
-# ── Store ────────────────────────────────────────────────────────────
-
-
 def user_dir(user_id: str) -> Path:
     safe = "".join(c for c in str(user_id) if c.isalnum() or c in ("-", "_")) or "local"
     d = USERS_ROOT / safe / "chiron"
@@ -96,9 +93,6 @@ def write_state(user_id: str, state: dict[str, Any]) -> None:
 def has_state_file(user_id: str) -> bool:
     safe = "".join(c for c in str(user_id) if c.isalnum() or c in ("-", "_")) or "local"
     return (USERS_ROOT / safe / "chiron" / "study-plan.json").exists()
-
-
-# ── Validation (shared by the router and the agent tool) ────────────
 
 
 def _ask(what: str) -> ValueError:
@@ -199,8 +193,8 @@ def validate_plan(
             )
         count_source = "user" if count is not None else "agent"
     if count is None:
-        # No count yet: the set size is decided at preparation time
-        # (casual recommendation / professional standard research).
+
+
         count_source = "agent"
 
     reminders_raw = payload.get("reminders")
@@ -235,9 +229,8 @@ def validate_plan(
         {str(x).strip().lower() for x in skills_raw}
         & {"listening", "speaking"}
     ) if isinstance(skills_raw, list) else []
-    # A theme that plainly names a voice skill (IELTS listening,
-    # speaking practice) schedules that skill even when the caller
-    # did not pass it explicitly.
+
+
     theme_lower = theme.lower()
     if not skills:
         if "listening" in theme_lower or "menyimak" in theme_lower:
@@ -263,8 +256,8 @@ def validate_plan(
         "source": source if source in {"manual", "agent"} else "manual",
         "created_at": (existing or {}).get("created_at") or now,
         "updated_at": now,
-        # Internal fields (not part of the public contract): they ride
-        # along so set preparation and reminders need no other lookup.
+
+
         "language": language,
         "recommendation_reason": str(
             payload.get("recommendation_reason") or ""
@@ -330,9 +323,6 @@ def public_session(
         "expires_at": session.get("expires_at"),
         "can_start": can_start,
     }
-
-
-# ── Cycle logic ──────────────────────────────────────────────────────
 
 
 def _zone(name: str | None) -> ZoneInfo:
@@ -408,8 +398,7 @@ def reconcile(
     task_states = task_states or {}
     by_id = {s["id"]: s for s in sessions}
 
-    # Materialise the next MATERIALIZE_DAYS for active plans. Sessions
-    # never backfill before the plan existed.
+
     for plan in plans:
         if not plan.get("active", True):
             continue
@@ -434,8 +423,8 @@ def reconcile(
     plan_by_id = {p["id"]: p for p in plans}
     for session in sessions:
         plan = plan_by_id.get(session.get("plan_id"))
-        # Plan edits (count, level, goal) flow into sessions whose set
-        # has not been prepared yet.
+
+
         if (
             plan
             and session.get("status") in {"upcoming", "ready", "shifted"}
@@ -455,7 +444,7 @@ def reconcile(
             continue
         status = session.get("status", "upcoming")
 
-        # Completion from the bound task's stats.
+
         task_id = session.get("task_id")
         tstate = task_states.get(task_id) if task_id else None
         if tstate is not None:
@@ -476,9 +465,8 @@ def reconcile(
                 if status not in _DONE:
                     status = "done_early" if done_day < original else "done"
                 obligation = original if status == "done_early" else effective
-                # Finished sessions expire the day after their day:
-                # doing it early (or on the day) keeps it open for a
-                # redo through that day, then it is done for good.
+
+
                 if today > obligation:
                     status = "expired_done"
                     session["expires_at"] = _midnight(
@@ -490,12 +478,11 @@ def reconcile(
                     )
                 session["status"] = status
                 continue
-            # Finished after it already expired: stays expired below.
+
 
         if status in _DONE:
-            # Was marked done but completion evidence vanished (task
-            # deleted): keep the recorded completion, just expire it
-            # on schedule.
+
+
             obligation = original if status == "done_early" else effective
             if today > obligation:
                 session["status"] = "expired_done"
@@ -508,14 +495,14 @@ def reconcile(
             misses = min(2, int(session.get("misses") or 0) + overdue)
             session["misses"] = misses
             if misses >= 2:
-                # Two misses without doing it: expired on the third
-                # day. This is the only way an undone session dies.
+
+
                 session["status"] = "expired"
                 session["expires_at"] = _midnight(
                     original + timedelta(days=2), zone
                 )
                 continue
-            # First miss: shifted to the next day, still owed.
+
             effective = effective + timedelta(days=1)
             session["scheduled_date"] = effective.isoformat()
             session["scheduled_at"] = _at(
@@ -535,8 +522,7 @@ def reconcile(
             session["status"] = "upcoming"
         session["expires_at"] = _midnight(original + timedelta(days=2), zone)
 
-    # Keep history bounded: drop the oldest terminal sessions past a
-    # generous cap (adherence only reads recent history anyway).
+
     if len(sessions) > 1000:
         terminal = [s for s in sessions if s.get("status") in _TERMINAL]
         terminal.sort(key=lambda s: s.get("scheduled_at") or 0)
@@ -570,9 +556,6 @@ def sessions_to_prepare(
         if scheduled_at - now <= window_s:
             out.append(session)
     return out
-
-
-# ── Weekly coverage across ALL themes ────────────────────────────────
 
 
 def _theme_key(theme: Any) -> str:
@@ -633,9 +616,6 @@ def weekly_coverage(
         "missing_themes": missing,
         "recommendation": recommendation,
     }
-
-
-# ── Review grouping (due questions follow the schedule) ─────────────
 
 
 def review_groups(
@@ -730,9 +710,6 @@ def review_groups(
     }
 
 
-# ── Adherence for the Report ─────────────────────────────────────────
-
-
 def adherence(
     state: dict[str, Any], *, now: float
 ) -> list[dict[str, Any]]:
@@ -747,7 +724,7 @@ def adherence(
             continue
         status = session.get("status", "upcoming")
         if original > today and status not in _DONE and status != "expired_done":
-            continue  # not due yet; future sessions do not dilute
+            continue
         theme = session.get("theme", "") or "Umum"
         row = rows.setdefault(
             _theme_key(theme),
@@ -779,9 +756,6 @@ def adherence(
     return out
 
 
-# ── Reminder stages ──────────────────────────────────────────────────
-
-
 def reminder_stages_due(
     session: dict[str, Any], plan: dict[str, Any], *, now: float
 ) -> list[str]:
@@ -811,9 +785,6 @@ def reminder_stages_due(
     return due
 
 
-# ── Plan mutations on a state dict ───────────────────────────────────
-
-
 def add_plan(
     state: dict[str, Any], payload: dict[str, Any], *, source: str,
     now: float, strict_agent: bool = False,
@@ -835,14 +806,13 @@ def update_plan(
     existing = next((p for p in plans if p["id"] == plan_id), None)
     if existing is None:
         raise LookupError("Study plan not found")
-    # Editing a plan does not change who created it.
+
     plan = validate_plan(
         payload, source=existing.get("source") or source,
         existing=existing, now=now,
     )
-    # A schedule change invalidates not-yet-due sessions so they are
-    # rematerialised from the new weekdays/time; owed (shifted),
-    # finished, and history sessions stay untouched.
+
+
     schedule_changed = any(
         existing.get(k) != plan.get(k)
         for k in ("weekdays", "time", "timezone", "theme", "active")
@@ -873,16 +843,12 @@ def delete_plan(state: dict[str, Any], plan_id: str) -> None:
     if not any(p["id"] == plan_id for p in plans):
         raise LookupError("Study plan not found")
     state["plans"] = [p for p in plans if p["id"] != plan_id]
-    # Open sessions go with the plan; finished/expired history stays
-    # for the Report's adherence read (excluded from the session list
-    # because its plan is gone).
+
+
     state["sessions"] = [
         s for s in state.get("sessions") or []
         if s.get("plan_id") != plan_id or s.get("status") in _TERMINAL
     ]
-
-
-# ── Agent entry points ───────────────────────────────────────────────
 
 
 def save_study_plan_for_agent(

@@ -84,9 +84,9 @@ async def fetch_models(
     binding = binding.lower()
     base_url = base_url.rstrip("/")
 
-    # Build headers using unified utility
+
     headers = build_auth_headers(api_key, _auth_binding(binding, api_format))
-    # Remove Content-Type for GET request
+
     headers.pop("Content-Type", None)
 
     timeout = aiohttp.ClientTimeout(total=30)

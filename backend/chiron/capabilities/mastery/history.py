@@ -92,9 +92,8 @@ def reference_history_reads(messages: list[dict[str, Any]]) -> None:
             source_id = sources.pop(message.get("tool_call_id"), None)
             content = message.get("content")
             if source_id == "" and isinstance(content, str):
-                # The reader may infer the only source when its ID was omitted.
-                # Our archive/page envelope puts the ID first. Decode just that
-                # small header, never the potentially multi-megabyte JSON body.
+
+
                 prefix = '{"archive_id":'
                 if content.startswith(prefix):
                     try:
@@ -143,7 +142,7 @@ def share_mastery_history(messages: list[dict[str, Any]], history_end: int) -> N
         if not isinstance(value, (dict, list)):
             return value, False
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
-        # Small values cost less verbatim than a locator plus its explanation.
+
         candidate = anchors.get(encoded) if len(encoded) >= 512 else None
         if replace and candidate is not None:
             reference = {"$mastery_same_value": candidate}
@@ -160,12 +159,12 @@ def share_mastery_history(messages: list[dict[str, Any]], history_end: int) -> N
             else:
                 result.append(projected)
             changed |= shared
-        # A projected parent is not a full anchor. This excludes reference chains.
+
         if not changed and len(encoded) >= 512:
             anchors.setdefault(encoded, {**locator, "pointer": pointer})
         return result, changed
 
-    # Appended state must not rewrite prefixes sent in earlier requests.
+
     for index, message in enumerate(messages):
         content = message.get("content")
         if not isinstance(content, str):
@@ -185,7 +184,7 @@ def share_mastery_history(messages: list[dict[str, Any]], history_end: int) -> N
             )
             if not isinstance(payload, dict):
                 continue
-            # Do not reinterpret non-standard numbers or pre-existing reference syntax.
+
             encoded = json.dumps(payload, allow_nan=False)
             if '"$mastery_same_value"' in encoded:
                 continue

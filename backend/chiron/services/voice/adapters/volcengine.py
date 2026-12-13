@@ -38,7 +38,7 @@ def _headers(config: TTSConfig | STTConfig, resource: str) -> dict[str, str]:
         "X-Api-Resource-Id": resource,
         "X-Api-Request-Id": str(uuid4()),
     }
-    # ASR and TTS legacy protocols deliberately spell the application header differently.
+
     if config.app_id:
         headers["X-Api-App-Id" if isinstance(config, TTSConfig) else "X-Api-App-Key"] = (
             config.app_id
@@ -51,7 +51,7 @@ def _headers(config: TTSConfig | STTConfig, resource: str) -> dict[str, str]:
 
 def _failure(code: object, config: TTSConfig | STTConfig) -> VoiceProviderError:
     code = str(code) if str(code).isdigit() else "invalid status"
-    # Do not echo provider response bodies: gateways can echo credentials or input text.
+
     return VoiceProviderError(
         f"Volcengine Speech request failed (code {code}). "
         "Check the Speech credentials, resource entitlement, model and voice."
@@ -157,7 +157,7 @@ class VolcengineSTTAdapter(BaseSTTAdapter):
             if response.status_code >= 400:
                 raise _failure(response.status_code, config)
             code = response.headers.get("X-Api-Status-Code")
-            if code == "20000003":  # Valid silent audio: an empty transcript is success.
+            if code == "20000003":
                 return {"text": "", "utterances": []}
             if code != "20000000":
                 raise _failure(code or "missing status", config)

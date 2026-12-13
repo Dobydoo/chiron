@@ -11,9 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-#: Raw-text probe run before parsing a stored trace. An assistant row can hold
-#: a thousand streamed content deltas, and only the rare row that paused on
-#: ``ask_user`` is worth the JSON parse.
+
 _RESOLVED_MARKER = '"ask_user_resolved"'
 
 

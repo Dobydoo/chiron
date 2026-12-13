@@ -82,21 +82,14 @@ def classify_label(
         if wrapped is not None:
             after = wrapped.group("after")
             if after and after[0] == "`":
-                # Avoid accepting an over-closed / still-streaming wrapper
-                # such as ``FINISH``` and leaking the extra backtick into
-                # the routed body. A non-backtick tail is real body text,
-                # even when the model forgot the separator after the label.
+
+
                 continue
-            # Eat the separating newline / spaces / punctuation after the
-            # label so the body / reasoning text doesn't start with stray
-            # blank lines or a locale-specific colon.
+
+
             return label, after.lstrip(_LABEL_SEPARATOR_CHARS)
-        # Bare-label fallback: only when the label is followed by a clear
-        # separator so we don't false-positive on a body that happens to
-        # start with a token like ``FINISHED``. An empty tail (label
-        # exactly matches buffer) is ambiguous while streaming — keep
-        # buffering until the next chunk reveals a separator or a
-        # continuation char. At stream end (``final=True``), accept it.
+
+
         if stripped.startswith(label):
             tail = stripped[len(label) :]
             if tail and tail[0] in _LABEL_SEPARATOR_CHARS:
@@ -137,13 +130,12 @@ def recover_finished_label(
         if match is None:
             continue
         after = match.group("after")
-        # ``SECTIONAL`` must not match ``SECTION``; require end, a separator,
-        # or a backtick immediately after the token.
+
+
         if after and after[0] not in boundary:
             continue
-        # Drop a same-line closing fence of any length (unclosed = none;
-        # over-wide / mismatched = extra ticks). A code fence on the *next*
-        # line is body text and must stay.
+
+
         after = re.sub(r"^[ \t]*`+", "", after, count=1)
         return label, after.lstrip(_LABEL_SEPARATOR_CHARS)
     return None

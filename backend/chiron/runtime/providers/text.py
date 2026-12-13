@@ -23,14 +23,10 @@ from __future__ import annotations
 import re
 import unicodedata
 
-# Manifest lines are one-per-tool and always-on; the full description still
-# reaches the model with the schema once the tool is actually loaded.
+
 MANIFEST_DESCRIPTION_MAX_CHARS = 180
 
-#: A CLI app's own usage guide is genuinely a document, and it only reaches the
-#: model after ``load_tools`` — but it is still third-party text sitting in a
-#: schema, so it is capped. Enough for a real command reference, not enough to
-#: be a place to hide a wall of injected prose.
+
 DOCUMENT_MAX_CHARS = 6_000
 
 _WHITESPACE_RUN_RE = re.compile(r"\s+")
@@ -47,8 +43,8 @@ def sanitize_provider_text(text: str, *, max_chars: int | None = None) -> str:
     """
     if not text:
         return ""
-    # Whitespace first: newlines and tabs are themselves control characters, so
-    # dropping them before collapsing would fuse the words on either side.
+
+
     cleaned = _WHITESPACE_RUN_RE.sub(" ", str(text))
     cleaned = "".join(char for char in cleaned if unicodedata.category(char) not in {"Cc", "Cf"})
     cleaned = _WHITESPACE_RUN_RE.sub(" ", cleaned).strip()

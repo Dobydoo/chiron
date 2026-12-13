@@ -67,7 +67,7 @@ class TurnUsage:
 
 
 current_usage: ContextVar[TurnUsage | None] = ContextVar("llm_turn_usage", default=None)
-# Prevent native adapter and factory instrumentation from counting the same call twice.
+
 measurement_active: ContextVar[bool] = ContextVar("llm_measurement_active", default=False)
 
 
@@ -90,7 +90,7 @@ class CallMeasurement:
         self.first: float | None = None
         self.last: float | None = None
         self.output_chars = 0
-        # Estimate only when the API does not report usage; never persist message text.
+
         self.estimated_prompt_tokens = estimate_prompt_tokens(messages) if self.enabled else 0
         self.usage: Any = None
         self.finished = False
@@ -139,7 +139,7 @@ class CallMeasurement:
             }
             counts["total_tokens"] = sum(counts.values())
         duration = time.perf_counter() - self.started
-        # Use last model delta, excluding usage-only trailers and UI rendering.
+
         generation = self.last - self.first if self.first is not None and self.last else 0
         record = {
             "call_id": self.call_id,

@@ -68,14 +68,14 @@ async def reason(
     from chiron.services.llm import stream as llm_stream
     from chiron.services.llm.config import get_llm_config
 
-    # ---- resolve LLM config ------------------------------------------------
+
     try:
         llm_cfg = get_llm_config()
         api_key = api_key or llm_cfg.api_key
         base_url = base_url or llm_cfg.base_url
         model = model or llm_cfg.model
     except ValueError:
-        pass  # caller must supply explicitly
+        pass
 
     if not model:
         raise ValueError("No model configured for reason tool")
@@ -86,14 +86,14 @@ async def reason(
     if temperature is None:
         temperature = agent_params.get("temperature", 0.0)
 
-    # ---- build user prompt --------------------------------------------------
+
     parts: list[str] = []
     if context:
         parts.append(f"## Context\n{context}")
     parts.append(f"## Reasoning Focus\n{query}")
     user_prompt = "\n\n".join(parts)
 
-    # ---- call LLM -----------------------------------------------------------
+
     kwargs: dict[str, Any] = {"temperature": temperature}
     if max_tokens:
         kwargs.update(get_token_limit_kwargs(model, max_tokens))

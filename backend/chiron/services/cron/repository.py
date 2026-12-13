@@ -49,9 +49,8 @@ class SQLiteCronRepository:
     def _migration_lock(self):
         self._migration_lock_path.parent.mkdir(parents=True, exist_ok=True)
         with self._migration_lock_path.open("a+b") as handle:
-            # ``fcntl`` is unavailable on Windows. Keep the migration lock
-            # process-safe on both platforms and import the OS-specific
-            # module lazily so merely importing the cron service is portable.
+
+
             handle.seek(0, 2)
             if handle.tell() == 0:
                 handle.write(b"\0")

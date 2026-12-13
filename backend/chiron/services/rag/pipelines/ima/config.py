@@ -25,10 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional
 
-# IMA exposes exactly one retrieval call (``search_knowledge``) with no mode
-# knob, so a KB bound to this engine has no per-KB search mode to pick. The
-# empty tuple keeps the shared provider-mode plumbing happy while telling the
-# UI there is nothing to offer.
+
 SUPPORTED_MODES: tuple[str, ...] = ()
 DEFAULT_MODE = ""
 

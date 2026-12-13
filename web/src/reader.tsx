@@ -71,14 +71,12 @@ function TextView({ fileId }: { fileId: string }) {
   return <pre style={{ padding: 18, fontSize: 13.5, lineHeight: 1.65, whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0 }}>{text}</pre>
 }
 
-// ── PDF book reader: two-page spread with a flipping sheet ────────────────
-
 function PdfBook({ fileId }: { fileId: string }) {
   const { t } = useT()
   const [signing, setSigning] = useState(false)
   const [doc, setDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null)
   const [numPages, setNumPages] = useState(0)
-  const [page, setPage] = useState(1) // left page of the spread (odd), or the single page
+  const [page, setPage] = useState(1)
   const [spread, setSpread] = useState(true)
   const [err, setErr] = useState('')
   const [flipping, setFlipping] = useState(false)
@@ -87,14 +85,9 @@ function PdfBook({ fileId }: { fileId: string }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   const saveTimer = useRef<number | undefined>(undefined)
-  // Deterministic spread geometry: the stage size is measured and the
-  // page aspects come from pdf.js viewports, so the white spread box
-  // and both page slots get EXPLICIT pixel sizes. Image bitmaps fill
-  // their slots; a bitmap that is still decoding can never change the
-  // layout (the old flex + intrinsic-size sizing made the white box
-  // jump width mid-flip and letterbox pages whose bitmap was late).
+
   const [stage, setStage] = useState({ w: 0, h: 0 })
-  const [pageAspect, setPageAspect] = useState(0.707) // A4 until measured
+  const [pageAspect, setPageAspect] = useState(0.707)
   const aspectsRef = useRef(new Map<number, number>())
   const geometryRef = useRef({ leftW: 0, rightW: 0, pageH: 0 })
 
@@ -112,7 +105,7 @@ function PdfBook({ fileId }: { fileId: string }) {
             setPageAspect(vp.width / vp.height)
             aspectsRef.current.set(1, vp.width / vp.height)
           }
-        } catch { /* keep the default aspect */ }
+        } catch {  }
         setDoc(pdf); setNumPages(pdf.numPages)
         const positions = await getReadingPositions()
         const saved = positions[fileId]?.page
@@ -124,10 +117,6 @@ function PdfBook({ fileId }: { fileId: string }) {
     return () => { cancelled = true }
   }, [fileId])
 
-  // The wrap only exists after the doc loads (the loading state
-  // renders instead), so this effect must re-run when doc arrives —
-  // with empty deps the observer would never attach and the stage
-  // would stay unmeasured (no spread rendered at all).
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
@@ -157,7 +146,6 @@ function PdfBook({ fileId }: { fileId: string }) {
     return url
   }, [doc])
 
-  // Pre-render the visible spread.
   useEffect(() => {
     if (!doc) return
     let live = true
@@ -185,7 +173,7 @@ function PdfBook({ fileId }: { fileId: string }) {
     if (target < 1 || target > numPages) return
     const sheet = sheetRef.current
     if (!sheet) { setPage(target); return }
-    // Prepare bitmaps.
+
     const front = dir === 1 ? await renderPage(spread ? page + 1 : page) : await renderPage(page)
     const back = dir === 1 ? await renderPage(target) : await renderPage(spread ? target + 1 : target)
     if (spread && dir === 1) await renderPage(target + 1)
@@ -195,9 +183,7 @@ function PdfBook({ fileId }: { fileId: string }) {
     frontEl.style.backgroundImage = `url(${front})`
     backEl.style.backgroundImage = `url(${back})`
     sheet.style.display = 'block'
-    // The sheet lives inside the spread box and covers exactly the
-    // turning page's slot (pixel geometry, same numbers the layout
-    // used), so it aligns with the printed page from the first frame.
+
     const g = geometryRef.current
     if (spread) {
       sheet.style.left = `${dir === 1 ? g.leftW : 0}px`
@@ -207,8 +193,7 @@ function PdfBook({ fileId }: { fileId: string }) {
     }
     sheet.style.transformOrigin = dir === 1 ? 'left center' : 'right center'
     setFlipping(true)
-    // Reveal the destination spread underneath right away; the sheet covers
-    // the turning half until it lands.
+
     setPage(target)
     const anim = sheet.animate(
       [{ transform: 'rotateY(0deg)' }, { transform: `rotateY(${dir === 1 ? -180 : 180}deg)` }],
@@ -226,11 +211,6 @@ function PdfBook({ fileId }: { fileId: string }) {
   const left = img(page)
   const right = spread ? img(page + 1) : ''
 
-  // Explicit spread geometry (see the note at the state declarations):
-  // page height fills the stage; widths come from the page aspects;
-  // if the pair would overflow the stage width, everything scales
-  // down proportionally. The box is exactly leftW + rightW wide from
-  // the first frame, bitmap or no bitmap.
   const PAD_X = 10, PAD_Y = 14
   const availW = Math.max(0, stage.w - PAD_X * 2)
   const availH = Math.max(0, stage.h - PAD_Y * 2)
@@ -263,9 +243,9 @@ function PdfBook({ fileId }: { fileId: string }) {
                   {right && <img src={right} alt={t('reader.pageAlt', { n: page + 1 })} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', background: '#fff' }} draggable={false} />}
                 </div>
               )}
-              {/* flipping sheet: a direct child of the spread box so the
-                  box's perspective applies and its pixel geometry is
-                  the turning page's slot exactly. */}
+              {
+
+}
               <div ref={sheetRef} style={{ display: 'none', position: 'absolute', top: 0, bottom: 0, transformStyle: 'preserve-3d', zIndex: 5, pointerEvents: 'none' }}>
                 <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden' }} />
                 <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }} />
@@ -273,7 +253,7 @@ function PdfBook({ fileId }: { fileId: string }) {
             </div>
           )}
         </div>
-        {/* tap zones */}
+        {}
         <button aria-label={t('reader.prev')} onClick={() => void flip(-1)} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '26%', background: 'transparent', border: 'none', cursor: 'w-resize', zIndex: 6 }} />
         <button aria-label={t('reader.next')} onClick={() => void flip(1)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '26%', background: 'transparent', border: 'none', cursor: 'e-resize', zIndex: 6 }} />
       </div>
@@ -295,13 +275,7 @@ function PdfBook({ fileId }: { fileId: string }) {
   )
 }
 
-// ── Visual signature studio ─────────────────────────────────────────────
-// Draw or upload a signature, place it on a chosen page (drag + resize),
-// and save a signed COPY to the Library. Saving a stored signature and
-// applying one both sit behind the re-verification gate (privacy PIN,
 // or the account password when no PIN is set): the backend mints a
-// 5-minute signing grant after a successful verify, and this studio
-// asks for it before any signature action runs.
 
 type SignAction = 'save' | 'apply' | 'stored'
 
@@ -313,7 +287,7 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
   onClose: () => void
 }) {
   const { t, lang } = useT()
-  const [sig, setSig] = useState('') // data URL (draw/upload) or object URL (stored)
+  const [sig, setSig] = useState('')
   const [sigSource, setSigSource] = useState<'draw' | 'upload' | 'stored'>('draw')
   const [aspect, setAspect] = useState(0.4)
   const [pageNo, setPageNo] = useState(initialPage)
@@ -349,7 +323,6 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
     im.src = url
   }
 
-  // ── draw pad ──
   const padPos = (e: React.PointerEvent) => {
     const canvas = padRef.current!
     const rect = canvas.getBoundingClientRect()
@@ -395,7 +368,6 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
     reader.readAsDataURL(f)
   }
 
-  // ── verification gate ──
   const runAction = async (action: SignAction) => {
     setBusy(true); setErr('')
     try {
@@ -448,7 +420,6 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
     } finally { setVerifyBusy(false) }
   }
 
-  // ── drag / resize the placed signature ──
   const overlayDown = (e: React.PointerEvent, kind: 'move' | 'resize') => {
     e.preventDefault(); e.stopPropagation()
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
@@ -561,8 +532,6 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
     </div>
   )
 }
-
-// ── EPUB reader (epubjs paginated, tap/swipe, CFI position) ───────────────
 
 interface EpubRendition {
   display: (target?: string) => Promise<void>

@@ -2,7 +2,6 @@
 import { tr, type Lang } from './i18n'
 import type { UiPrefs } from './ui'
 // Auth is cookie-based (HttpOnly JWT set by the server), so every call uses
-// credentials: 'include' and never touches the token directly.
 
 export interface AuthStatus {
   enabled: boolean
@@ -77,8 +76,6 @@ export async function saveHermesChoice(connect: boolean): Promise<void> {
   }).catch(() => undefined)
 }
 
-// ── First-run setup wizard ─────────────────────────────────────────────
-
 export interface SetupStatus {
   setup_needed: boolean
   auth_enabled: boolean
@@ -122,7 +119,6 @@ export interface SetupCompletePayload {
   model: string
 }
 
-/** Creates the first account + provider and sets the session cookie. */
 export async function completeSetup(p: SetupCompletePayload): Promise<void> {
   const r = await req('/api/chiron/setup/complete', {
     method: 'POST',
@@ -141,8 +137,6 @@ export async function completeSetup(p: SetupCompletePayload): Promise<void> {
     throw new Error(d.detail || tr('api.setupFail'))
   }
 }
-
-// ── Telemetry consent (admin only; wizard pre-checked, old installs off) ──
 
 export interface TelemetryCrash {
   id: string
@@ -176,7 +170,6 @@ export async function setTelemetry(enabled: boolean): Promise<TelemetryState> {
   return r.json()
 }
 
-/** Sends one pending crash report the admin just approved. */
 export async function sendTelemetryCrash(id: string): Promise<TelemetryState> {
   const r = await req(`/api/chiron/telemetry/crash/${encodeURIComponent(id)}/send`, {
     method: 'POST',
@@ -193,14 +186,12 @@ export async function discardTelemetryCrash(id: string): Promise<TelemetryState>
   return r.json()
 }
 
-// ── Library (upstream file library + Chiron folder meta) ─────────────────
-
 export interface LibraryEntry {
   id: string
   filename: string
   mime_type: string
   size_bytes: number
-  /** Epoch SECONDS (float) from the file store — not milliseconds. */
+
   created_at: number
   deleted_at: string | null
 }
@@ -212,9 +203,7 @@ export async function listLibrary(limit = 200, scope?: 'library' | 'gallery'): P
 }
 
 export async function uploadLibrary(file: File): Promise<LibraryEntry> {
-  // Chiron endpoint, not the upstream one: the upload ingests through
-  // the shared storage layer (R2 when configured, local disk
-  // otherwise) and mirrors into the 'library' KB server-side.
+
   const fd = new FormData()
   fd.append('file', file)
   const r = await req('/api/chiron/library/upload', { method: 'POST', body: fd })
@@ -223,8 +212,7 @@ export async function uploadLibrary(file: File): Promise<LibraryEntry> {
 }
 
 export async function deleteLibrary(id: string): Promise<void> {
-  // Chiron endpoint, not the upstream DELETE: it also removes the
-  // mirrored document from the 'library' knowledge base.
+
   const r = await req(`/api/chiron/library/${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (!r.ok) throw new Error(tr('api.delete'))
 }
@@ -255,18 +243,10 @@ export async function purgeLibraryFile(id: string): Promise<void> {
   if (!r.ok) throw new Error(tr('api.sessionPurge'))
 }
 
-// All document reads go through the Chiron content endpoint: it
-// serves local files directly and Range-relays R2-placed documents,
-// so the Reader, Gallery and download links work for both.
 export const libraryDownloadUrl = (id: string) => `/api/chiron/library/${encodeURIComponent(id)}/content`
 
-// Cover thumbnail: source art when stored, else the locally rendered
-// first-page / EPUB-cover thumbnail (generated + cached server-side
-// on first request). 404 means "no cover" — the UI falls back to a
 // generated title/author cover.
 export const libraryCoverUrl = (id: string) => `/api/chiron/library/${encodeURIComponent(id)}/cover`
-
-// ── Storage & Cache (admin): usage stats + backups ──────────────────────
 
 export interface StorageStats {
   measuredAt: number
@@ -280,8 +260,7 @@ export interface StorageStats {
     measuredAt: number
   }
   backup: { lastAt: number | null; count: number }
-  // Durable local files not yet moved to cloud storage (only reported
-  // when cloud storage is configured; null otherwise).
+
   localPending?: { files: number; bytes: number; media: number; docs: number } | null
 }
 
@@ -349,8 +328,6 @@ export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
   })
 }
 
-// ── OpenAlex journal search + reference metadata ─────────────────────────
-
 export interface RefMeta {
   source: string
   openalex_id: string
@@ -363,7 +340,7 @@ export interface RefMeta {
   issue: string
   pages: string
   note: boolean
-  /** Source cover art, or the local cover-thumbnail URL. */
+
   cover_url?: string
   book_key?: string
   publisher?: string
@@ -429,9 +406,9 @@ export function downloadOpenAlex(openalexId: string): Promise<OpenAlexIngestResu
 export interface OADownload {
   id: string
   title: string
-  /** Bytes received so far (server-side, real). */
+
   received: number
-  /** Total bytes when the source sent a Content-Length, else null. */
+
   total: number | null
   status: 'downloading' | 'done' | 'failed'
   error?: string
@@ -454,8 +431,6 @@ export async function getLibraryRefs(): Promise<Record<string, RefMeta>> {
   const d = await r.json()
   return (d.refs ?? {}) as Record<string, RefMeta>
 }
-
-// ── Free book search (Project Gutenberg + Open Library) ──────────────────
 
 export interface BookResult {
   source: string
@@ -516,8 +491,6 @@ export async function getBookDownloads(): Promise<OADownload[]> {
   return (d.downloads ?? []) as OADownload[]
 }
 
-// ── Knowledge base (the user's library KB) ────────────────────────────────
-
 export async function ensureLibraryKb(): Promise<void> {
   const r = await req('/api/knowledge-bases/library/files')
   if (r.ok) return
@@ -533,8 +506,6 @@ export async function uploadToLibraryKb(file: File): Promise<void> {
   const r = await req('/api/knowledge-bases/library/upload', { method: 'POST', body: fd })
   if (!r.ok) throw new Error(tr('api.kbSync'))
 }
-
-// ── Reading positions ─────────────────────────────────────────────────────
 
 export interface ReadingPos {
   page?: number | null
@@ -556,11 +527,9 @@ export async function saveReadingPosition(fileId: string, pos: ReadingPos): Prom
   }).catch(() => undefined)
 }
 
-// ---- Calendar (upstream /api/calendar; reminders are native: minutes-before) ----
-
 export interface CalCalendar {
   id: string
-  name: string // "" for the default calendar
+  name: string
   color: string
   visible: boolean
   position: number
@@ -577,15 +546,15 @@ export interface CalOccurrence {
   notes: string
   location: string
   all_day: boolean
-  start: string // timed: UTC instant; all-day: YYYY-MM-DD
-  end: string // all-day end is exclusive
+  start: string
+  end: string
   tzid: string
   rrule: string | null
-  reminders: number[] // minutes before start
+  reminders: number[]
   color: string | null
-  source: string // "user" | "import" (synced rows are read-only)
-  external_id: string | null // the event's id at its source, when synced
-  reminder_times: string[] // absolute instants computed by the server
+  source: string
+  external_id: string | null
+  reminder_times: string[]
 }
 
 export interface CalEventInput {
@@ -651,8 +620,6 @@ export async function deleteEvent(eventId: string): Promise<string | null> {
 export async function undoCalendar(token: string): Promise<void> {
   await calReq(`/api/calendar/undo/${encodeURIComponent(token)}`, { method: 'POST' })
 }
-
-// ── Tugas & Latihan (Chiron tasks over the question notebook + practice) ──
 
 export interface ChironTask {
   id: string
@@ -839,12 +806,6 @@ export async function controlReviewQuestion(
   await taskReq(`/api/chiron/tasks/review-queue/${entryId}/control`, taskJson('POST', { action, days }))
 }
 
-// ── Study Plan (jadwal belajar per tema + review mengikuti rencana) ──
-// The plan is the schedule the learner sets (or agrees with the agent
-// in chat); review questions are billed on the days their theme is
-// scheduled, everything else waits its turn. Email reminders are
-// opt-in and off by default.
-
 export interface StudyPlanReminders {
   in_app: boolean
   calendar: boolean
@@ -859,14 +820,14 @@ export interface StudyPlan {
   level: string | null
   goal_type: string | null
   goal_text: string
-  weekdays: number[] // 0 = Monday .. 6 = Sunday
-  time: string // 'HH:MM'
+  weekdays: number[]
+  time: string
   timezone: string
-  count: number | null // null = agent decides
+  count: number | null
   count_source: string
   reminders: StudyPlanReminders
   active: boolean
-  source: string // 'manual' | 'agent' | ...
+  source: string
   created_at: number | string
   updated_at: number | string
 }
@@ -883,7 +844,7 @@ export interface StudySession {
   level: string | null
   goal_text: string
   scheduled_at: number | string
-  scheduled_date: string // YYYY-MM-DD in the plan timezone
+  scheduled_date: string
   status: StudySessionStatus
   misses: number
   task_id: string | null
@@ -981,7 +942,6 @@ export async function prepareStudySession(
   }
 }
 
-// Upstream practice engine: objective check + SM-2 self-rating review.
 export async function practiceCheck(entryId: number, answer: string): Promise<{ correct: boolean | null }> {
   return taskReq(`/api/question-notebook/practice/questions/${entryId}/check`, taskJson('POST', { answer }))
 }
@@ -996,8 +956,6 @@ export interface PracticeAnalytics {
   totals: { questions: number; mistakes: number; reviews: number }
   daily: Array<{ date: string; questions: number; mistakes: number; reviews: number }>
 }
-
-// ── Document tools + signature (server-side conversions) ────────────────
 
 export interface DocToolCreated { id: string; filename: string; mime_type: string; size_bytes: number }
 
@@ -1053,8 +1011,7 @@ export async function convertNoteToPdf(noteId: string, lang: string): Promise<Do
 }
 
 // Signature gate: verify (PIN or account password) mints a 5-minute
-// signing grant; saving/using a stored signature and applying a
-// signature all require it.
+
 export interface SignatureStatus { pin_set: boolean; has_signature: boolean; verified: boolean }
 
 export async function getSignatureStatus(): Promise<SignatureStatus> {
@@ -1195,10 +1152,7 @@ export async function getSessionAnalysis(payload: SessionAnalysisPayload): Promi
   return taskReq('/api/chiron/tasks/session-analysis', taskJson('POST', payload))
 }
 
-// ── Voice practice (listening/speaking), streak, import, export ─────
 // Listening plays real licensed recordings stored on the instance
-// (never TTS). Speaking transcription uses the admin catalog STT
-// when configured; otherwise the learner types the answer.
 
 export interface VoiceStatus {
   listening: { mode: string; note: string }
@@ -1369,8 +1323,6 @@ export async function downloadPracticeExport(
   window.setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
 
-// ---------- Sample data (admin test tools) ----------
-
 export interface SeedStatus {
   exists: boolean
   created_at?: number
@@ -1389,8 +1341,6 @@ export async function cleanupSeedData(): Promise<{ cleaned: boolean; removed?: R
   return taskReq('/api/chiron/seed/cleanup', taskJson('POST', {}))
 }
 
-// ── Profile + user administration ─────────────────────────────────────────
-
 export interface ProfileInfo {
   id: string
   username: string
@@ -1401,8 +1351,6 @@ export interface ProfileInfo {
   preset: string
 }
 
-// What the workspace shows for a person: their display name ("Nama")
-// when one is set, otherwise the login username.
 export function namaTampil(u: { username: string; display_name?: string }): string {
   return u.display_name?.trim() || u.username
 }
@@ -1435,8 +1383,7 @@ async function userAdminReq(path: string, init: RequestInit, fallback: string): 
   const r = await req(path, init)
   if (!r.ok) {
     const d = await r.json().catch(() => ({})) as { detail?: unknown }
-    // FastAPI validation failures carry an array of {msg} objects instead
-    // of a plain detail string; surface those messages when present.
+
     const msg = typeof d.detail === 'string'
       ? d.detail
       : Array.isArray(d.detail)
@@ -1505,21 +1452,18 @@ export async function setOwnDisplayName(displayName: string): Promise<ProfileInf
   return r.json()
 }
 
-// ── Chat sessions (conversation history) ──────────────────────────────────
-
 export interface SessionSummary {
   id: string
   title: string | null
-  // The store returns epoch-seconds floats; ISO strings also tolerated.
+
   created_at: string | number
   updated_at: string | number
   message_count: number
-  // Organization flags live in the row's preferences object upstream;
-  // a few surfaces also mirror them at the top level, so read both.
+
   pinned?: boolean
   archived?: boolean
   preferences?: { pinned?: boolean; archived?: boolean }
-  // Present on recycle-bin rows (epoch seconds, like the other stamps).
+
   deleted_at?: string | number | null
 }
 
@@ -1542,9 +1486,7 @@ export interface SessionMessage {
   id?: number
   created_at?: number | string | null
   attachments?: { type?: string; filename?: string; mime_type?: string; url?: string }[]
-  // Trace preview the store attaches to assistant rows: terminal + tool
-  // + approval-card events, enough to rebuild the activity timeline and
-  // any host-exec approval card after a reload.
+
   events?: SessionEvent[]
   trace?: { started_at?: number; ended_at?: number }
 }
@@ -1556,10 +1498,6 @@ export async function listSessions(limit = 200, offset = 0): Promise<SessionSumm
   return (d.sessions ?? []) as SessionSummary[]
 }
 
-// Every session summary, paged through the backend cap. The sidebar
-// derives the visible list and the archived count from this set, so a
-// single capped page made the archived count stick at the page size:
-// deleting an archived chat just pulled the next one into the window.
 export async function listAllSessions(): Promise<SessionSummary[]> {
   const page = 200
   const all: SessionSummary[] = []
@@ -1578,9 +1516,6 @@ export async function getSession(sessionId: string): Promise<{ messages: Session
   return { messages: (d.messages ?? []) as SessionMessage[] }
 }
 
-// Pin/archive live on the organization sub-resource (the plain PATCH on
-// /api/sessions/{id} only renames). DELETE is a soft delete: the session
-// lands in the recycle bin and can be restored from the data.
 export async function patchSessionOrganization(
   sessionId: string,
   changes: { pinned?: boolean; archived?: boolean },
@@ -1598,9 +1533,6 @@ export async function deleteSession(sessionId: string): Promise<void> {
   if (!r.ok) throw new Error(tr('api.sessionDelete'))
 }
 
-// Manual history compaction (the history-budget card's action): folds
-// every exchange but the newest into the stored summary so the next
-// turn fits the model's context plan. Stored messages are untouched.
 export async function compactSession(
   sessionId: string,
   language: string,
@@ -1613,8 +1545,6 @@ export async function compactSession(
   if (!r.ok) throw new Error(tr('api.sessionPatch'))
   return (await r.json()) as { compacted: boolean; method?: string; messages_folded?: number }
 }
-
-// ── Recycle bin (soft-deleted sessions) ───────────────────────────────────
 
 export async function listRecycleBin(limit = 50): Promise<SessionSummary[]> {
   const r = await req(`/api/sessions/recycle-bin?limit=${limit}`)
@@ -1632,8 +1562,6 @@ export async function purgeSession(sessionId: string): Promise<void> {
   const r = await req(`/api/sessions/${encodeURIComponent(sessionId)}/purge`, { method: 'DELETE' })
   if (!r.ok) throw new Error(tr('api.sessionPurge'))
 }
-
-// ── Notes (per-user sidecar: /api/chiron/notes) ───────────────────────────
 
 export interface NoteItem {
   id: string
@@ -1695,8 +1623,6 @@ export async function purgeNote(id: string): Promise<void> {
   if (!r.ok) throw new Error(tr('api.sessionPurge'))
 }
 
-// ── Settings catalog (model profiles) ─────────────────────────────────────
-
 export interface SettingsCatalog {
   version: number
   connections: Array<Record<string, unknown>>
@@ -1727,9 +1653,6 @@ export async function putCatalog(catalog: SettingsCatalog): Promise<void> {
 
 export type ThinkingLevel = 'auto' | 'low' | 'medium' | 'high'
 
-// The pipeline resolves reasoning_effort from the ACTIVE MODEL entry of
-// the ACTIVE PROFILE (provider_runtime), so that is exactly where the
-// Chat thinking-level selector reads and writes it.
 function activeModelEntry(
   catalog: SettingsCatalog,
   svcName: string,
@@ -1748,10 +1671,6 @@ export function readThinkingLevel(catalog: SettingsCatalog): ThinkingLevel {
   return v === 'low' || v === 'medium' || v === 'high' ? v : 'auto'
 }
 
-// Mutates the catalog in place: set (or clear, for 'auto') reasoning_effort
-// on the active model entry of the llm + task services — the same profile
-// pair Settings writes — leaving every other field byte-identical,
-// including masked "***" api keys the server resolves back on save.
 export function writeThinkingLevel(catalog: SettingsCatalog, level: ThinkingLevel): void {
   for (const svcName of ['llm', 'task']) {
     const m = activeModelEntry(catalog, svcName)
@@ -1761,7 +1680,6 @@ export function writeThinkingLevel(catalog: SettingsCatalog, level: ThinkingLeve
   }
 }
 
-// ── Cloud storage config (admin-only: /api/chiron/storage/config) ──────
 export interface StorageConfigInfo {
   configured: boolean
   mode: 'r2' | 'local'
@@ -1809,13 +1727,6 @@ export async function storageConfigTest(body: {
   return (await r.json()) as { ok: boolean; detail: string }
 }
 
-
-// ── Appearance (per-user display preferences, server copy) ──────────────
-// The server-side home of the display preferences (theme, UI prefs,
-// interface language) in the per-user preferences.json. localStorage
-// stays the fast cache; prefsync.ts reconciles from here so the
-// settings follow the account across devices. Any field may be absent
-// (account that never saved, or a partial record).
 export interface ServerAppearance {
   theme?: 'light' | 'dark'
   lang?: Lang
@@ -1829,12 +1740,6 @@ export async function getServerAppearance(): Promise<ServerAppearance | null> {
   return d.appearance ?? null
 }
 
-// ── First-run UI tour state (per user, server copy) ────────────────────
-// The server marks brand-new accounts "pending" at creation time (setup
-// wizard, bootstrap register, admin provisioning); accounts that predate
-// the tour read back "none" and are never auto-shown it. Closing the
-// tour writes done/skipped here so it survives refresh, restart, and
-// device changes. See chiron_prefs.py.
 export type TourState = 'pending' | 'done' | 'skipped' | 'none'
 
 export interface TourInfo { state: TourState; pendingId: string | null }
@@ -1866,4 +1771,45 @@ export async function putServerAppearance(app: ServerAppearance): Promise<void> 
     body: JSON.stringify(app),
   })
   if (!r.ok) throw new Error(tr('api.statusFail'))
+}
+
+export interface UpdateInfo {
+  mode: 'server' | 'desktop' | 'docker'
+  current: { version: string; build: string }
+  latest: {
+    version: string; build: string; name: string | null
+    published_at: string | null; url: string | null
+    changelog_version: string; changelog_rebuild: string
+  }
+  update_available: boolean
+  update_kind: 'version' | 'rebuild' | null
+  last_backup: { name: string; size: number; at: string } | null
+  state: { running: boolean; step: string; progress: number; error: string; done: boolean }
+}
+
+export async function checkUpdate(version: string, build: string): Promise<UpdateInfo> {
+  const r = await req(`/api/chiron/update/check?version=${encodeURIComponent(version)}&build=${encodeURIComponent(build)}`)
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || tr('update.checkFail'))
+  return r.json()
+}
+
+export async function updateStatus(): Promise<{ state: UpdateInfo['state']; last_backup: UpdateInfo['last_backup'] }> {
+  const r = await req('/api/chiron/update/status')
+  if (!r.ok) throw new Error(tr('update.checkFail'))
+  return r.json()
+}
+
+export async function applyUpdate(): Promise<{ ok: boolean; manual?: boolean; commands?: string[]; note?: string }> {
+  const r = await req('/api/chiron/update/apply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  })
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || tr('update.fail'))
+  return r.json()
+}
+
+export async function backupDataNow(): Promise<{ backup: { name: string; size: number; at: string }; download: string }> {
+  const r = await req('/api/chiron/update/backup', { method: 'POST' })
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || tr('update.backupFail'))
+  return r.json()
 }

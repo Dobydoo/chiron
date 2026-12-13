@@ -15,8 +15,8 @@ class TurnEngine:
         self.capability_registry = capability_registry
 
     async def execute(self, context: UnifiedContext) -> AsyncIterator[StreamEvent]:
-        # Lazy loading avoids provider/plugin import side effects at process
-        # boot and leaves one stable patch point for tests and embedders.
+
+
         from chiron.runtime.memory_reclaim import interactive_memory_scope
         from chiron.runtime.orchestrator import ChatOrchestrator
 

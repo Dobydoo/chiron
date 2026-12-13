@@ -45,8 +45,8 @@ _MAX_HISTORY = 200
 
 @dataclass
 class RunEvent:
-    seq: int  # 0-based, monotonic per run
-    ts: str  # ISO-8601 UTC
+    seq: int
+    ts: str
     payload: dict[str, Any]
 
 
@@ -109,9 +109,6 @@ class RunBusyError(RuntimeError):
     """Raised when a (layer, key) already has an active run."""
 
 
-# ContextVar holds the current Run for handlers running inside the task.
-# Mode code uses :func:`emit` indirectly via ``modes._runtime.emit``;
-# we install our own on_event that pushes into the active run too.
 _current_run: ContextVar[Run | None] = ContextVar("memory_run", default=None)
 
 
@@ -123,11 +120,10 @@ class RunManager:
 
     def __init__(self) -> None:
         self._runs: dict[str, Run] = {}
-        self._order: list[str] = []  # FIFO for eviction
+        self._order: list[str] = []
         self._active: dict[tuple[str, str], str] = {}
         self._lock = asyncio.Lock()
 
-    # ── Lookup ─────────────────────────────────────────────────────────
 
     def get(self, run_id: str) -> Run | None:
         return self._runs.get(run_id)
@@ -152,7 +148,6 @@ class RunManager:
             out.append(run)
         return out
 
-    # ── Start ──────────────────────────────────────────────────────────
 
     async def start(
         self,
@@ -234,13 +229,12 @@ class RunManager:
             },
         )
 
-    # ── Event subscription ─────────────────────────────────────────────
 
     async def wait_for_events(self, run: Run, *, since: int) -> list[RunEvent]:
         """Return events since cursor; block until new ones arrive or done."""
         if since < 0:
             since = 0
-        # Fast path: events already buffered past cursor.
+
         buffered = [event for event in run.events if event.seq >= since]
         if buffered:
             return buffered
@@ -257,7 +251,6 @@ class RunManager:
                 pass
         return [event for event in run.events if event.seq >= since]
 
-    # ── Drive ──────────────────────────────────────────────────────────
 
     async def _drive(
         self,
@@ -295,7 +288,7 @@ class RunManager:
             run.ended_at = _now_iso()
             await self._emit(run, {"stage": "run_ended", "status": run.status})
             self._active.pop((run.layer, run.key), None)
-            # Wake any remaining waiters so they observe the terminal state.
+
             for w in list(run._waiters):
                 w.set()
             _current_run.reset(token)
@@ -305,8 +298,8 @@ class RunManager:
         run._next_seq += 1
         run.events.append(event)
         if len(run.events) > _MAX_EVENTS_PER_RUN:
-            # Cursors are absolute. Never renumber retained events: a client
-            # may reconnect with a cursor issued before this ring wrapped.
+
+
             run.events.pop(0)
         for w in list(run._waiters):
             w.set()
@@ -317,7 +310,7 @@ class RunManager:
             old = self._order.pop(0)
             run = self._runs.pop(old, None)
             if run is not None and run.active:
-                # Active runs are protected from eviction.
+
                 self._runs[old] = run
                 self._order.insert(0, old)
                 return

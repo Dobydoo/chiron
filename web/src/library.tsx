@@ -33,8 +33,6 @@ function kindOf(e: LibraryEntry, t: TFunc): string {
   return ext.slice(0, 6)
 }
 
-// Numbered pagination model: all pages when few, otherwise the first,
-// the last, and a window around the current page, with gaps marked.
 function pageList(cur: number, total: number): (number | 'gap')[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
   const keep = new Set([1, total, cur - 1, cur, cur + 1])
@@ -47,27 +45,13 @@ function pageList(cur: number, total: number): (number | 'gap')[] {
   return out
 }
 
-// Stale-while-revalidate cache: the last successful Library payload
-// for this tab. Reopening Library renders it instantly and refreshes
-// in the background; a failed refresh keeps the stale list on screen
-// (with a retry banner) instead of blanking the window with
-// "failed to load".
 let libraryCache: {
   entries: LibraryEntry[]
   meta: LibraryMeta
   refs: Record<string, RefMeta>
 } | null = null
 
-
-// ── Book covers ───────────────────────────────────────────────────────────
-// One cover component for the file list, the grid, and both search
-// panels, so a book looks the same everywhere. Source order: the
-// stored cover_url (source art for Cari Buku, local thumbnail for
-// journals), then the local cover endpoint (renders + caches the
-// first PDF page / EPUB cover once), then a generated cover built
 // from the title and author. A broken image advances the chain
-// instead of leaving a hole in the row; every frame has a fixed
-// portrait size, so loading or failing never shifts the layout.
 
 const COVER_PALETTES: Array<[string, string, string]> = [
   ['#b0501e', '#7e3712', '#fdf3e7'],
@@ -160,9 +144,6 @@ function BookCover({ coverUrl, fallbackUrl, title, authors, kind, variant = 'sm'
   )
 }
 
-// Cover props for a Library file: stored source cover first, the
-// local thumbnail endpoint as fallback for PDFs/EPUBs (old downloads
-// and journal papers), the file itself for images.
 function entryCoverProps(e: LibraryEntry, ref: RefMeta | undefined, kind: string) {
   const name = e.filename.toLowerCase()
   const renderable = e.mime_type === 'application/pdf' || e.mime_type.includes('epub')
@@ -188,14 +169,11 @@ export function LibraryApp() {
   const [loading, setLoading] = useState(() => libraryCache === null)
   const [confirmDel, setConfirmDel] = useState<{ id: string; name: string } | null>(null)
   const [delBusy, setDelBusy] = useState(false)
-  // null = closed; otherwise the in-progress name for the new-folder
-  // dialog (the Chiron Dialog replaced the browser's window.prompt).
+
   const [folderName, setFolderName] = useState<string | null>(null)
   const [folderBusy, setFolderBusy] = useState(false)
   const [mode, setMode] = useState<'files' | 'journals' | 'books'>('files')
-  // Journal + book download progress (Job 9): the server reports real
-  // bytes while it streams each file; we poll while anything is
-  // active. Both registries share one panel, so fetches merge them.
+
   const [downloads, setDownloads] = useState<OADownload[]>([])
   const fetchDownloads = useCallback(async (): Promise<OADownload[]> => {
     const [oa, bk] = await Promise.all([getOpenAlexDownloads(), getBookDownloads()])
@@ -207,11 +185,7 @@ export function LibraryApp() {
   useEffect(() => {
     if (!dlWatch) return
     let alive = true
-    // The server only registers a download after it has fetched the
-    // work record (~a second in), so an early empty list must NOT
-    // stop the watch: stop only after a download was seen and has
-    // finished, or after 30 s with nothing active (the POST itself
-    // reports pre-registration failures via its own toast).
+
     const startedAt = Date.now()
     let sawDownloading = false
     const tick = async () => {
@@ -238,40 +212,33 @@ export function LibraryApp() {
   const [refs, setRefs] = useState<Record<string, RefMeta>>(() => libraryCache?.refs ?? {})
   const [citeMeta, setCiteMeta] = useState<CitationMeta | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  // Table state: checkbox selection + numbered pagination.
+
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set())
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [confirmBulk, setConfirmBulk] = useState(false)
   const [bulkBusy, setBulkBusy] = useState(false)
-  // Selection is a MODE, off by default: no checkbox column at all
-  // until the user presses "Select" under the folder title. Leaving
-  // the mode (toggle again, or after a bulk delete) clears the picks.
+
   const [selectMode, setSelectMode] = useState(false)
   const [view, setView] = useState<'list' | 'grid'>(() => {
     try { return localStorage.getItem('chiron-library-view') === 'grid' ? 'grid' : 'list' } catch { return 'list' }
   })
   const changeView = (v: 'list' | 'grid') => {
     setView(v)
-    try { localStorage.setItem('chiron-library-view', v) } catch { /* private mode */ }
+    try { localStorage.setItem('chiron-library-view', v) } catch {  }
   }
   const exitSelectMode = useCallback(() => { setSelectMode(false); setSel(new Set()) }, [])
-  // Column sorting: default Date added, newest first. Clicking a
-  // header toggles direction; a new column starts ascending.
+
   type SortKey = 'title' | 'author' | 'kind' | 'folder' | 'added' | 'size'
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'added', dir: -1 })
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }))
-  // Document tools: which conversion is running, and the tools panel.
+
   const [toolBusy, setToolBusy] = useState('')
   const [toolsPanel, setToolsPanel] = useState<{ mode: 'merge' | 'images' | 'split' | 'note'; fileId?: string } | null>(null)
 
   const refresh = useCallback(async () => {
-    // Each part settles on its own: a failed meta/refs request must
-    // not take the file list down with it (the old Promise.all made
-    // any single failure a full "failed to load"). The list itself
-    // gets one automatic retry, and whatever data is already on
-    // screen (stale cache or previous refresh) stays there.
+
     setLoading((v) => v || libraryCache === null)
     for (let attempt = 0; ; attempt++) {
       const [listR, metaR, refsR] = await Promise.allSettled([
@@ -309,8 +276,6 @@ export function LibraryApp() {
     return true
   })
 
-  // Sorting applies to the WHOLE current view, then pagination cuts
-  // its page out of the sorted list.
   const sortedVisible = [...visible].sort((a, b) => {
     const refA = refs[a.id]; const refB = refs[b.id]
     let cmp = 0
@@ -325,7 +290,6 @@ export function LibraryApp() {
     return cmp * sort.dir
   })
 
-  // A new folder view or search starts from page 1 with nothing picked.
   useEffect(() => { setPage(1); setSel(new Set()) }, [folder, q, pageSize, sort])
   const totalPages = Math.max(1, Math.ceil(sortedVisible.length / pageSize))
   useEffect(() => { if (page > totalPages) setPage(totalPages) }, [page, totalPages])
@@ -363,9 +327,7 @@ export function LibraryApp() {
       for (const f of Array.from(files)) {
         const entry = await uploadLibrary(f)
         if (folder !== '__all' && folder !== '__none') newMeta.assignments[entry.id] = folder
-        // The KB mirror happens server-side inside the upload ingest
-        // (same path as OpenAlex downloads), so Chat can learn from
-        // the document without a second client upload.
+
       }
       if (folder !== '__all' && folder !== '__none') await saveLibraryMeta(newMeta)
       await refresh()
@@ -410,7 +372,7 @@ export function LibraryApp() {
     try {
       await deleteLibrary(confirmDel.id)
       setConfirmDel(null)
-      // The file moved to the Trash window (soft delete); let it refresh.
+
       window.dispatchEvent(new CustomEvent('chiron-library-changed'))
       await refresh()
     } catch (ex) {
@@ -435,7 +397,6 @@ export function LibraryApp() {
 
   const stop = (e: React.MouseEvent) => e.stopPropagation()
 
-  // ── Document tools ────────────────────────────────────────────────
   const langCode = locale.startsWith('en') ? 'en' : 'id'
   const runTool = async (key: string, fn: () => Promise<{ filename: string } | Array<{ filename: string }>>) => {
     if (toolBusy) return
@@ -722,8 +683,8 @@ export function LibraryApp() {
                       options={[{ value: '', label: t('library.noFolder') }, ...meta.folders.map((f) => ({ value: f, label: f }))]}
                       onChange={(v) => void moveTo(e.id, v)} />
                   </span>
-                  {/* created_at arrives as epoch SECONDS; new Date(seconds)
-                      would land in January 1970 (the journal file's bug). */}
+                  {
+}
                   <span className="lib-tcell dim">{new Date(e.created_at > 1e12 ? e.created_at : e.created_at * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                   <span className="lib-tcell dim">{fmtSize(e.size_bytes)}</span>
                   <span className="lib-tcell lib-row-actions" onClick={stop}>
@@ -829,11 +790,6 @@ export function LibraryApp() {
   )
 }
 
-// ── Document tools panel ────────────────────────────────────────────────
-// Multi-file operations that do not fit a per-row menu: merge PDFs,
-// combine images into one PDF, split a PDF by page range, and export a
-// note to PDF. Every result lands in the Library as a NEW document.
-
 type ToolsMode = 'merge' | 'images' | 'split' | 'note'
 
 function DocToolsPanel({ entries, initial, langCode, busyKey, run, onClose }: {
@@ -905,8 +861,7 @@ function DocToolsPanel({ entries, initial, langCode, busyKey, run, onClose }: {
   )
 
   const labelStyle: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--muted)', margin: '12px 0 5px' }
-  // Product principle (Job 11): create/edit forms are centered Dialog
-  // popups, never side panels.
+
   return (
     <Dialog title={t('tools.title')} busy={busy}
       confirmLabel={busy ? t('tools.working') : t('tools.run')}
@@ -957,13 +912,6 @@ function DocToolsPanel({ entries, initial, langCode, busyKey, run, onClose }: {
   )
 }
 
-// ── OpenAlex journal search panel ────────────────────────────────────────
-// Search the OpenAlex catalog, download official open-access PDFs into
-// the Library, or save a reference note for closed works. Works already
-// in the Library are marked and never downloaded twice (the backend
-// dedupes as well; this is the visible state). Results render as a
-// table in the same visual language as the Files tab.
-
 function JournalPanel({ t, locale, onCite, onChanged, onOpen, onDownloadStart }: {
   t: TFunc
   locale: string
@@ -984,10 +932,6 @@ function JournalPanel({ t, locale, onCite, onChanged, onOpen, onDownloadStart }:
   const [jErr, setJErr] = useState('')
   const [acting, setActing] = useState<{ id: string; kind: 'dl' | 'ref' } | null>(null)
 
-  // The "open access only" checkbox filters the results ALREADY on
-  // screen, instantly, without a new search: the backend also filters
-  // when a search is run with the box ticked, but toggling it after a
-  // search must not make the user press Cari again.
   const shownResults = oaOnly ? results.filter((w) => w.is_oa) : results
 
   const runSearch = async (nextPage: number) => {
@@ -1166,13 +1110,6 @@ function JournalPanel({ t, locale, onCite, onChanged, onOpen, onDownloadStart }:
   )
 }
 
-// ── Cari Buku panel ───────────────────────────────────────────────────────
-// Free reading books from Project Gutenberg (via Gutendex) and Open
-// Library. Public-domain / public-access copies download straight
-// into the Library through the same ingest path as journal papers;
-// catalog-only items just link out to the source page. Modeled on
-// JournalPanel above: same form, table, and toast language.
-
 type BookSortKey = 'title' | 'author' | 'year' | 'language'
 
 function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
@@ -1230,10 +1167,7 @@ function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
   }
 
   const download = async (b: BookResult) => {
-    // The backend re-resolves the file from the catalog record; for
-    // Open Library the downloadable id is the Internet Archive id,
-    // which is what the ia-based book_key carries, and for Internet
-    // Archive fallback hits it is the archive identifier itself.
+
     const src = b.source === 'Project Gutenberg' ? 'gutenberg' : b.source === 'Internet Archive' ? 'archive' : 'openlibrary'
     const dlId = src === 'gutenberg' ? b.book_id : b.book_key.replace(/^(openlibrary|archive):/, '')
     setActing(b.book_key)

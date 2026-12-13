@@ -24,13 +24,10 @@ from .embedding_endpoint import (
     normalize_embedding_endpoint_for_display,
 )
 
-# Fallback only — frozen at admin scope at import time. Production code should
-# enter through ``get_model_catalog_service()`` so the path is resolved from the
-# current user's PathService on every call.
+
 CATALOG_PATH = get_path_service().get_settings_file("model_catalog")
 
-# A fixed placeholder is returned to settings clients instead of provider
-# credentials. It is also accepted on write as "keep the stored value", so a
+
 # load/edit/save round trip never sends a real secret to the browser.
 CATALOG_SECRET_MASK = "***"
 _SECRET_FIELD_HINTS = ("api_key", "apikey", "token", "secret", "password")
@@ -53,8 +50,8 @@ def _redact_secret_value(value: Any) -> Any:
 
 def _redact_profile(profile: dict[str, Any]) -> None:
     for key, value in list(profile.items()):
-        # Header values are credentials often enough that none of them should
-        # cross the API boundary. This also covers JSON-string header maps.
+
+
         if key == "extra_headers" or _is_secret_field(key):
             profile[key] = _redact_secret_value(value)
 
@@ -147,7 +144,6 @@ def _search_shell() -> dict[str, Any]:
     }
 
 
-# Every service the catalog holds, in the order the settings UI lists them.
 SERVICE_NAMES: tuple[str, ...] = (
     "llm",
     "task",
@@ -159,9 +155,7 @@ SERVICE_NAMES: tuple[str, ...] = (
     "videogen",
 )
 
-# Services whose profiles a connection can supply credentials to. ``search``
-# is excluded: its providers are a different namespace (Brave, Tavily, ...)
-# that happens to overlap by name with a handful of model vendors only.
+
 CONNECTABLE_SERVICES: tuple[str, ...] = (
     "llm",
     "task",
@@ -172,13 +166,10 @@ CONNECTABLE_SERVICES: tuple[str, ...] = (
     "videogen",
 )
 
-# Where a connection's API base has to grow a path before a service's adapter
-# can post to it. Voice/generation adapters append their own path to an API
-# base; embedding adapters use the configured URL verbatim.
+
 _CONNECTION_BASE_SUFFIX: dict[str, str] = {"embedding": "/embeddings"}
 
-# Credential fields a linked profile inherits from its connection. base_url is
-# handled separately because it is per-service (see _CONNECTION_BASE_SUFFIX).
+
 _CONNECTION_CREDENTIAL_FIELDS: tuple[str, ...] = (
     "api_key",
     "api_version",
@@ -186,11 +177,10 @@ _CONNECTION_CREDENTIAL_FIELDS: tuple[str, ...] = (
     "app_id",
 )
 
-# Services whose profiles are LLM-shaped and therefore carry an API format.
+
 LLM_SHAPED_SERVICES: tuple[str, ...] = ("llm", "task")
 
-# Per-model capability overrides a user may set. Absent means "let the
-# built-in tables decide"; only explicit booleans are kept.
+
 MODEL_CAPABILITY_KEYS: tuple[str, ...] = ("tools", "vision", "json_output", "reasoning")
 
 _DASHSCOPE_VOICE_BINDINGS = {"dashscope", "aliyun", "bailian"}
@@ -267,9 +257,8 @@ class ModelCatalogService:
         return cls._instances[key]
 
     def load(self) -> dict[str, Any]:
-        # Reads may migrate defaults. Serialize the complete read/migrate/write
-        # with settings updates so an older snapshot cannot overwrite a save
-        # or hold the destination open during this instance's replace (#1984).
+
+
         with self._lock:
             loaded = self._read_existing_catalog()
             if loaded:
@@ -426,8 +415,8 @@ class ModelCatalogService:
             return False
         connection = connections.get(connection_id)
         if connection is None:
-            # The connection was deleted: unlink rather than wipe, so the
-            # profile keeps working with the credentials it already holds.
+
+
             profile.pop("connection_id", None)
             return True
         changed = False
@@ -455,8 +444,8 @@ class ModelCatalogService:
                 changed = True
         base_url = str(override.get("base_url") or connection.get("base_url") or "").strip()
         if base_url:
-            # Gemini's native embedding endpoint carries the model in its path,
-            # so it is not derivable from an API base — leave those alone.
+
+
             if (
                 not override.get("base_url")
                 and service_name == "embedding"
@@ -524,20 +513,19 @@ class ModelCatalogService:
                         if service_name == "stt" and model["model"] == "paraformer-v2":
                             from .provider_links import resolve_profile_provider
 
-                            # The provider can be overridden on either the profile
-                            # or the model. Use the binding the runtime will use.
+
                             try:
                                 effective = resolve_profile_provider(
                                     catalog, service_name, profile, model
                                 )
                             except ValueError:
-                                effective = {}  # Leave a broken reference for readiness to report.
+                                effective = {}
                             if (
                                 str(effective.get("binding") or "").strip().lower()
                                 in _DASHSCOPE_VOICE_BINDINGS
                             ):
-                                # The old default was a batch API model, but this
-                                # adapter always uses the real-time WebSocket.
+
+
                                 model["model"] = "paraformer-realtime-v2"
                                 if model["name"] == "paraformer-v2":
                                     model["name"] = "paraformer-realtime-v2"
@@ -547,21 +535,19 @@ class ModelCatalogService:
                         ):
                             changed = True
                         if service_name == "embedding":
-                            # Empty default → test_runner auto-fills from the
-                            # actual API response on first connection test.
+
+
                             model.setdefault("dimension", "")
-                            # CSV of supported dims discovered during the last
-                            # successful "Test connection" — drives the UI
-                            # dropdown. Empty when the model is not in any
-                            # adapter's MODELS_INFO map.
+
+
                             model.setdefault("supported_dimensions", "")
                         elif service_name == "tts":
-                            # Provider/model-specific free-form voice string
-                            # (e.g. "alloy", "autumn", "model:voice").
+
+
                             model.setdefault("voice", "")
-                            model.setdefault("response_format", "")  # Resolve per provider/model.
+                            model.setdefault("response_format", "")
                         elif service_name == "imagegen":
-                            # Generation knobs; empty → provider default.
+
                             model.setdefault("size", "")
                             model.setdefault("quality", "")
                             model.setdefault("style", "")

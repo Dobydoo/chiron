@@ -48,9 +48,7 @@ from ..models import (
 
 logger = logging.getLogger(__name__)
 
-# The sweep runs one retrieval per (knowledge base x query) pair, and each is a
-# vector search plus — on most backends — an LLM synthesis call. Left ungated,
-# eight KBs against a dozen queries fired ~100 concurrent provider calls.
+
 RETRIEVAL_CONCURRENCY = 6
 MAX_RETRIEVAL_CALLS = 48
 
@@ -86,8 +84,6 @@ def _balanced_slice(chunks: list[SourceChunk], *, limit: int) -> list[SourceChun
     return picked
 
 
-# Retrieval queries should follow the *sources*, not the book. Say so explicitly
-# rather than leaving the model to guess from the prompt's own language.
 _QUERY_LANGUAGE_HINT = (
     "\n\n[Query language] Write each query in the language the source material is "
     "most likely written in — usually the language of the user's intent or the "
@@ -102,11 +98,6 @@ def _clip(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[:limit].rstrip() + "…"
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Defaults / fallbacks
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 _DEFAULT_QUERIES = [
@@ -140,11 +131,6 @@ _FALLBACK_SUMMARY_USER = (
 )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Agent
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class SourceExplorer(BookAgent):
     """Two-LLM-call agent that produces an ``ExplorationReport``."""
 
@@ -154,10 +140,8 @@ class SourceExplorer(BookAgent):
         base_url: str | None = None,
         api_version: str | None = None,
         language: str = "en",
-        # None, not "openai": BaseAgent falls back to the configured
-        # provider only when this is falsy. Hard-coding it forced every
-        # user onto the OpenAI wire format. Matches the pattern in
-        # chiron/agents/research/pipeline.py:403.
+
+
         binding: str | None = None,
         *,
         max_queries: int = 8,
@@ -176,9 +160,6 @@ class SourceExplorer(BookAgent):
         self.skipped_knowledge_bases: list[str] = []
         self.chunks_per_query = chunks_per_query
 
-    # ------------------------------------------------------------------ #
-    # Public API
-    # ------------------------------------------------------------------ #
 
     async def process(self, *args: Any, **kwargs: Any) -> Any:
         """``BaseAgent.process`` adapter — forwards to :meth:`explore`."""
@@ -226,9 +207,7 @@ class SourceExplorer(BookAgent):
             coverage=coverage,
         )
 
-        # Connected KBs contributed nothing because nothing could read them.
-        # Say so in the report rather than letting an empty contribution look
-        # like a source with no relevant content.
+
         if self.skipped_knowledge_bases:
             notes = [
                 *notes,
@@ -246,9 +225,6 @@ class SourceExplorer(BookAgent):
             notes=notes,
         )
 
-    # ------------------------------------------------------------------ #
-    # Step 1 — query design
-    # ------------------------------------------------------------------ #
 
     async def _design_queries(
         self,
@@ -257,10 +233,8 @@ class SourceExplorer(BookAgent):
         inputs: BookInputs,
     ) -> list[str]:
         system_prompt = self.get_prompt("queries_system") or _FALLBACK_QUERIES_SYSTEM
-        # Deliberately no language directive here. These strings are matched
-        # against document text, not shown to anyone: pinning them to the book's
-        # language starves retrieval whenever the sources are written in a
-        # different one. The summary below *is* reader-facing and does get it.
+
+
         system_prompt = system_prompt.rstrip() + _QUERY_LANGUAGE_HINT
         user_template = self.get_prompt("queries_user") or _FALLBACK_QUERIES_USER
 
@@ -343,9 +317,6 @@ class SourceExplorer(BookAgent):
                 break
         return result
 
-    # ------------------------------------------------------------------ #
-    # Step 2 — parallel RAG retrieval
-    # ------------------------------------------------------------------ #
 
     @staticmethod
     def partition_knowledge_bases(kb_list: list[str]) -> tuple[list[str], list[str]]:
@@ -471,8 +442,8 @@ class SourceExplorer(BookAgent):
                         query=query,
                     )
                 )
-            # If RAG returned an answer but no usable sources, surface it as
-            # a synthesised chunk so the spine still has something to chew on.
+
+
             if not out and answer:
                 out.append(
                     SourceChunk(
@@ -488,9 +459,7 @@ class SourceExplorer(BookAgent):
                 )
             return out
 
-        # Query-major, not KB-major: the pair list gets trimmed below, and
-        # trimming a KB-major list would starve the last knowledge bases of
-        # every query. Interleaving keeps coverage even when the budget bites.
+
         pairs = [(kb, q) for q in queries for kb in traditional_kbs]
         if not pairs:
             return []
@@ -504,9 +473,7 @@ class SourceExplorer(BookAgent):
                 f"({len(traditional_kbs)} KBs x {len(queries)} queries); {dropped} skipped"
             )
 
-        # Every pair is a retrieval plus, on most backends, an LLM synthesis
-        # call. Firing all of them at once trips provider rate limits and
-        # spikes memory; a gate keeps the sweep fast without the stampede.
+
         gate = asyncio.Semaphore(RETRIEVAL_CONCURRENCY)
 
         async def _guarded(kb: str, query: str) -> list[SourceChunk]:
@@ -574,15 +541,11 @@ class SourceExplorer(BookAgent):
         rows = await asyncio.gather(*(read_one(kb) for kb in kb_list))
         return [row for row in rows if row is not None]
 
-    # ------------------------------------------------------------------ #
-    # Step 3 — non-KB sources (notebooks, chat, questions)
-    # ------------------------------------------------------------------ #
 
     def _collect_non_kb_chunks(self, inputs: BookInputs) -> list[SourceChunk]:
         chunks: list[SourceChunk] = []
 
-        # The captured text remains available when later stages run in the
-        # destination workspace; references never move the original material.
+
         if inputs.source_context:
             for index, start in enumerate(range(0, len(inputs.source_context), 3000)):
                 chunks.append(
@@ -594,7 +557,7 @@ class SourceExplorer(BookAgent):
                     )
                 )
 
-        # Notebook records
+
         try:
             if inputs.notebook_refs:
                 from chiron.services.notebook import notebook_manager
@@ -628,7 +591,7 @@ class SourceExplorer(BookAgent):
         except Exception as exc:
             logger.debug(f"Notebook chunk collection skipped: {exc}")
 
-        # Chat snapshots
+
         for msg in (inputs.chat_history or [])[-24:]:
             text = (msg.content or "").strip()
             if len(text) < 20:
@@ -648,9 +611,6 @@ class SourceExplorer(BookAgent):
 
         return chunks
 
-    # ------------------------------------------------------------------ #
-    # Step 4 — dedupe + clip
-    # ------------------------------------------------------------------ #
 
     @staticmethod
     def _dedupe_and_clip(chunks: list[SourceChunk]) -> list[SourceChunk]:
@@ -664,9 +624,6 @@ class SourceExplorer(BookAgent):
             deduped.append(ch)
         return deduped[:96]
 
-    # ------------------------------------------------------------------ #
-    # Step 5 — synthesis LLM call
-    # ------------------------------------------------------------------ #
 
     async def _summarise(
         self,
@@ -685,10 +642,7 @@ class SourceExplorer(BookAgent):
         system_prompt = system_prompt.rstrip() + language_directive(self.language)
         user_template = self.get_prompt("summary_user") or _FALLBACK_SUMMARY_USER
 
-        # Send only the most informative slice to the synthesiser — but pick it
-        # per source, not by a global sort. Scores come from different engines
-        # (cosine, BM25, a remote service's own scale) and are not comparable,
-        # so ranking them together let one KB's numbers crowd out every other.
+
         slice_chunks = _balanced_slice(chunks, limit=24)
         chunks_block = "\n".join(
             f"- [{c.source}/{c.kb_name or 'n/a'}] (q={c.query!r}) {_clip(c.text, 320)}"

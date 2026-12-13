@@ -161,14 +161,14 @@ def get_default_provider(**kwargs) -> BaseSearchProvider:
 
     provider_name = resolve_search_runtime_config().provider.lower()
     if provider_name not in _PROVIDERS and provider_name != "none":
-        # Stale config naming a retired provider still gets a working default;
-        # an explicit "none" keeps raising, since that means search is off.
+
+
         provider_name = SEARCH_FALLBACK_PROVIDER
     return get_provider(provider_name, **kwargs)
 
 
 def _register_builtin_providers() -> None:
-    # Import for side effects (register_provider decorators).
+
     from . import (
         aliyun_iqs,
         bocha,

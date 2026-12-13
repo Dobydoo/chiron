@@ -80,8 +80,8 @@ class OpenAICodexProvider(LLMProvider):
             body["reasoning"] = {"effort": reasoning_effort}
         if tools:
             body["tools"] = convert_tools(tools)
-            # Preserve optional parameters instead of letting Responses normalize
-            # every field into a required strict-schema argument.
+
+
             for tool in body["tools"]:
                 if tool.get("type") == "function":
                     tool.setdefault("strict", False)
@@ -113,8 +113,8 @@ class OpenAICodexProvider(LLMProvider):
                         try:
                             await service.recover_after_unauthorized(token.generation)
                         except CodexAuthError as refresh_error:
-                            # Only promise a retry when the session really was
-                            # renewed; a dead refresh token needs a new sign-in.
+
+
                             logger.warning("Codex token renewal after HTTP 401 failed")
                             if refresh_error.code in {
                                 "authentication_required",
@@ -143,12 +143,12 @@ class OpenAICodexProvider(LLMProvider):
                 )
             except Exception as exc:
                 if is_transient_transport_error(exc):
-                    # Preserve a structured retry signal without exposing the
-                    # URL, proxy, response body, or token-bearing request.
+
+
                     logger.warning("Codex transport request failed: {}", type(exc).__name__)
                     raise LLMProviderTransportError("Codex transport request failed.") from exc
-                # The user-facing text stays generic so upstream payloads never
-                # leak, but an operator still needs the real cause in the log.
+
+
                 logger.exception("Codex request failed")
                 return LLMResponse(
                     content="Error calling Codex: Codex request failed. Please try again.",
@@ -221,8 +221,8 @@ def _normalize_reasoning_effort(requested: str | None, supported_levels: object)
 
 
 def _runtime_reasoning_effort(model_slug: str, requested: str | None) -> str | None:
-    # Book blocks request "none" to favor visible output. Codex model support
-    # varies; use the owner's advertised capabilities after account validation.
+
+
     if requested not in {"none", "minimal"}:
         return requested
     from chiron.multi_user.personal_models import owner_catalog_service
@@ -268,8 +268,8 @@ def _build_headers(
     if session_id:
         headers["session-id"] = session_id
     # OAuth identity and the request's transport/session contract belong to
-    # this adapter. Other profile/call headers follow HTTP's case-insensitive
-    # override rules, matching the SDK-backed providers.
+
+
     managed = {
         "authorization",
         "chatgpt-account-id",
@@ -304,8 +304,8 @@ async def _request_codex(
         async with client.stream("POST", url, headers=headers, json=body) as response:
             if response.status_code != 200:
                 raw = await response.aread()
-                # Kept out of the reply the learner sees, but an operator cannot
-                # diagnose an upstream rejection without the body.
+
+
                 logger.debug(
                     "Codex API returned HTTP {}: {}",
                     response.status_code,
@@ -323,13 +323,8 @@ def _pop_session_id(kwargs: dict[str, Any]) -> str | None:
 
 
 def _prompt_cache_key(messages: list[dict[str, Any]], session_id: str | None = None) -> str:
-    # Routing affinity must survive ordinary history growth. A conversation id,
-    # when the caller supplies one, scopes the key to that conversation so two
-    # chats sharing the same system prompt do not share a cache route; it is
-    # hashed so the raw id is not sent upstream. Without one, fall back to the
-    # first system message, which identifies the reusable instructions. Later
-    # system messages (e.g. a rolling summary) can change between calls and
-    # must not move the key. The provider still verifies all tokens.
+
+
     if session_id:
         return hashlib.sha256(f"session:{session_id}".encode()).hexdigest()
     prefix = []

@@ -17,11 +17,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-# One caption is a short English sentence; anything longer is runaway output, so
-# it is clipped before it reaches the model's context.
+
 CAPTION_CHAR_LIMIT = 300
-# The note is supporting evidence, not the answer: a media-heavy material must
-# not crowd out the text the model was actually asked to read.
+
+
 MAX_NOTE_LINES = 20
 
 
@@ -74,8 +73,8 @@ def render_media_note(store: Any, material_id: str, unit: str, locators: Sequenc
         for locator, images in shown
     ]
     if omitted:
-        # Name the count so the model treats the list as incomplete rather than
-        # assuming the units hold exactly these figures.
+
+
         dropped = sum(len(images) for _, images in omitted)
         lines.append(f"({dropped} more images omitted)")
     return (

@@ -19,7 +19,7 @@ from chiron.partners.config.schema import Base, DeliveryOverrides
 from chiron.partners.helpers import convert_markdown_table_to_labeled_rows
 
 # Slack's WSS endpoint can be blocked while HTTPS still works (auth_test
-# succeeds, Socket Mode hangs) — bound the handshake so the failure is loud.
+
 SLACK_SOCKET_CONNECT_TIMEOUT_S = 30.0
 
 
@@ -97,7 +97,7 @@ class SlackChannel(BaseChannel):
 
         self._socket_client.socket_mode_request_listeners.append(self._on_socket_request)
 
-        # Resolve bot user ID for mention handling
+
         try:
             auth = await self._web_client.auth_test()
             self._bot_user_id = auth.get("user_id")
@@ -150,11 +150,10 @@ class SlackChannel(BaseChannel):
         slack_meta = msg.metadata.get("slack", {}) if msg.metadata else {}
         thread_ts = slack_meta.get("thread_ts")
         channel_type = slack_meta.get("channel_type")
-        # Slack DMs don't use threads; channel/group replies may keep thread_ts.
+
         thread_ts_param = thread_ts if thread_ts and channel_type != "im" else None
 
-        # Slack rejects empty text payloads. Keep media-only messages media-only,
-        # but send a single blank message when the bot has no text or files to send.
+
         if msg.content or not (msg.media or []):
             await self._web_client.chat_postMessage(
                 channel=msg.chat_id,
@@ -181,33 +180,32 @@ class SlackChannel(BaseChannel):
         if req.type != "events_api":
             return
 
-        # Acknowledge right away
+
         await client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
 
         payload = req.payload or {}
         event = payload.get("event") or {}
         event_type = event.get("type")
 
-        # Handle app mentions or plain messages
+
         if event_type not in ("message", "app_mention"):
             return
 
         sender_id = event.get("user")
         chat_id = event.get("channel")
 
-        # Ignore bot/system messages (any subtype = not a normal user message)
+
         if event.get("subtype"):
             return
         if self._bot_user_id and sender_id == self._bot_user_id:
             return
 
-        # Avoid double-processing: Slack sends both `message` and `app_mention`
-        # for mentions in channels. Prefer `app_mention`.
+
         text = event.get("text") or ""
         if event_type == "message" and self._bot_user_id and f"<@{self._bot_user_id}>" in text:
             return
 
-        # Debug: log basic event shape
+
         logger.debug(
             "Slack event: type={} subtype={} user={} channel={} channel_type={} text={}",
             event_type,
@@ -233,7 +231,7 @@ class SlackChannel(BaseChannel):
         thread_ts = event.get("thread_ts")
         if self.config.reply_in_thread and not thread_ts:
             thread_ts = event.get("ts")
-        # Add :eyes: reaction to the triggering message (best-effort)
+
         try:
             if self._web_client and event.get("ts"):
                 await self._web_client.reactions_add(
@@ -244,7 +242,7 @@ class SlackChannel(BaseChannel):
         except Exception as e:
             logger.debug("Slack reactions_add failed: {}", e)
 
-        # Thread-scoped session key for channel/group messages
+
         session_key = f"slack:{chat_id}:{thread_ts}" if thread_ts and channel_type != "im" else None
 
         try:
@@ -272,7 +270,7 @@ class SlackChannel(BaseChannel):
                 return sender_id in self.config.dm.allow_from
             return True
 
-        # Group / channel messages
+
         if self.config.group_policy == "allowlist":
             return chat_id in self.config.group_allow_from
         return True

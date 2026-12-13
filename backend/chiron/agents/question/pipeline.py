@@ -102,8 +102,7 @@ LABEL_TOOL = "TOOL"
 LABEL_FINISH = "FINISH"
 LABEL_PLAN = "PLAN"
 
-# Sub-trace metadata that the frontend renders as a "Question" card.
-# Pairs with TracePanels.tsx's getTraceHeader extension (call_kind/role).
+
 CALL_KIND_QUIZ_QUESTION = "quiz_question_emitted"
 TRACE_ROLE_QUIZ_QUESTION = "quiz_question"
 TRACE_GROUP_QUIZ = "quiz"
@@ -139,18 +138,11 @@ _PROTOCOL_REPAIR = LabelProtocol(
 
 DEFAULT_MAX_EXPLORE_ITERATIONS = 8
 DEFAULT_MAX_QUIZ_ITERATIONS_PER_QUESTION = 5
-# Token budgets live in agents.yaml, one entry per stage — see
-# ``DEFAULT_QUESTION_PARAMS`` in services.config.loader. They used to be
-# constants here, which meant no user could raise the plan step's ceiling
-# (#1318) and that ``capabilities.question.max_tokens`` governed only the
-# follow-up agent while these five calls ignored it. ``EXPLORE_FINISH`` went
-# with them: it had been dead since it was written, referenced nowhere.
+
+
 FINALIZATION_REPAIR_ATTEMPTS = 2
-# Tool-result summarizer (Phase 1 reflection step). The summarizer runs
-# after every tool_result returned during Explore; its compressed output
-# replaces the raw tool message in the loop's buffer so subsequent
-# iterations — and the exploration_trace passed downstream — see only the
-# distilled version. Cost: one extra main-model LLM call per tool result.
+
+
 TOOL_SUMMARIZER_TEMPERATURE = 0.2
 
 
@@ -172,17 +164,6 @@ _VALID_DIFFICULTIES = ("easy", "medium", "hard")
 _CHOICE_KEYS = ("A", "B", "C", "D")
 _FILL_IN_BLANK_TOKEN = "____"
 _CONCEPT_ANSWERS: frozenset[str] = frozenset({"true", "false"})
-
-
-# ---------------------------------------------------------------------------
-# Question-type whitelist helpers (used by ``run`` / ``_explore`` / ``_plan``).
-#
-# The pipeline accepts an optional ``question_types`` allow-list and an
-# optional ``per_type_counts`` distribution so callers can constrain the
-# planner to a subset of the canonical taxonomy (or fix the per-type
-# breakdown). Both inputs are tolerant: anything outside the canonical set
-# is silently dropped; non-positive counts are removed.
-# ---------------------------------------------------------------------------
 
 
 def _normalize_type_list(types: list[str] | None) -> list[str]:
@@ -307,20 +288,14 @@ def _format_per_type_counts(per_type_counts: dict[str, int]) -> str:
     return ", ".join(f"{t}={n}" for t, n in per_type_counts.items())
 
 
-# ---------------------------------------------------------------------------
-# Data shapes
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class QuizTemplate:
     question_id: str
     topic: str
     question_type: str
     difficulty: str
-    # ``source`` distinguishes templates the planner invents from templates
-    # lifted out of an exam paper. ``mimic`` templates carry the original
-    # text so the quiz step can shadow / paraphrase rather than invent.
+
+
     source: str = "custom"
     reference_question: str | None = None
     reference_answer: str | None = None
@@ -362,11 +337,6 @@ class QuizPair:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-# ---------------------------------------------------------------------------
-# QuestionPipeline
-# ---------------------------------------------------------------------------
-
-
 class QuestionPipeline:
     """One-shot orchestrator: instantiate per turn, call :meth:`run` once."""
 
@@ -385,9 +355,7 @@ class QuestionPipeline:
         self.enabled_tools = list(enabled_tools or [])
         self.runtime_config: dict[str, Any] = dict(runtime_config or {})
 
-        # Pull the exploring sub-config. Direct kwargs win for callers that
-        # don't go through ``build_question_runtime_config``; runtime_config
-        # is the path the capability wires up.
+
         exploring_cfg = (
             self.runtime_config.get("exploring")
             if isinstance(self.runtime_config.get("exploring"), dict)
@@ -407,10 +375,8 @@ class QuestionPipeline:
         self._budgets = get_capability_params("question")
         summarizer_tokens = summarizer_cfg.get("max_tokens")
         if isinstance(summarizer_tokens, int) and summarizer_tokens > 0:
-            # main.yaml still wins where a user already set it, so nobody's
-            # existing configuration changes underneath them. New installs
-            # reach the same number through agents.yaml like every other
-            # budget.
+
+
             self.tool_summarizer_max_tokens = int(summarizer_tokens)
         else:
             self.tool_summarizer_max_tokens = int(self._budgets["tool_summarizer"]["max_tokens"])
@@ -452,9 +418,7 @@ class QuestionPipeline:
             logger.warning("Failed to load question pipeline prompts: %s", exc)
             self._prompts = {}
 
-    # ------------------------------------------------------------------
-    # Public entry point
-    # ------------------------------------------------------------------
+
     async def run(
         self,
         *,
@@ -546,14 +510,12 @@ class QuestionPipeline:
 
         finish_text = ""
         if is_mimic:
-            # Mimic mode: templates come from an exam paper. We skip explore
-            # + plan and synthesize a minimal Plan envelope so downstream
-            # rendering / result code paths stay identical. ``exploration_trace``
-            # is the empty marker so quiz prompts render a coherent section.
+
+
             exploration_trace = self._t("empty.no_exploration_trace")
             plan = QuizPlan(analysis="", templates=list(templates_override or []))
         else:
-            # ----- Phase 1: Explore -----
+
             async with stream.stage(STAGE_EXPLORING, source=SOURCE):
                 finish_text, exploration_trace = await self._explore(
                     context=context,
@@ -570,7 +532,7 @@ class QuestionPipeline:
                     client=client,
                 )
 
-            # ----- Phase 2: Plan -----
+
             async with stream.stage(STAGE_PLANNING, source=SOURCE):
                 plan = await self._plan(
                     user_message=user_message,
@@ -583,7 +545,7 @@ class QuestionPipeline:
                     client=client,
                 )
 
-        # ----- Phase 3: Quiz (per-question) -----
+
         qa_pairs: list[QuizPair] = []
         async with stream.stage(STAGE_QUIZZING, source=SOURCE):
             for index, template in enumerate(plan.templates):
@@ -607,16 +569,14 @@ class QuestionPipeline:
                 )
                 qa_pairs.append(qa_pair)
 
-        # ----- Result envelope -----
+
         result_payload = self._build_result_payload(
             plan, qa_pairs, is_mimic=is_mimic, finish_text=finish_text
         )
         await emit_capability_result(stream, result_payload, source=SOURCE, usage=self.usage)
         return result_payload
 
-    # ------------------------------------------------------------------
-    # Phase 1: Explore
-    # ------------------------------------------------------------------
+
     async def _explore(
         self,
         *,
@@ -669,9 +629,8 @@ class QuestionPipeline:
         messages = self._build_system_user_messages(
             system_prompt, user_prompt, image_attachments=image_attachments
         )
-        # Capture the initial-message count so the trace renderer can skip
-        # them: only post-system+user iteration messages constitute the
-        # exploration trace passed downstream.
+
+
         initial_message_count = len(messages)
 
         tool_schemas = (
@@ -703,9 +662,7 @@ class QuestionPipeline:
         )
         return finish_text, exploration_trace
 
-    # ------------------------------------------------------------------
-    # Phase 2: Plan
-    # ------------------------------------------------------------------
+
     async def _plan(
         self,
         *,
@@ -749,12 +706,8 @@ class QuestionPipeline:
             max_tokens=self._budgets["planning"]["max_tokens"],
         )
         if step.reasoning_only:
-            # The round was all thinking and no plan. Parsing it would hand
-            # back an empty object indistinguishable from a model that had
-            # nothing to say, and phase 3 iterates the templates — so a quiz
-            # of zero questions would ship with no error anywhere (#1318).
-            # Ask once more with thinking turned down, which is what frees
-            # the budget for the answer.
+
+
             await stream.progress(
                 self._t(
                     "notices.plan_reasoning_retry",
@@ -785,15 +738,12 @@ class QuestionPipeline:
             target_difficulty=difficulty,
         )
         if not plan.templates:
-            # The retry above already gave a starved planner its second pass.
-            # Still nothing means phase 3 would iterate an empty list and ship
-            # a quiz of zero questions with no error anywhere — the shape
-            # #1318 took. Fail where the cause is still legible.
+
+
             raise RuntimeError(self._t("notices.plan_unusable"))
         if len(plan.templates) < num_questions:
-            # Fewer than asked is a smaller quiz, not a broken one: the
-            # learner would rather answer three real questions than read a
-            # failure. `_parse_plan` already caps the other direction.
+
+
             await stream.progress(
                 self._t(
                     "notices.plan_count_mismatch",
@@ -827,14 +777,12 @@ class QuestionPipeline:
         else:
             raw_items = []
 
-        # If the caller restricted types, the plan must only use that set.
-        # Otherwise fall back to the full canonical taxonomy.
+
         allowed_set: frozenset[str] = (
             frozenset(allowed_types) if allowed_types else _VALID_QUESTION_TYPES
         )
-        # The chosen fallback when the planner emits an out-of-set type:
-        # prefer SHORT_ANSWER (concept-style Q&A) when allowed, else first
-        # allowed type, else WRITTEN as a global default.
+
+
         if QuestionType.SHORT_ANSWER.value in allowed_set:
             fallback_type = QuestionType.SHORT_ANSWER.value
         elif allowed_set:
@@ -871,9 +819,7 @@ class QuestionPipeline:
                 break
         return QuizPlan(analysis=analysis, templates=templates)
 
-    # ------------------------------------------------------------------
-    # Phase 3: Quiz (one question)
-    # ------------------------------------------------------------------
+
     async def _quiz_one(
         self,
         *,
@@ -999,8 +945,8 @@ class QuestionPipeline:
             trace_group=TRACE_GROUP_QUIZ,
             question_id=template.question_id,
         )
-        # Repair uses a FINISH-only protocol so the host's existing parser
-        # path can re-use ``_parse_quiz_payload`` on the buffered text.
+
+
         step = await self._run_labeled_step(
             client=client,
             messages=messages,
@@ -1012,9 +958,8 @@ class QuestionPipeline:
             max_tokens=self._budgets["repair"]["max_tokens"],
         )
         if step.reasoning_only:
-            # The round that exists to rescue a starved question is itself an
-            # LLM round and starves the same way (#1508), and nothing after it
-            # will ever ask again. Turn the thinking down, once.
+
+
             await stream.progress(
                 self._t(
                     "notices.repair_reasoning_retry",
@@ -1040,9 +985,7 @@ class QuestionPipeline:
             )
         return self._parse_quiz_payload(step.text)
 
-    # ------------------------------------------------------------------
-    # Tool Summarizer (Phase 1 reflection over a single tool_result)
-    # ------------------------------------------------------------------
+
     async def _summarize_tool_result(
         self,
         *,
@@ -1085,8 +1028,8 @@ class QuestionPipeline:
             tool=tool_name,
             iteration=iteration,
         )
-        # Open the sub-trace card before the LLM stream starts so the panel
-        # registers the "Reflecting..." node immediately.
+
+
         await stream.progress(
             self._t("labels.reflecting", default="Chiron Reflecting..."),
             source=SOURCE,
@@ -1096,9 +1039,7 @@ class QuestionPipeline:
             ),
         )
 
-        # ``build_completion_kwargs`` returns generation/provider kwargs;
-        # ``model``/``messages``/``stream`` must be added explicitly
-        # (mirrors how ``run_labeled_step`` composes its create call).
+
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -1114,8 +1055,8 @@ class QuestionPipeline:
         kwargs["stream_options"] = {"include_usage": True}
 
         chunks: list[str] = []
-        # Keep the latest usage frame only — some providers emit usage on
-        # multiple stream chunks; recording each one would N× inflate calls.
+
+
         usage_seen = None
         try:
             try:
@@ -1123,8 +1064,8 @@ class QuestionPipeline:
             except Exception as create_exc:
                 if not is_stream_options_unsupported(create_exc):
                     raise
-                # Provider rejected ``stream_options``; retry once without it
-                # (same fallback as ``agent_loop`` / ``labeled_step``).
+
+
                 kwargs.pop("stream_options", None)
                 response_stream = await client.chat.completions.create(**kwargs)
             async for chunk in response_stream:
@@ -1146,7 +1087,7 @@ class QuestionPipeline:
                     stage=STAGE_EXPLORING,
                     metadata=merge_trace_metadata(meta, {"trace_kind": "llm_chunk"}),
                 )
-            # Zero-char defaults: the summarizer has no estimate fallback.
+
             record_streamed_usage(self.usage, usage_seen)
         except Exception as exc:
             logger.warning("Tool summarizer failed for %s: %s", tool_name, exc)
@@ -1179,9 +1120,7 @@ class QuestionPipeline:
         summary = "".join(chunks).strip()
         return summary or None
 
-    # ------------------------------------------------------------------
-    # Exploration trace serialization (Phase 1 → Phase 2/3 hand-off)
-    # ------------------------------------------------------------------
+
     def _render_exploration_trace(
         self,
         loop_messages: list[dict[str, Any]],
@@ -1206,9 +1145,8 @@ class QuestionPipeline:
 
         blocks: list[str] = []
         iteration = 0
-        # Map tool_call_id → invoked function name so tool messages can
-        # surface a human-readable label even though the role=tool message
-        # itself only carries the id.
+
+
         tool_call_names: dict[str, str] = {}
 
         for message in loop_messages:
@@ -1244,9 +1182,7 @@ class QuestionPipeline:
                         blocks.append(f"### {header}\n\n" + "\n\n".join(body_parts))
                     continue
 
-                # Plain assistant content = a THINK iteration. Strip the
-                # leading protocol label so downstream consumers don't have
-                # to.
+
                 if not content:
                     continue
                 iteration += 1
@@ -1270,9 +1206,8 @@ class QuestionPipeline:
                 blocks.append(f"### {header}\n\n{content or '(empty)'}")
 
             elif role == "user":
-                # User-role messages inside the loop are protocol-repair
-                # nudges or force-finish prompts injected by the host —
-                # noise that downstream readers don't need.
+
+
                 continue
 
         finish_label = self._t(
@@ -1293,9 +1228,7 @@ class QuestionPipeline:
                 return stripped[len(label) :].lstrip("\n").lstrip()
         return text
 
-    # ------------------------------------------------------------------
-    # Incremental emission (per question)
-    # ------------------------------------------------------------------
+
     async def _emit_quiz_question(
         self,
         *,
@@ -1323,9 +1256,7 @@ class QuestionPipeline:
             metadata=merge_trace_metadata(meta, {"trace_kind": "llm_output"}),
         )
 
-    # ------------------------------------------------------------------
-    # Final result envelope
-    # ------------------------------------------------------------------
+
     def _build_result_payload(
         self,
         plan: QuizPlan,
@@ -1353,22 +1284,18 @@ class QuestionPipeline:
             }
             for qa_pair in qa_pairs
         ]
-        # ``issues`` is what survives the repair attempt, so a non-empty list
-        # means the learner got a question that is still broken. ``error`` was
-        # read here but is written nowhere, so an all-placeholder quiz reported
-        # success=True / failed=0 and #1508 left no trace of having failed.
+
+
         successful = sum(1 for qa in qa_pairs if not qa.metadata.get("issues"))
         markdown = self._render_summary_markdown(qa_pairs)
         finish_block = finish_text.strip()
         if finish_block:
-            # Custom mode: the user already watched FINISH stream into the
-            # bubble. Keep that as the bubble's body so it doesn't disappear
-            # when QuizViewer mounts. Question markdown lives in QuizViewer
-            # — duplicating it here would render every question twice.
+
+
             response_body = finish_block
         else:
-            # Mimic mode: no Phase 1 ran, so there's no streamed preface
-            # to preserve. Fall back to the legacy summary markdown.
+
+
             response_body = markdown or "No questions generated."
         payload: dict[str, Any] = {
             "response": response_body,
@@ -1387,30 +1314,27 @@ class QuestionPipeline:
         }
         return payload
 
-    # ------------------------------------------------------------------
-    # Quiz payload parsing / validation / normalization
-    # ------------------------------------------------------------------
+
     @classmethod
     def _parse_quiz_payload(cls, raw: str) -> dict[str, Any]:
         text = (raw or "").strip()
         if not text:
             return {}
-        # ``question`` is Markdown and a coding answer is code, so a fence in the
-        # reply can sit inside a field. A complete object is taken as it is
-        # before any fence is read as a wrapper around the JSON.
+
+
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:
             parsed = None
         if isinstance(parsed, dict):
             return parsed
-        # Strip a single fenced block if the model wrapped the JSON
+
         fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
         if fence:
             unwrapped = cls._first_json_object(fence.group(1).strip())
             if unwrapped:
                 return unwrapped
-        # No fence, or the wrapped object's own fences cut the match short.
+
         return cls._first_json_object(text)
 
     @staticmethod
@@ -1418,7 +1342,7 @@ class QuestionPipeline:
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:
-            # First JSON object only; trailing brace-prose must not extend the slice.
+
             start = text.find("{")
             if start == -1:
                 return {}
@@ -1459,9 +1383,8 @@ class QuestionPipeline:
                             normalized["correct_answer"] = key
                             break
         elif expected_type == QuestionType.CONCEPT.value:
-            # Concept (T/F) answers ride through correct_answer as the lowercase
-            # literal "true"/"false". Coerce any Chinese / casing variants the
-            # model might emit before the rest of the pipeline sees them.
+
+
             normalized["options"] = None
             raw_ans = normalized["correct_answer"].lower()
             if raw_ans in {"true", "t", "对", "正确", "yes", "y", "1"}:
@@ -1532,9 +1455,7 @@ class QuestionPipeline:
             metadata={"issues": issues} if issues else {},
         )
 
-    # ------------------------------------------------------------------
-    # Forced-finish (max-iter recovery) — shared by explore + quiz
-    # ------------------------------------------------------------------
+
     async def _force_finish(
         self,
         *,
@@ -1599,9 +1520,7 @@ class QuestionPipeline:
             messages.append({"role": "user", "content": self._t("protocol.force_finish_repair")})
         return self._t("protocol.fallback_final"), False, calls
 
-    # ------------------------------------------------------------------
-    # Tool integration (mirrors chat's policy)
-    # ------------------------------------------------------------------
+
     async def _prepare_pageindex_tools(self) -> None:
         from chiron.modules.catalog import require_module
 
@@ -1785,9 +1704,7 @@ class QuestionPipeline:
             f"must be {self.kb_name!r}."
         )
 
-    # ------------------------------------------------------------------
-    # LLM call helpers
-    # ------------------------------------------------------------------
+
     def _completion_kwargs(
         self, max_tokens: int, reasoning_effort: str | None = None
     ) -> dict[str, Any]:
@@ -1796,9 +1713,8 @@ class QuestionPipeline:
             model=self.model,
             max_tokens=max_tokens,
             binding=self.binding,
-            # A step may turn thinking down for one call (a retry after the
-            # model spent the whole budget on it); otherwise the configured
-            # level stands.
+
+
             reasoning_effort=reasoning_effort or self.reasoning_effort,
         )
 
@@ -1838,9 +1754,7 @@ class QuestionPipeline:
             eager_sub_trace=eager_sub_trace,
         )
 
-    # ------------------------------------------------------------------
-    # Message + trace assembly
-    # ------------------------------------------------------------------
+
     def _build_system_user_messages(
         self,
         system_prompt: str,
@@ -1882,9 +1796,7 @@ class QuestionPipeline:
             **extra,
         )
 
-    # ------------------------------------------------------------------
-    # Rendering helpers
-    # ------------------------------------------------------------------
+
     def _render_attachments_summary(self, attachments: list[Attachment]) -> str:
         if not attachments:
             return self._t("empty.no_attachments")
@@ -2005,9 +1917,7 @@ class QuestionPipeline:
             "reference_answer": template.reference_answer,
         }
 
-    # ------------------------------------------------------------------
-    # Visible failure
-    # ------------------------------------------------------------------
+
     async def _emit_visible_failure(self, stream: StreamBus, exc: BaseException) -> None:
         call_id = new_call_id("quiz-failure")
         meta = build_trace_metadata(
@@ -2034,9 +1944,7 @@ class QuestionPipeline:
             metadata=merge_trace_metadata(meta, {"trace_kind": "llm_output"}),
         )
 
-    # ------------------------------------------------------------------
-    # YAML lookup
-    # ------------------------------------------------------------------
+
     def _t(self, key: str, default: str = "", **kwargs: Any) -> str:
         value: Any = self._prompts
         for part in key.split("."):
@@ -2051,11 +1959,6 @@ class QuestionPipeline:
             except (KeyError, IndexError, ValueError):
                 return value
         return value
-
-
-# ---------------------------------------------------------------------------
-# LoopHosts
-# ---------------------------------------------------------------------------
 
 
 class _BaseLoopHost:
@@ -2079,8 +1982,8 @@ class _BaseLoopHost:
         self._client = client
 
     async def guard_context_window(self, messages: list[dict[str, Any]]) -> None:
-        # v1 doesn't run an in-loop trimmer for the quiz pipeline. Per-phase
-        # message buffers are bounded by max_iterations × per-call size.
+
+
         return
 
     async def dispatch_tools(
@@ -2126,12 +2029,12 @@ class _BaseLoopHost:
         return outcome
 
     async def resolve_pause(self, dispatch: DispatchOutcome) -> bool:
-        # ``ask_user`` would pause the turn — quiz pipeline v1 doesn't wire up
-        # the wait/resume path. Terminate the loop so the turn closes cleanly.
+
+
         return False
 
     async def emit_terminator(self, payload: dict[str, Any] | None) -> None:
-        # No quiz tool is wired to terminate the loop with content.
+
         return
 
     def protocol_retry_notice(self) -> str:
@@ -2146,7 +2049,7 @@ class _BaseLoopHost:
             default=f"Protocol violation: {violation}.",
         )
 
-    # The two attributes below are set by each subclass.
+
     _stage: str = ""
     _trace_id_prefix: str = "iter"
 
@@ -2175,8 +2078,7 @@ class _ExploreLoopHost(_BaseLoopHost):
         if not self._pipeline.tool_summarizer_enabled or not outcome.tool_messages:
             return outcome
 
-        # Build a tool_call_id → name map so the reflection node carries a
-        # human-readable tool label.
+
         name_by_id: dict[str, str] = {}
         for tc in tool_calls:
             tc_id = tc.get("id") or ""
@@ -2234,9 +2136,8 @@ class _ExploreLoopHost(_BaseLoopHost):
         return iter_meta, final_meta
 
     async def emit_final(self, text: str, final_meta: dict[str, Any]) -> None:
-        # Reached when ``stream_body_live=False`` would have been set; the
-        # explore loop runs with ``stream_body_live=True`` so the
-        # ``run_agentic_loop`` skips this. Kept for protocol compliance.
+
+
         if not text:
             return
         await self._stream.content(
@@ -2303,14 +2204,12 @@ class _QuizLoopHost(_BaseLoopHost):
             trace_group=TRACE_GROUP_QUIZ,
             question_id=self._template.question_id,
         )
-        # The visible "Question" card is emitted by the pipeline after the
-        # loop returns (with the structured qa_pair). ``final_meta`` is
-        # never consumed because ``stream_body_live=False`` AND
-        # ``emit_final`` is a no-op for this host.
+
+
         return iter_meta, iter_meta
 
     async def emit_final(self, text: str, final_meta: dict[str, Any]) -> None:
-        # Intentional no-op. See class docstring.
+
         return
 
     async def force_finalize(
@@ -2335,6 +2234,4 @@ class _QuizLoopHost(_BaseLoopHost):
         )
 
 
-# Awaitable re-export so host return types resolve cleanly when callers
-# type-check this module in isolation (mirrors solve/pipeline.py).
 _ = Awaitable  # type: ignore[assignment]

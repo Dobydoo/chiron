@@ -76,7 +76,6 @@ def _card_aware_ws_client(base_client: type[Any], ws_module: Any) -> type[Any]:
     return CardAwareClient
 
 
-# Message type display mapping
 MSG_TYPE_MAP = {
     "image": "[image]",
     "audio": "[audio]",
@@ -251,20 +250,20 @@ def _extract_post_content(content_json: dict) -> tuple[str, list[str]]:
                     images.append(key)
         return (" ".join(texts).strip() or None), images
 
-    # Unwrap optional {"post": ...} envelope
+
     root = content_json
     if isinstance(root, dict) and isinstance(root.get("post"), dict):
         root = root["post"]
     if not isinstance(root, dict):
         return "", []
 
-    # Direct format
+
     if "content" in root:
         text, imgs = _parse_block(root)
         if text or imgs:
             return text or "", imgs
 
-    # Localized: prefer known locales, then fall back to any dict child
+
     for key in ("zh_cn", "en_us", "ja_jp"):
         if key in root:
             text, imgs = _parse_block(root[key])
@@ -321,11 +320,7 @@ class FeishuConfig(DeliveryOverrides, StreamingSupport):
     react_emoji: str = "THUMBSUP"
     group_policy: Literal["open", "mention"] = "mention"
 
-    # Group chats keep the bot's answer (and its narration/progress) threaded
-    # under the triggering message so one chatty turn does not flood the main
-    # timeline. A p2p chat has no such problem — there a thread is just a panel
-    # the reader has to open — so p2p always gets a plain reply, whatever this
-    # is set to.
+
     reply_in_thread: bool = Field(
         default=True,
         description=(
@@ -334,9 +329,7 @@ class FeishuConfig(DeliveryOverrides, StreamingSupport):
         ),
     )
 
-    # Reasoning output never reaches a channel, so a thinking-heavy turn shows
-    # nothing until the first answer token. The notice is a short message
-    # ("🤔 正在思考…") that is deleted again as soon as the answer starts.
+
     thinking_notice: bool = Field(
         default=True,
         description=(
@@ -345,12 +338,7 @@ class FeishuConfig(DeliveryOverrides, StreamingSupport):
         ),
     )
 
-    # CardKit renders streamed text with a client-side typewriter effect whose
-    # pace comes from ``streaming_config``. The platform defaults (1 character
-    # per 70 ms ≈ 14 chars/s) sit far below an LLM's output rate, so the card
-    # kept typing long after the turn had finished. Keep the pace ahead of the
-    # model; set either value to 0 to fall back to the platform defaults.
-    # https://open.feishu.cn/document/cardkit-v1/streaming-updates-openapi-overview
+
     stream_print_frequency_ms: int = Field(default=30, ge=0, le=2000)
     stream_print_step: int = Field(default=6, ge=0, le=500)
     stream_print_strategy: Literal["fast", "delay"] = "fast"
@@ -369,13 +357,12 @@ class _FeishuStreamBuf:
     last_edit: float = 0.0
     stream_id: str | None = None
     reply_to_message_id: str | None = None
-    # When the first delta of this segment arrived, so the card's live/closed
-    # logs can show how far behind the reader the stream actually ran.
+
+
     started_at: float = field(default_factory=time.monotonic)
     updates: int = 0
-    # Card creation failures used to be retried on *every* delta (two blocking
-    # API calls each, no backoff), which turned a reply into a slow dribble.
-    # Count them and give up on live streaming for the segment instead.
+
+
     create_failures: int = 0
     stream_disabled: bool = False
 
@@ -408,14 +395,11 @@ class FeishuChannel(BaseChannel):
     name = "feishu"
     display_name = "Feishu"
 
-    # One CardKit content update costs a round trip (~0.5s on a warm
-    # connection, ~2s cold). Coalescing already sends the full text each time,
-    # so a slower cadence keeps the serial outbound lane ahead of the model
-    # instead of queueing updates behind it.
+
     _STREAM_EDIT_INTERVAL = 1.0
-    _STREAM_CREATE_RETRY_INTERVAL = 3.0  # min seconds between card-creation retries
-    _MAX_STREAM_CREATE_FAILURES = 3  # then fall back to buffered delivery
-    _MAX_THINKING_NOTICES = 50  # notices awaiting their answer, per channel
+    _STREAM_CREATE_RETRY_INTERVAL = 3.0
+    _MAX_STREAM_CREATE_FAILURES = 3
+    _MAX_THINKING_NOTICES = 50
     _MAX_CONFIRMED_STREAMS = 1000
     _WORKING_REACTION_TTL = 60 * 60
     _MAX_WORKING_REACTIONS = 1000
@@ -439,14 +423,14 @@ class FeishuChannel(BaseChannel):
         self._ws_client: Any = None
         self._ws_thread: threading.Thread | None = None
         self._ws_loop: asyncio.AbstractEventLoop | None = None
-        self._processed_message_ids: OrderedDict[str, None] = OrderedDict()  # Ordered dedup cache
+        self._processed_message_ids: OrderedDict[str, None] = OrderedDict()
         self._stream_bufs: dict[str, _FeishuStreamBuf] = {}
         self._confirmed_streams: OrderedDict[str, None] = OrderedDict()
         self._working_reactions: OrderedDict[str, tuple[str, float]] = OrderedDict()
         self._reaction_cleanup_tasks: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._reaction_expiry_tasks: dict[str, asyncio.Task[None]] = {}
         self._model_pickers: OrderedDict[str, _ModelPicker] = OrderedDict()
-        # chat_id → message id of the "thinking…" notice awaiting an answer.
+
         self._thinking_notices: OrderedDict[str, str] = OrderedDict()
         self._model_picker_lock = Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -503,9 +487,7 @@ class FeishuChannel(BaseChannel):
 
         from chiron.partners.channels.lark_http import install_keep_alive
 
-        # Every sync call would otherwise open a new connection (DNS + TCP +
-        # TLS ≈ 2s per call on a remote host), which the serial outbound lane
-        # pays per message. Verified before it is installed.
+
         if not install_keep_alive():
             logger.warning(
                 "Feishu keep-alive HTTP transport unavailable; every API call "
@@ -518,7 +500,7 @@ class FeishuChannel(BaseChannel):
         self._loop = asyncio.get_running_loop()
         sdk_domain = LARK_DOMAIN if self.config.domain == "lark" else FEISHU_DOMAIN
 
-        # Create Lark client for sending messages
+
         self._client = (
             lark.Client.builder()
             .app_id(self.config.app_id)
@@ -547,16 +529,14 @@ class FeishuChannel(BaseChannel):
         )
         event_handler = builder.build()
 
-        # The supported SDK's WS client drops CARD frames before its callback
-        # dispatcher runs. Route those frames while preserving the SDK's normal
-        # EVENT path and response envelope.
+
         ws_client_cls = _card_aware_ws_client(lark.ws.Client, ws_module)
         ws_kwargs: dict[str, Any] = {
             "event_handler": event_handler,
             "log_level": lark.LogLevel.INFO,
             "domain": sdk_domain,
         }
-        # extra_ua_tags was added after the minimum supported SDK version.
+
         if "extra_ua_tags" in inspect.signature(lark.ws.Client.__init__).parameters:
             ws_kwargs["extra_ua_tags"] = ["channel"]
         self._ws_client = ws_client_cls(
@@ -565,11 +545,7 @@ class FeishuChannel(BaseChannel):
             **ws_kwargs,
         )
 
-        # Start WebSocket client in a separate thread with reconnect loop.
-        # A dedicated event loop is created for this thread so that lark_oapi's
-        # module-level `loop = asyncio.get_event_loop()` picks up an idle loop
-        # instead of the already-running main asyncio loop, which would cause
-        # "This event loop is already running" errors.
+
         def run_ws():
             import time
 
@@ -578,7 +554,7 @@ class FeishuChannel(BaseChannel):
             ws_loop = asyncio.new_event_loop()
             asyncio.set_event_loop(ws_loop)
             self._ws_loop = ws_loop
-            # Patch the module-level loop used by lark's ws Client.start()
+
             _lark_ws_client.loop = ws_loop
             ws_client = self._ws_client
             try:
@@ -597,9 +573,8 @@ class FeishuChannel(BaseChannel):
                     if self._running:
                         time.sleep(5)
             finally:
-                # ``start()`` leaves ping/receive tasks pending; close them and
-                # the socket before the loop dies so Feishu sees this listener
-                # go away instead of keeping a zombie connection.
+
+
                 try:
                     ws_loop.run_until_complete(_shutdown_ws_client(ws_client, ws_loop))
                 except Exception as e:  # noqa: BLE001 - teardown is best effort
@@ -614,7 +589,7 @@ class FeishuChannel(BaseChannel):
         logger.info("No public IP required - using WebSocket to receive events")
         self.set_setup_state("running")
 
-        # Keep running until stopped
+
         while self._running:
             await asyncio.sleep(1)
 
@@ -684,7 +659,7 @@ class FeishuChannel(BaseChannel):
             mid = getattr(mention, "id", None)
             if not mid:
                 continue
-            # Bot mentions have no user_id (None or "") but a valid open_id
+
             if not getattr(mid, "user_id", None) and (
                 getattr(mid, "open_id", None) or ""
             ).startswith("ou_"):
@@ -854,7 +829,7 @@ class FeishuChannel(BaseChannel):
             for old_message_id, old_receipt in self._prune_working_reactions():
                 self._schedule_reaction_cleanup(old_message_id, old_receipt)
 
-    # Regex to match markdown tables (header + separator + data rows)
+
     _TABLE_RE = re.compile(
         r"((?:^[ \t]*\|.+\|[ \t]*\n)(?:^[ \t]*\|[-:\s|]+\|[ \t]*\n)(?:^[ \t]*\|.+\|[ \t]*\n?)+)",
         re.MULTILINE,
@@ -968,37 +943,36 @@ class FeishuChannel(BaseChannel):
 
         return elements or [{"tag": "markdown", "content": content}]
 
-    # ── Smart format detection ──────────────────────────────────────────
-    # Patterns that indicate "complex" markdown needing card rendering
+
     _COMPLEX_MD_RE = re.compile(
-        r"```"  # fenced code block
-        r"|^\|.+\|.*\n\s*\|[-:\s|]+\|"  # markdown table (header + separator)
-        r"|^#{1,6}\s+",  # headings
+        r"```"
+        r"|^\|.+\|.*\n\s*\|[-:\s|]+\|"
+        r"|^#{1,6}\s+",
         re.MULTILINE,
     )
 
-    # Simple markdown patterns (bold, italic, strikethrough)
+
     _SIMPLE_MD_RE = re.compile(
-        r"\*\*.+?\*\*"  # **bold**
-        r"|__.+?__"  # __bold__
-        r"|(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)"  # *italic* (single *)
-        r"|~~.+?~~",  # ~~strikethrough~~
+        r"\*\*.+?\*\*"
+        r"|__.+?__"
+        r"|(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)"
+        r"|~~.+?~~",
         re.DOTALL,
     )
 
-    # Markdown link: [text](url)
+
     _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^\)]+)\)")
 
-    # Unordered list items
+
     _LIST_RE = re.compile(r"^[\s]*[-*+]\s+", re.MULTILINE)
 
-    # Ordered list items
+
     _OLIST_RE = re.compile(r"^[\s]*\d+\.\s+", re.MULTILINE)
 
-    # Max length for plain text format
+
     _TEXT_MAX_LEN = 200
 
-    # Max length for post (rich text) format; beyond this, use card
+
     _POST_MAX_LEN = 2000
 
     @classmethod
@@ -1012,31 +986,31 @@ class FeishuChannel(BaseChannel):
         """
         stripped = content.strip()
 
-        # Complex markdown (code blocks, tables, headings) → always card
+
         if cls._COMPLEX_MD_RE.search(stripped):
             return "interactive"
 
-        # Long content → card (better readability with card layout)
+
         if len(stripped) > cls._POST_MAX_LEN:
             return "interactive"
 
-        # Has bold/italic/strikethrough → card (post format can't render these)
+
         if cls._SIMPLE_MD_RE.search(stripped):
             return "interactive"
 
-        # Has list items → card (post format can't render list bullets well)
+
         if cls._LIST_RE.search(stripped) or cls._OLIST_RE.search(stripped):
             return "interactive"
 
-        # Has links → post format (supports <a> tags)
+
         if cls._MD_LINK_RE.search(stripped):
             return "post"
 
-        # Short plain text → text format
+
         if len(stripped) <= cls._TEXT_MAX_LEN:
             return "text"
 
-        # Medium plain text without any formatting → post format
+
         return "post"
 
     @classmethod
@@ -1054,7 +1028,7 @@ class FeishuChannel(BaseChannel):
             last_end = 0
 
             for m in cls._MD_LINK_RE.finditer(line):
-                # Text before this link
+
                 before = line[last_end : m.start()]
                 if before:
                     elements.append({"tag": "text", "text": before})
@@ -1067,12 +1041,12 @@ class FeishuChannel(BaseChannel):
                 )
                 last_end = m.end()
 
-            # Remaining text after last link
+
             remaining = line[last_end:]
             if remaining:
                 elements.append({"tag": "text", "text": remaining})
 
-            # Empty line → empty paragraph for spacing
+
             if not elements:
                 elements.append({"tag": "text", "text": ""})
 
@@ -1178,7 +1152,7 @@ class FeishuChannel(BaseChannel):
             response = self._client.im.v1.message_resource.get(request)
             if response.success():
                 file_data = response.file
-                # GetMessageResourceRequest returns BytesIO, need to read bytes
+
                 if hasattr(file_data, "read"):
                     file_data = file_data.read()
                 return file_data, response.file_name
@@ -1197,8 +1171,7 @@ class FeishuChannel(BaseChannel):
         """Download a file/audio/media from a Feishu message by message_id and file_key."""
         from lark_oapi.api.im.v1 import GetMessageResourceRequest
 
-        # Feishu API only accepts 'image' or 'file' as type parameter
-        # Convert 'audio' to 'file' for API compatibility
+
         if resource_type == "audio":
             resource_type = "file"
 
@@ -1280,7 +1253,6 @@ class FeishuChannel(BaseChannel):
         enabled = bool(getattr(self.config, "reply_in_thread", True))
         return enabled and self._is_group_chat(receive_id)
 
-    # ── thinking notice ─────────────────────────────────────────────
 
     def _post_notice_sync(self, receive_id: str, content: str) -> str | None:
         """Post the "thinking…" notice and return its message id.
@@ -1405,10 +1377,8 @@ class FeishuChannel(BaseChannel):
                         reply_to_message_id,
                     )
                     return True
-                # A rejected reply may be an expired source message or an
-                # unsupported type in a thread. Preserve the answer via the
-                # original create path; a transport exception is different,
-                # because its send outcome is unknown and a fallback may duplicate.
+
+
                 logger.warning(
                     "Feishu {} reply rejected (message_id={}, code={}, msg={}); "
                     "falling back to a standalone message",
@@ -1445,7 +1415,6 @@ class FeishuChannel(BaseChannel):
             logger.error("Error sending Feishu {} message: {}", msg_type, e)
             return False
 
-    # ── CardKit streaming (send_delta) ───────────────────────────────
 
     def _streaming_config(self) -> dict[str, Any] | None:
         """Client-side typewriter pace for streamed text, or ``None`` for defaults.
@@ -1654,8 +1623,8 @@ class FeishuChannel(BaseChannel):
                         buf.sequence,
                     )
                     if not closed:
-                        # The final content update already succeeded. A new
-                        # card here would duplicate an answer the user can see.
+
+
                         logger.warning(
                             "Feishu streaming card {} displayed its final text but could not close",
                             buf.card_id,
@@ -1715,8 +1684,8 @@ class FeishuChannel(BaseChannel):
         now = time.monotonic()
         if buf.card_id is None:
             if buf.stream_disabled:
-                # Live streaming gave up on this segment; ``_stream_end``
-                # delivers the buffered text as a regular card instead.
+
+
                 return
             if buf.create_failures and (now - buf.last_edit) < self._STREAM_CREATE_RETRY_INTERVAL:
                 return
@@ -1730,13 +1699,13 @@ class FeishuChannel(BaseChannel):
             )
             if card_id:
                 buf.card_id = card_id
-                # The card was created carrying this text, so the sequence is
-                # already at the first content push.
+
+
                 buf.sequence = 1
                 buf.create_failures = 0
                 buf.updates += 1
                 buf.last_edit = now
-                # Real output is on screen now — drop the "thinking…" notice.
+
                 await self._retract_thinking_notice(chat_id)
                 logger.info(
                     "Feishu streaming card {} live for {} after {:.1f}s ({} chars queued)",
@@ -2106,9 +2075,7 @@ class FeishuChannel(BaseChannel):
                         live.pending = False
                         live.pending_index = None
 
-        # A completed future runs its callback immediately in this thread.
-        # Register it after releasing the picker lock so a fast queue failure
-        # can clear the pending state without deadlocking the card callback.
+
         queued.add_done_callback(release_failed_queue)
         return card_response(pending_card)
 
@@ -2129,7 +2096,7 @@ class FeishuChannel(BaseChannel):
                 await self._post_thinking_notice(msg.chat_id, msg.content)
                 return
             if not metadata.get("_progress"):
-                # The answer (or any final output) supersedes the placeholder.
+
                 await self._retract_thinking_notice(msg.chat_id)
 
             picker_message_id = str(metadata.get("_feishu_model_picker_message_id") or "")
@@ -2280,8 +2247,8 @@ class FeishuChannel(BaseChannel):
                 else:
                     key = await loop.run_in_executor(None, self._upload_file_sync, file_path)
                     if key:
-                        # Use msg_type "media" for audio/video so users can play inline;
-                        # "file" for everything else (documents, archives, etc.)
+
+
                         if ext in self._AUDIO_EXTS or ext in self._VIDEO_EXTS:
                             media_type = "media"
                         else:
@@ -2297,17 +2264,17 @@ class FeishuChannel(BaseChannel):
                 fmt = self._detect_msg_format(msg.content)
 
                 if fmt == "text":
-                    # Short plain text – send as simple text message
+
                     text_body = json.dumps({"text": msg.content.strip()}, ensure_ascii=False)
                     await send_payload("text", text_body)
 
                 elif fmt == "post":
-                    # Medium content with links – send as rich-text post
+
                     post_body = self._markdown_to_post(msg.content)
                     await send_payload("post", post_body)
 
                 else:
-                    # Complex / long content – send as interactive card
+
                     elements = self._build_card_elements(msg.content)
                     for chunk in self._split_elements_by_table_limit(elements):
                         card = {"config": {"wide_screen_mode": True}, "elements": chunk}
@@ -2337,17 +2304,17 @@ class FeishuChannel(BaseChannel):
             message = event.message
             sender = event.sender
 
-            # Deduplication check
+
             message_id = message.message_id
             if message_id in self._processed_message_ids:
                 return
             self._processed_message_ids[message_id] = None
 
-            # Trim cache
+
             while len(self._processed_message_ids) > 1000:
                 self._processed_message_ids.popitem(last=False)
 
-            # Skip bot messages
+
             if sender.sender_type == "bot":
                 return
 
@@ -2362,7 +2329,7 @@ class FeishuChannel(BaseChannel):
             if not self.is_allowed(sender_id):
                 return
 
-            # Parse content
+
             content_parts = []
             media_paths = []
 
@@ -2380,7 +2347,7 @@ class FeishuChannel(BaseChannel):
                 text, image_keys = _extract_post_content(content_json)
                 if text:
                     content_parts.append(text)
-                # Download images embedded in post
+
                 for img_key in image_keys:
                     file_path, content_text = await self._download_and_save_media(
                         "image", {"image_key": img_key}, message_id
@@ -2411,7 +2378,7 @@ class FeishuChannel(BaseChannel):
                 "system",
                 "merge_forward",
             ):
-                # Handle share cards and interactive messages
+
                 text = _extract_share_card_content(content_json, msg_type)
                 if text:
                     content_parts.append(text)
@@ -2424,11 +2391,10 @@ class FeishuChannel(BaseChannel):
             if not content and not media_paths:
                 return
 
-            # Only acknowledge a message that can reach the partner runner;
-            # unsupported empty events have no final reply to clear the badge.
+
             await self._add_reaction(message_id, self.config.react_emoji)
 
-            # Forward to message bus
+
             reply_to = chat_id if chat_type == "group" else sender_id
             await self._handle_message(
                 sender_id=sender_id,

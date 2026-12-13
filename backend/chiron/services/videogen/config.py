@@ -24,13 +24,12 @@ class VideogenConfig:
     base_url: str = ""
     api_version: str | None = None
     extra_headers: dict[str, str] = field(default_factory=dict)
-    # Provider/model-specific generation knobs. Empty → omit.
-    aspect_ratio: str = ""  # e.g. "16:9"
-    duration: str = ""  # seconds, free-form (e.g. "5")
-    resolution: str = ""  # e.g. "720p" | "1080p"
-    # Polling budget. ``request_timeout`` bounds each submit/poll HTTP call;
-    # ``poll_timeout`` bounds the whole render; ``poll_interval`` is the gap
-    # between status checks.
+
+    aspect_ratio: str = ""
+    duration: str = ""
+    resolution: str = ""
+
+
     request_timeout: int = 60
     poll_interval: float = 5.0
     poll_timeout: int = 600

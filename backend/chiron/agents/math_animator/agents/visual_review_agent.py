@@ -98,12 +98,8 @@ class VisualReviewAgent(BaseAgent):
 
         payload = await json_with_reasoning_retry(_run, logger_instance=self.logger)
         if not payload:
-            # The reviewer never gave a verdict, on either attempt. Rendering
-            # already succeeded, and reporting ``passed=False`` here would send a
-            # silent model into up to four repair-and-re-render cycles, so keep
-            # the video and say that no review took place. Falling through to
-            # ``VisualReviewResult``'s defaults would claim the opposite:
-            # ``passed=True`` over ``reviewed_frames`` that were never looked at.
+
+
             return VisualReviewResult(
                 passed=True,
                 summary="Visual review was skipped because the reviewer returned no verdict.",

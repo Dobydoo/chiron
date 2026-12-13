@@ -31,11 +31,7 @@ PRESERVED_SEMANTIC_TYPES = frozenset(
 PRESERVED_TYPES = PRESERVED_AUXILIARY_TYPES | PRESERVED_SEMANTIC_TYPES
 MULTIMODAL_TYPES = PRESERVED_TYPES - {"text"}
 
-# MinerU renamed its auxiliary block types between output schemas: what the
-# legacy ``content_list.json`` calls ``header`` a newer parser emits as
-# ``page_header``. Map the newer names back onto the vocabulary the policy is
-# written in, so upgrading MinerU keeps classifying blocks instead of
-# presenting every layout block as an unrecognized type.
+
 V2_AUXILIARY_EQUIVALENTS = {
     "aside_text": "page_aside_text",
     "footer": "page_footer",
@@ -122,11 +118,8 @@ def prepare_content_list(
             filtered_counts[content_type] += 1
             continue
         if content_type not in PRESERVED_TYPES:
-            # Filter only what we positively recognize as page chrome; index
-            # anything else. A MinerU release that adds a block type must not
-            # silently drop its content, nor abort the whole ingest — before
-            # this policy existed every block was indexed, and an unrecognized
-            # type is far more likely to be new content than new chrome.
+
+
             unknown_counts[content_type] += 1
 
         eligible_counts[content_type] += 1

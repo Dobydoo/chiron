@@ -35,12 +35,7 @@ from chiron.services.config.loader import (
 )
 from chiron.utils.config_manager import ConfigManager
 
-# ── Schema definition ────────────────────────────────────────────────────
 
-
-# The keys here drive both the GET response shape and the PUT validation.
-# Each capability lists its (file, sub-path) reads so we know how to
-# round-trip values without disturbing unrelated YAML keys.
 _AGENTS_YAML_CAPABILITY_SECTIONS: dict[str, tuple[str, ...]] = {
     "solve": ("capabilities", "solve"),
     "research": ("capabilities", "research"),
@@ -55,35 +50,27 @@ _SIMPLE_LLM_DEFAULTS: dict[str, dict[str, Any]] = {
     "solve": {"temperature": 0.3, "max_tokens": 8192},
     "research": {"temperature": 0.5, "max_tokens": 16834},
     "question": {"temperature": 0.7, "max_tokens": 4096},
-    # The visualize loop's own defaults, unchanged from when they were written
-    # into the pipeline construction: a user who never touches this keeps the
-    # behaviour they had, and one whose reasoning model eats the budget can now
-    # raise it (#1546).
+
+
     "visualize": {"temperature": 0.15, "max_tokens": 16000},
     "co_writer": {"temperature": 0.6, "max_tokens": 4096},
     "vision_solver": {"temperature": 0.3, "max_tokens": 12000},
     "math_animator": {"temperature": 0.2, "max_tokens": 16834},
 }
 
-# main.yaml subtrees that capabilities read at runtime (besides LLM params).
+
 _MAIN_YAML_RUNTIME_DEFAULTS: dict[str, dict[str, Any]] = {
     "solve": {
-        # Total LLM-round budget for one solve turn (plan + tool + finish all
-        # count as rounds in the flat agent loop). Higher than chat's default
-        # (each plan step costs several rounds) but kept moderate so a churning
-        # turn finishes naturally instead of running long enough to hit an LLM
-        # timeout — raise it in settings if you want deeper solving.
+
+
         "max_rounds": 12,
         "max_replans": 2,
     },
     "research": {
         "researching": {
             "note_agent_mode": "auto",
-            # Must match ``ResearchPipeline``'s own defaults. This table is the
-            # fallback used when a settings payload is written, so a user who
-            # merely opens research settings and saves would otherwise persist
-            # 60/3 and permanently shadow the pipeline's 240/0 — the same shape
-            # of bug as #1316, where a layer below the config silently won.
+
+
             "tool_timeout": 240,
             "tool_max_retries": 0,
             "paper_search_years_limit": 5,
@@ -99,9 +86,6 @@ _MAIN_YAML_RUNTIME_DEFAULTS: dict[str, dict[str, Any]] = {
         },
     },
 }
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────
 
 
 def _agents_yaml_path() -> Path:
@@ -182,16 +166,12 @@ def _coerce_bool(raw: Any, default: bool) -> bool:
     return default
 
 
-# ── Schema build / read ──────────────────────────────────────────────────
-
-
-# Only the chat sub-sections actually read by ``AgenticChatPipeline.__init__``.
 _CHAT_STAGES_IN_USE: tuple[str, ...] = (
     "exploring",
     "responding",
 )
 
-# Targeting-era chat keys no longer read by the pipeline; dropped on write.
+
 _CHAT_LEGACY_KEYS: tuple[str, ...] = (
     "max_iterations",
     "max_explore_rounds",
@@ -206,9 +186,8 @@ _CHAT_LEGACY_KEYS: tuple[str, ...] = (
 def _build_chat_block(agents_cfg: dict[str, Any]) -> dict[str, Any]:
     """Read agents.yaml.capabilities.chat into the UI schema with defaults."""
     chat_cfg: dict[str, Any] = _get_at(agents_cfg, ("capabilities", "chat"))
-    # Deep-copy the shipped defaults: ``_deep_merge`` mutates its first argument
-    # in place, so seeding from the module-level ``DEFAULT_CHAT_PARAMS`` would
-    # alias (and then overwrite) its nested stage dicts with the user's values.
+
+
     merged: dict[str, Any] = copy.deepcopy(DEFAULT_CHAT_PARAMS)
     _deep_merge(merged, chat_cfg)
     return {
@@ -243,9 +222,8 @@ def _build_main_runtime_block(main_cfg: dict[str, Any], capability: str) -> dict
         return {}
     if capability == "solve":
         solve_cfg = _get_at(main_cfg, ("capabilities", "solve"))
-        # The pre-flat-loop ``max_iterations_per_step`` key was inert, so a stale
-        # value is intentionally ignored — only the new ``max_rounds`` counts,
-        # otherwise everyone would silently inherit the old (too-low) number.
+
+
         return {
             "max_rounds": _coerce_int(
                 solve_cfg.get("max_rounds"),
@@ -319,9 +297,6 @@ def capabilities_settings_dict() -> dict[str, Any]:
         block.update(_build_main_runtime_block(main_cfg, cap))
         result[cap] = block
     return result
-
-
-# ── Write path ───────────────────────────────────────────────────────────
 
 
 def _apply_chat_into_agents_yaml(agents_cfg: dict[str, Any], block: dict[str, Any]) -> None:

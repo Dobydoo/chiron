@@ -39,16 +39,13 @@ DEFAULT_CLAUDE_CODE_MODEL = "claude-code/default"
 CLAUDE_CODE_MODELS = ("default", "sonnet", "opus", "haiku")
 _SESSION_POOL_MAXSIZE = 4
 _LABEL = "Claude Code"
-# The SDK passes an inline system prompt as ``--system-prompt <text>``. Windows
-# caps the whole command line at 32,767 characters, and a spawn over that fails
-# with WinError 206, which the SDK reports as "Claude Code not found". Longer
-# prompts go through a file instead.
+
+
 _INLINE_SYSTEM_PROMPT_LIMIT = 8_000
 
 logger = logging.getLogger(__name__)
 
 
-# A prompt is plain text, or Anthropic content blocks when it carries images.
 _Prompt = str | list[dict[str, Any]]
 
 
@@ -110,11 +107,8 @@ class _ClaudeCodeSession:
                     break
                 try:
                     await client.query(_sdk_prompt(turn.prompt))
-                    # No real interrupt on a tool call: ``max_turns=1`` already
-                    # ends the turn right after the placeholder tool result, and
-                    # an interrupt would leave "[Request interrupted]" in the
-                    # transcript. The no-op still makes the helper drain the
-                    # turn's result so it cannot leak into the next one.
+
+
                     response = await _consume_messages(
                         client.receive_response(),
                         on_content_delta=turn.on_content_delta,
@@ -167,8 +161,8 @@ class _ClaudeCodeSession:
         self._owner = None
         if not owner.done():
             owner.cancel()
-        # Cancellation reaches receive_response immediately; disconnect still
-        # runs in the task that entered the SDK's anyio scopes.
+
+
         with suppress(asyncio.CancelledError, Exception):
             await owner
 
@@ -290,8 +284,8 @@ class ClaudeCodeProvider(LLMProvider):
                     len(conversation) <= len(session.messages)
                     or conversation[: len(session.messages)] != session.messages
                 ):
-                    # Edited/regenerated history must never append to the old
-                    # CLI transcript. Retire it before replaying the new branch.
+
+
                     await self._drop_session(session_id, session)
                     return await self._run_session(
                         sdk,
@@ -543,8 +537,8 @@ def _build_options(
     return sdk.ClaudeAgentOptions(
         **({"model": stripped_model} if stripped_model else {}),
         system_prompt=_system_prompt_option(system_prompt, cwd),
-        # No built-in Claude Code tools and none of the operator's settings,
-        # CLAUDE.md files, hooks or plugins: this is a plain model endpoint.
+
+
         cwd=cwd,
         permission_mode="dontAsk",
         extra_args={"strict-mcp-config": None},
@@ -636,18 +630,18 @@ def _align_advertised_tools(system_prompt: str, tools: list[dict[str, Any]] | No
         return f"{system_prompt}\n\n{_TOOL_ACCESS_NONE_NOTE}"
     aligned = _prune_unmounted_tool_entries(system_prompt, set(mounted))
     for name in mounted:
-        # Backticks give exact-token semantics: `` `rag` `` never matches
-        # inside `` `kb_files` `` or an already-prefixed name.
+
+
         aligned = aligned.replace(f"`{name}`", f"`{_MCP_TOOL_PREFIX}{name}`")
     return f"{aligned}\n\n{_TOOL_NAMING_NOTE}"
 
 
 _TOOL_MANIFEST_SECTION = "tools"
-# Assembler block headings look like ``## tools``; ``###`` sub-group headings
-# (deferred tools group their providers) do not start a new block.
+
+
 _MANIFEST_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
-# A manifest entry bullet: ``- `name` — description``. Prose and the ``- none``
-# fallback carry no backticked name and never match.
+
+
 _MANIFEST_ENTRY_RE = re.compile(r"^(\s*)[-*]\s+`([^`]+)`")
 
 
@@ -672,8 +666,8 @@ def _prune_unmounted_tool_entries(system_prompt: str, mounted: set[str]) -> str:
             continue
         indent = len(line) - len(line.lstrip())
         if skipping_indent is not None:
-            # Continuation lines of a pruned entry are more indented than its
-            # bullet; a blank line or the next entry ends the removal.
+
+
             if line.strip() and indent > skipping_indent:
                 continue
             skipping_indent = None
@@ -724,9 +718,8 @@ def _friendly_error(exc: Exception) -> str:
             "Error calling Claude Code: not signed in. Run `claude` and enter `/login`, then retry."
         )
     if not message:
-        # An exception with no text used to render as a bare "Error calling
-        # Claude Code: " with nothing after the colon. Name the type so the
-        # report is actionable rather than blank (#2539).
+
+
         return (
             f"Error calling Claude Code: the SDK raised {type(exc).__name__} "
             "without a message. Retry, and check the Claude Code CLI log if it persists."

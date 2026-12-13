@@ -58,8 +58,7 @@ from typing import Any, Literal
 Scope = Literal["personal", "global"]
 Effect = Literal["instant", "restart", "reindex"]
 
-# Areas group rows for ``inspect_setup`` so the agent can ask about one part of
-# the install ("what's my parsing set up like?") without reading everything.
+
 Area = Literal["interface", "models", "parsing"]
 
 
@@ -103,13 +102,13 @@ class SettingSpec:
     read: Callable[[], str]
     choices: Callable[[], tuple[SettingChoice, ...]]
     write: Callable[[str], None]
-    # Optional extra validation beyond "the value is one of ``choices``".
-    # Returns an error message, or None when the value is acceptable.
+
+
     validate: Callable[[str], str | None] | None = None
-    # Pre-commit connectivity check against a candidate that is not on disk.
+
     probe: Callable[[str], Awaitable[ProbeResult]] | None = None
-    # Human-readable consequence, surfaced verbatim by the agent alongside the
-    # ``effect`` code so the user learns what they still have to do.
+
+
     effect_detail: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -120,10 +119,6 @@ class SettingSpec:
                 return choice
         return None
 
-
-# --------------------------------------------------------------------------
-# interface.json rows (personal scope)
-# --------------------------------------------------------------------------
 
 _LANGUAGE_CHOICES: tuple[tuple[str, str, str], ...] = (
     ("en", "English", "Interface and replies in English."),
@@ -245,11 +240,6 @@ def _interface_specs() -> list[SettingSpec]:
     ]
 
 
-# --------------------------------------------------------------------------
-# document_parsing.json rows (global scope)
-# --------------------------------------------------------------------------
-
-
 def _read_parsing_engine() -> str:
     from chiron.services.config.runtime_settings import get_runtime_settings_service
 
@@ -346,12 +336,6 @@ def _parsing_specs() -> list[SettingSpec]:
     ]
 
 
-# --------------------------------------------------------------------------
-# model_catalog.json rows (global scope)
-# --------------------------------------------------------------------------
-
-# ``llm`` and ``embedding`` select a profile *and* a model, so their value is
-# the composite below; ``search`` selects a profile alone.
 _COMPOSITE_SEPARATOR = "::"
 
 
@@ -512,13 +496,6 @@ def _candidate_catalog(service_name: str, value: str, *, with_model: bool) -> di
     return catalog
 
 
-# A probe runs inside a live chat turn, with the user waiting on it, so it is
-# bounded far more tightly than an ordinary model call. The runtime's own
-# defaults are wrong here in both directions: ``max_retries`` is 8 with a 5s
-# base delay, and each attempt carries a 120s transport timeout, so an endpoint
-# that accepts the connection and then hangs would keep the turn — and the whole
-# conversation — waiting sixteen minutes before reporting a failure the user
-# could have been told about in twenty seconds. One attempt, hard deadline.
 _PROBE_TIMEOUT_SECONDS = 25.0
 _PROBE_MAX_RETRIES = 0
 
@@ -577,9 +554,8 @@ async def _probe_llm(value: str) -> ProbeResult:
             detail=_redact(str(exc))[:300],
             elapsed_ms=int((time.monotonic() - started) * 1000),
         )
-    # An empty completion is deliberately accepted: the probe verifies that the
-    # endpoint and credentials work, not that the model is talkative. A
-    # reasoning model can legitimately spend the whole 64-token budget thinking.
+
+
     return ProbeResult(ok=True, elapsed_ms=int((time.monotonic() - started) * 1000))
 
 
@@ -599,9 +575,8 @@ async def _probe_embedding(value: str) -> ProbeResult:
         )
         if not resolved.model:
             return ProbeResult(ok=False, detail="No embedding model resolved from that selection.")
-        # ``dim=0`` / ``send_dimensions=False`` mirror the settings smoke test:
-        # sending no ``dimensions=`` parameter keeps Matryoshka models from
-        # simply echoing back whatever width we asked for.
+
+
         client = EmbeddingClient(
             EmbeddingConfig(
                 model=resolved.model,
@@ -615,8 +590,8 @@ async def _probe_embedding(value: str) -> ProbeResult:
                 extra_headers=resolved.extra_headers,
                 dim=0,
                 send_dimensions=False,
-                # Clamped to the probe budget rather than the configured
-                # timeout, which is sized for indexing a whole corpus.
+
+
                 request_timeout=max(1, min(resolved.request_timeout, int(_PROBE_TIMEOUT_SECONDS))),
                 batch_size=max(1, resolved.batch_size),
                 batch_delay=max(0.0, resolved.batch_delay),
@@ -649,13 +624,6 @@ def _redact(text: str) -> str:
     return re.sub(r"[A-Za-z0-9_\-]{32,}", "***", redacted)
 
 
-# --------------------------------------------------------------------------
-# system.json rows (global scope)
-# --------------------------------------------------------------------------
-
-# Choice descriptions for the web_fetch backend row. Labels come from the
-# FETCH_PROVIDERS spec table (single source of truth); only the prose lives
-# here because the table is metadata, not copy.
 _FETCH_BACKEND_DESCRIPTIONS = {
     "local": "Fetch and extract pages in-process; no third party, no API key.",
     "deepseek": (
@@ -675,8 +643,8 @@ def _write_web_fetch_backend(value: str) -> None:
     from chiron.services.config.runtime_settings import get_runtime_settings_service
 
     service = get_runtime_settings_service()
-    # Load without process overrides so a deployment CHIRON_FETCH_BACKEND
-    # is never baked into the JSON as if the operator had chosen it.
+
+
     settings = service.load_system(include_process_overrides=False)
     settings["web_fetch_backend"] = value
     service.save_system(settings)
@@ -763,11 +731,6 @@ def _catalog_specs() -> list[SettingSpec]:
             effect_detail="Applies from the next web_fetch onwards.",
         ),
     ]
-
-
-# --------------------------------------------------------------------------
-# Registry
-# --------------------------------------------------------------------------
 
 
 def setting_specs() -> dict[str, SettingSpec]:

@@ -62,7 +62,7 @@ def list_fetch_providers() -> list[str]:
 
 
 def _register_builtin_providers() -> None:
-    # Import for side effects (register_fetch_provider decorators).
+
     from . import deepseek, local
 
     _ = (deepseek, local)

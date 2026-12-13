@@ -26,9 +26,7 @@ from chiron.services.session.provider_response_state import (
 
 _ALNUM = string.ascii_letters + string.digits
 
-# reasoning_effort values that mean "thinking off" (see services/config
-# reasoning_params). On effort-based families the correct off/default
-# expression is omitting the `thinking` param entirely — explicit
+
 # `{type: "disabled"}` is itself rejected on Fable 5.
 _THINKING_OFF_EFFORTS: frozenset[str] = frozenset({"none", "minimal", "minimum"})
 
@@ -63,11 +61,8 @@ class AnthropicProvider(LLMProvider):
         if api_key:
             client_kw["api_key"] = api_key
         if api_base:
-            # The Anthropic SDK always appends its own `/v1/...` path. A base_url
-            # ending in `/v1` (as shown in Anthropic's REST docs and commonly
-            # entered by users) would therefore become `/v1/v1/messages` and
-            # 404 with a not_found_error. Strip a trailing `/v1` so the SDK can
-            # add its own.
+
+
             base = sanitize_url(api_base).rstrip("/")
             if base.endswith("/v1"):
                 base = base[: -len("/v1")]
@@ -99,9 +94,6 @@ class AnthropicProvider(LLMProvider):
             return model[len("anthropic/") :]
         return model
 
-    # ------------------------------------------------------------------
-    # Message conversion: OpenAI chat format -> Anthropic Messages API
-    # ------------------------------------------------------------------
 
     def _convert_messages(
         self,
@@ -151,9 +143,8 @@ class AnthropicProvider(LLMProvider):
 
     @staticmethod
     def _tool_id(raw: Any) -> str:
-        # Preserve native IDs, but encode foreign IDs without collapsing distinct
-        # calls ("a|b" and "a_b"). Reserve the prefix by also encoding raw IDs
-        # that start with it, so a native ID cannot collide with an encoded one.
+
+
         value = str(raw or "")
         prefix = "dt_encoded_"
         if not value or (re.fullmatch(r"[a-zA-Z0-9_-]+", value) and not value.startswith(prefix)):
@@ -289,9 +280,6 @@ class AnthropicProvider(LLMProvider):
                 merged.append(msg)
         return merged
 
-    # ------------------------------------------------------------------
-    # Tool definition conversion
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _convert_tools(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
@@ -331,9 +319,6 @@ class AnthropicProvider(LLMProvider):
                 return {"type": "tool", "name": name}
         return {"type": "auto"}
 
-    # ------------------------------------------------------------------
-    # Prompt caching
-    # ------------------------------------------------------------------
 
     @classmethod
     def _apply_cache_control(
@@ -343,10 +328,8 @@ class AnthropicProvider(LLMProvider):
         tools: list[dict[str, Any]] | None,
     ) -> tuple[str | list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]] | None]:
         marker = {"type": "ephemeral"}
-        # Anthropic rejects a request with more than 4 cache_control breakpoints.
-        # Budget them across system + message + tools instead of marking each
-        # section independently, which could reach 5+ once enough tools are
-        # registered (system + message + 3 tool markers at 11-15 tools).
+
+
         budget = 4
 
         if isinstance(system, str) and system:
@@ -385,9 +368,6 @@ class AnthropicProvider(LLMProvider):
 
         return system, new_msgs, new_tools
 
-    # ------------------------------------------------------------------
-    # Build API kwargs
-    # ------------------------------------------------------------------
 
     def _build_kwargs(
         self,
@@ -412,10 +392,8 @@ class AnthropicProvider(LLMProvider):
 
         max_tokens = max(1, max_tokens)
         effort = (reasoning_effort or "").strip().lower()
-        # An off-sentinel means "thinking off" on every family, not "an effort
-        # level I don't recognise": the budget branch below treats an unknown
-        # value as the default budget, so a plain `bool(reasoning_effort)`
-        # turned `none` into thinking ON with 4096 tokens.
+
+
         thinking_enabled = bool(effort) and effort not in _THINKING_OFF_EFFORTS
         effort_based = any(
             family in model_name.lower() for family in ANTHROPIC_EFFORT_BASED_FAMILIES
@@ -439,15 +417,12 @@ class AnthropicProvider(LLMProvider):
             kwargs.update(minimax)
             thinking_enabled = minimax["thinking"]["type"] != "disabled"
         elif thinking_enabled and effort_based:
-            # These families reject enabled+budget_tokens with a 400 —
-            # adaptive is their only on-mode, so any real effort level maps
-            # to adaptive (no budget headroom needed). Off-sentinels omit
-            # the param entirely.
+
+
             kwargs["thinking"] = {"type": "adaptive"}
         elif thinking_enabled:
-            # The older families are the mirror image: they take
-            # enabled+budget_tokens and reject `adaptive`, so a stored
-            # `adaptive` lands on the default budget rather than a 400.
+
+
             budget_map = {"low": 1024, "medium": 4096, "high": max(8192, max_tokens)}
             budget = budget_map.get(effort, 4096)
             kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
@@ -467,9 +442,6 @@ class AnthropicProvider(LLMProvider):
 
         return kwargs
 
-    # ------------------------------------------------------------------
-    # Response parsing
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _parse_response(response: Any) -> LLMResponse:
@@ -504,9 +476,8 @@ class AnthropicProvider(LLMProvider):
             "end_turn": "stop",
             "stop_sequence": "stop",
             "max_tokens": "length",
-            # The *input* context filled up. This is not an output cap, so it must
-            # not map to "length": callers read that as "continue the answer",
-            # which would resend the same full history.
+
+
             "model_context_window_exceeded": CONTEXT_LENGTH_EXCEEDED_FINISH,
             "refusal": "content_filter",
         }
@@ -531,10 +502,8 @@ class AnthropicProvider(LLMProvider):
             tool_calls=tool_calls,
             finish_reason=finish_reason,
             usage=usage,
-            # ``thinking_blocks`` keeps the signed blocks this provider needs
-            # to replay; ``reasoning_content`` is the plain text every
-            # provider-agnostic consumer reads, including the trace. Without
-            # it a non-streaming call reported no reasoning at all.
+
+
             reasoning_content="\n".join(
                 str(block.get("thinking") or "")
                 for block in thinking_blocks
@@ -544,9 +513,6 @@ class AnthropicProvider(LLMProvider):
             thinking_blocks=thinking_blocks or None,
         )
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     async def chat(
         self,
@@ -606,12 +572,8 @@ class AnthropicProvider(LLMProvider):
         try:
             async with self._client.messages.stream(**kwargs) as stream:
                 if on_content_delta or on_reasoning_delta:
-                    # Iterate the raw event stream rather than ``text_stream``.
-                    # ``text_stream`` yields text blocks only, so an extended
-                    # thinking model streamed its answer here while its
-                    # reasoning — the part a reader most wants to watch arrive —
-                    # was silently dropped, and ``on_reasoning_delta`` went
-                    # unused despite being accepted.
+
+
                     stream_iter = stream.__aiter__()
                     while True:
                         try:

@@ -43,8 +43,7 @@ logger = logging.getLogger(__name__)
 SOURCE = "handoff"
 STAGE = "responding"
 
-# The partner's own turn frames: its stages would nest inside ours, and its
-# result and done would end our turn early. Everything else is its work.
+
 _PARTNER_DROPPED = frozenset(
     {
         StreamEventType.STAGE_START,
@@ -55,9 +54,7 @@ _PARTNER_DROPPED = frozenset(
     }
 )
 
-# Instruction for an agent answering in the learner's conversation, when the
-# user has not written their own in /settings. The consult default tells the
-# agent it is being questioned by Chiron; here it is talking to the user.
+
 _HANDOFF_INSTRUCTION = (
     "You are answering the user directly inside their Chiron conversation, "
     "not in an interactive terminal. Your reply is shown to them as the answer. "
@@ -233,8 +230,8 @@ class HandoffCapability(TurnCapability):
             else:
                 writer, reply = await self._subagent(context, stream, target_id)
             if reply and not writer.wrote:
-                # Nothing streamed as text (a degenerate run): the reply is
-                # still the answer, so it is written as the finishing round.
+
+
                 await writer.text(reply)
             await writer.close("finish")
         await emit_capability_result(
@@ -246,7 +243,6 @@ class HandoffCapability(TurnCapability):
             source=SOURCE,
         )
 
-    # ── Partner ──────────────────────────────────────────────────────────
 
     async def _partner(
         self, context: UnifiedContext, stream: Any, partner_id: str
@@ -290,8 +286,7 @@ class HandoffCapability(TurnCapability):
 
             remember_session(registry_key, session_key, kind="partner")
 
-        # A reply the learner is still waiting on in the partner's own chat must
-        # finish first; this message would otherwise be mistaken for its answer.
+
         existing = manager.subscribe_web_turn(partner_id, session_key)
         if existing is not None and existing.task is not None:
             with suppress(asyncio.CancelledError):
@@ -344,8 +339,8 @@ class HandoffCapability(TurnCapability):
             writer.wrote = True
             writer.answer.append(content)
         if etype == StreamEventType.ERROR:
-            # The partner's turn reports its own failure through the frame
-            # stream; a mid-run error event here is part of its trace.
+
+
             metadata.pop("turn_terminal", None)
         await stream.emit(
             StreamEvent(
@@ -357,7 +352,6 @@ class HandoffCapability(TurnCapability):
             )
         )
 
-    # ── Connected agent ──────────────────────────────────────────────────
 
     async def _subagent(
         self, context: UnifiedContext, stream: Any, connection: str
@@ -442,7 +436,7 @@ class _AgentRelay:
                 await self.writer.thinking(delta)
         elif kind == EVENT_TOOL and text.strip():
             if merge and any(key == merge for key, _ in self.open_tools):
-                return  # a start/finish pair of one call: the row exists
+                return
             name, _, rest = text.strip().partition(" ")
             name = name.rstrip(":") or "tool"
             call_id = f"{SOURCE}-tool-{uuid.uuid4().hex[:10]}"
@@ -465,13 +459,13 @@ class _AgentRelay:
     def _delta(self, key: str, running: str) -> str:
         """What ``running`` adds to what this block already wrote."""
         if not key:
-            # No block identity: each event is a block of its own.
+
             self.blocks += 1
             key = f"block:{self.blocks}"
         previous = self.seen.get(key)
         self.seen[key] = running
         if previous is None:
-            # A new block after earlier writing starts a new paragraph.
+
             return ("\n\n" if self.writer.wrote and running else "") + running
         if running.startswith(previous):
             return running[len(previous) :]

@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 SearchFunc = Callable[..., Awaitable[Dict[str, Any]]]
 
-# A leading ordered ("1. ", "2) ") or unordered ("- ", "* ") list marker.
+
 _LIST_MARKER_RE = re.compile(r"^\s*(?:\d+[.)]|[-*+])\s+")
 
 

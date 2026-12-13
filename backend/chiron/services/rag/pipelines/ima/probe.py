@@ -76,13 +76,12 @@ async def probe_knowledge_base(
         probe.error = "IMA rejected these credentials. Check them and try again."
         return probe
     except Exception:
-        # Upstream exception strings are not returned because they may contain
-        # request details. The UI only needs a stable, actionable verdict.
+
+
         probe.error = "Could not reach Tencent IMA. Try again shortly."
         return probe
 
-    # The call is credential-gated, so reaching this point means they were
-    # accepted — an unknown id just yields no entry.
+
     probe.credentials_ok = True
     if not info:
         probe.error = (

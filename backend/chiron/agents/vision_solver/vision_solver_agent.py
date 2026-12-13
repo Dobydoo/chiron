@@ -43,7 +43,6 @@ class VisionSolverAgent(BaseAgent):
         if not self._prompt:
             self.logger.warning("geogebra prompt missing: %s", prompt_file)
 
-    # ==================== Public API ====================
 
     async def process(
         self,
@@ -64,9 +63,8 @@ class VisionSolverAgent(BaseAgent):
         analysis = await self._analyze(question_text, image_base64)
         commands = _coerce_commands(analysis.get("commands"))
         if not commands:
-            # Gated repair: a single retry only when the first pass yielded no
-            # usable commands (malformed JSON or an empty list). A good first
-            # pass never pays for this.
+
+
             self.logger.info("geogebra analysis - empty commands, running repair pass")
             analysis = await self._analyze(question_text, image_base64, repair=True)
             commands = _coerce_commands(analysis.get("commands"))
@@ -91,7 +89,6 @@ class VisionSolverAgent(BaseAgent):
             return ""
         return f"```ggbscript[{page_id};{title}]\n{content}\n```"
 
-    # ==================== Internals ====================
 
     async def _analyze(
         self,
@@ -167,7 +164,7 @@ class VisionSolverAgent(BaseAgent):
         try:
             return json.loads(json_str)
         except json.JSONDecodeError:
-            # Last resort: strip trailing commas, a common model slip.
+
             return json.loads(re.sub(r",\s*([}\]])", r"\1", json_str))
 
     @staticmethod

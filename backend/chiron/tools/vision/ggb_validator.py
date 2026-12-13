@@ -19,16 +19,15 @@ class ValidationResult:
     errors: list[str] = field(default_factory=list)
 
 
-# Commands that should use square brackets (GeoGebra standard syntax)
 COMMANDS_WITH_BRACKETS = {
-    # Points
+
     "Point",
     "Midpoint",
     "Intersect",
     "Center",
     "Focus",
     "Vertex",
-    # Lines
+
     "Line",
     "Segment",
     "Ray",
@@ -38,31 +37,31 @@ COMMANDS_WITH_BRACKETS = {
     "Tangent",
     "Asymptote",
     "Directrix",
-    # Vectors
+
     "Vector",
     "UnitVector",
     "PerpendicularVector",
-    # Circles and Conics
+
     "Circle",
     "Ellipse",
     "Hyperbola",
     "Parabola",
     "Conic",
-    # Polygons
+
     "Polygon",
-    # Angles
+
     "Angle",
-    # Transformations
+
     "Translate",
     "Rotate",
     "Reflect",
     "Dilate",
-    # Functions
+
     "Derivative",
     "Integral",
     "If",
     "Function",
-    # Styling
+
     "SetColor",
     "SetLineThickness",
     "SetPointSize",
@@ -72,15 +71,15 @@ COMMANDS_WITH_BRACKETS = {
     "SetCaption",
     "SetVisible",
     "SetLineStyle",
-    # View
+
     "SetCoordSystem",
     "ShowAxes",
     "ShowGrid",
     "ZoomIn",
     "ZoomOut",
-    # Text
+
     "Text",
-    # Other
+
     "Locus",
     "Sequence",
     "Element",
@@ -88,17 +87,17 @@ COMMANDS_WITH_BRACKETS = {
     "Distance",
 }
 
-# Common mistakes patterns and their fixes
+
 COMMON_MISTAKES = [
-    # Point({x, y}) -> (x, y)
+
     (r"Point\s*\(\s*\{\s*([^}]+)\s*\}\s*\)", r"(\1)"),
-    # log(10, x) -> lg(x)
+
     (r"\blog\s*\(\s*10\s*,\s*([^)]+)\s*\)", r"lg(\1)"),
-    # Remove # comments (GeoGebra doesn't support them)
+
     (r"^\s*#.*$", ""),
 ]
 
-# Patterns for detecting parentheses that should be brackets
+
 PAREN_TO_BRACKET_PATTERN = re.compile(
     r"\b(" + "|".join(COMMANDS_WITH_BRACKETS) + r")\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)",
     re.IGNORECASE,
@@ -161,7 +160,7 @@ def validate_equation_format(command: str) -> tuple[str, list[str]]:
     """
     warnings = []
 
-    # Check for fractional coefficients in conic equations
+
     if re.search(r"[xy]\s*\^\s*2\s*/\s*\d+", command):
         warnings.append(
             "Equation contains fractional coefficients. "
@@ -184,9 +183,8 @@ def _split_command_args(arg_string: str) -> list[str]:
     current: list[str] = []
     for char in arg_string:
         if in_string:
-            # Track escapes so a closing quote after an escaped backslash
-            # (``\\"``) is recognised: testing only the previous char treated an
-            # even run of backslashes as if it escaped the quote.
+
+
             current.append(char)
             if escaped:
                 escaped = False
@@ -234,8 +232,8 @@ def _is_scalar_argument(arg: str) -> bool:
         return False
     if stripped.startswith('"'):
         return False
-    # Plain uppercase names follow GeoGebra's point convention. Do not turn
-    # Text["label", P, Q] into a point when P and Q may both be point objects.
+
+
     if re.fullmatch(r"[A-Z][A-Za-z0-9_]*", stripped):
         return False
     return True
@@ -311,31 +309,31 @@ def validate_command(command: str) -> ValidationResult:
     """
     result = ValidationResult(original=command, fixed=command, is_valid=True)
 
-    # Skip empty lines
+
     if not command.strip():
         return result
 
-    # Skip comment lines
+
     if command.strip().startswith("#"):
         result.fixed = ""
         result.warnings.append("Removed comment line (GeoGebra doesn't support # comments)")
         return result
 
-    # Fix common mistakes
+
     fixed, warnings = fix_common_mistakes(command)
     result.fixed = fixed
     result.warnings.extend(warnings)
 
-    # Fix brackets
+
     fixed, warnings = fix_brackets(result.fixed)
     result.fixed = fixed
     result.warnings.extend(warnings)
 
-    # Check equation format
+
     _, warnings = validate_equation_format(result.fixed)
     result.warnings.extend(warnings)
 
-    # Check Text command arity and LaTeX balance
+
     fixed, warnings, errors = validate_text_command(result.fixed)
     result.fixed = fixed
     result.warnings.extend(warnings)
@@ -344,7 +342,7 @@ def validate_command(command: str) -> ValidationResult:
     if result.errors:
         result.is_valid = False
 
-    # Check if anything was fixed
+
     if result.original != result.fixed:
         result.is_valid = False
 
@@ -368,7 +366,7 @@ def validate_ggbscript(script: str) -> tuple[str, list[str], list[str]]:
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
 
-        # Skip empty lines
+
         if not stripped:
             fixed_lines.append(line)
             continue
@@ -383,11 +381,11 @@ def validate_ggbscript(script: str) -> tuple[str, list[str], list[str]]:
             for error in result.errors:
                 all_errors.append(f"Line {i}: {error}")
 
-        # Add the fixed line (preserve original indentation)
+
         if result.fixed:
             indent = len(line) - len(line.lstrip())
             fixed_lines.append(" " * indent + result.fixed)
-        # If fixed is empty (e.g., removed comment), skip the line
+
 
     return "\n".join(fixed_lines), all_warnings, all_errors
 

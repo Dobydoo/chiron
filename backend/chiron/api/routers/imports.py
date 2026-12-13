@@ -28,11 +28,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Browser adapters only emit these; reject anything else so a malformed payload
-# can never seed an unsupported provider category.
+
 _ALLOWED_SOURCES = {"chatgpt", "claude_code", "codex"}
 
-# Defensive ceilings — a single import request should never grow unbounded.
+
 _MAX_SESSIONS_PER_REQUEST = 1000
 _MAX_MESSAGES_PER_SESSION = 10000
 
@@ -55,9 +54,8 @@ class ImportedSession(BaseModel):
 
 class ChatHistoryImportRequest(BaseModel):
     source: str = Field(..., min_length=1)
-    # All sessions in one request belong to one agent (a named, scoped slice of
-    # a source folder). Empty when the client hasn't adopted the agent model yet
-    # — the backend stays backwards-compatible by simply omitting attribution.
+
+
     agent_id: str = Field(default="", max_length=256)
     agent_name: str = Field(default="", max_length=256)
     sessions: list[ImportedSession] = Field(default_factory=list)
@@ -87,8 +85,8 @@ async def import_chat_history(payload: ChatHistoryImportRequest) -> dict[str, An
     results: list[dict[str, Any]] = []
 
     for incoming in payload.sessions:
-        # Drop content-less rows (e.g. tool-only turns the adapter could not
-        # reduce to text) so the transcript stays a clean human conversation.
+
+
         messages = [m for m in incoming.messages if (m.content or "").strip()]
         if not messages:
             skipped += 1

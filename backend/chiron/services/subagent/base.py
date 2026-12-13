@@ -14,8 +14,7 @@ from collections.abc import Awaitable, Callable
 from chiron.services.subagent.config import BackendConfig
 from chiron.services.subagent.types import ConsultResult, DetectResult, SubagentEvent
 
-# Called once per native event as it streams in. Backends must await it so
-# backpressure (e.g. a slow WebSocket consumer) is respected.
+
 OnEvent = Callable[[SubagentEvent], Awaitable[None]]
 
 
@@ -25,9 +24,8 @@ class SubagentBackend(ABC):
     kind: str
     display_name: str
     cli_command: str
-    # Local-CLI backends are detected on this machine. A non-local backend can
-    # opt into connection discovery with ``detectable``; Partners use their
-    # own list and sit out detection.
+
+
     local_cli: bool = True
     detectable: bool = False
 

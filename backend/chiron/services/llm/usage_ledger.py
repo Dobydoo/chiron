@@ -143,7 +143,7 @@ def combined_usage_records(
 ) -> list[dict[str, Any]]:
     path = ledger_path()
     ledger = usage_records(start_at, end_at, path=path)
-    # A request can start before New Year and finish after it. Its ledger date
+
     # remains authoritative even when that call lies outside this year's query.
     candidates = list(
         {
@@ -165,7 +165,7 @@ def combined_usage_records(
                 persisted.update(
                     row[0]
                     for row in conn.execute(
-                        f"SELECT call_id FROM llm_calls WHERE call_id IN ({marks})",  # nosec B608 - placeholders only
+                        f"SELECT call_id FROM llm_calls WHERE call_id IN ({marks})",
                         batch,
                     )
                 )

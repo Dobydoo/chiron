@@ -21,7 +21,7 @@ class CircuitBreaker:
         self.recovery_timeout = recovery_timeout
         self.failure_count: Dict[str, int] = {}
         self.last_failure_time: Dict[str, float] = {}
-        self.state: Dict[str, str] = {}  # 'closed', 'open', 'half-open'
+        self.state: Dict[str, str] = {}
         self.lock = threading.Lock()
 
     def call(self, provider: str) -> bool:
@@ -64,7 +64,6 @@ class CircuitBreaker:
                 )
 
 
-# Global instance
 circuit_breaker = CircuitBreaker()
 
 

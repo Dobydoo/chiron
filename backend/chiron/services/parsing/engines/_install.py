@@ -12,7 +12,7 @@ import logging
 import os
 from pathlib import Path
 import shutil
-import subprocess  # nosec B404 - argv from fixed allow-lists, never user input
+import subprocess
 import sys
 import threading
 import time
@@ -22,9 +22,7 @@ from ._versions import package_version
 
 logger = logging.getLogger(__name__)
 
-# Engine id -> pip requirement specifiers. Mirrors the optional extras in
-# pyproject.toml. Engines absent here (text_only built-in, mineru external
-# CLI/API) have no optional-package installation guidance.
+
 from chiron.modules.catalog import manifests
 
 ENGINE_PIP_SPECS: dict[str, list[str]] = {
@@ -33,14 +31,12 @@ ENGINE_PIP_SPECS: dict[str, list[str]] = {
     if "parser_engine" in row
 }
 
-# Engine id -> console-script argv that downloads its model weights. The script
-# is resolved next to the server's python first (same env), then on PATH.
+
 ENGINE_MODEL_DOWNLOADERS: dict[str, list[str]] = {
     "docling": ["docling-tools", "models", "download"],
 }
 
-# Buffered log lines kept in memory; older lines are dropped (the cursor
-# protocol keeps clients consistent across trims).
+
 _MAX_LINES = 2000
 _LINE_MIN_INTERVAL = 0.2
 
@@ -66,9 +62,8 @@ def resolve_model_downloader(engine: str) -> Optional[list[str]]:
     if not parts:
         return None
     name = parts[0]
-    # Let the platform resolver search the active Python environment too.  On
-    # Windows pip installs console scripts as ``<name>.exe`` and ``which``
-    # applies PATHEXT; probing the extensionless Path directly misses it.
+
+
     sibling = shutil.which(name, path=str(Path(sys.executable).parent))
     if sibling:
         return [sibling, *parts[1:]]
@@ -86,9 +81,7 @@ def _invalidate_import_caches() -> None:
         package_version.cache_clear()
         from .markitdown.formats import markitdown_supported_formats
 
-        # Docling format discovery is intentionally static and has no cache to
-        # invalidate: importing its runtime would pull PyTorch's OpenMP runtime
-        # into the FAISS backend process on macOS.
+
         markitdown_supported_formats.cache_clear()
     except Exception:  # noqa: BLE001 - best effort
         logger.exception("Post-install cache invalidation failed")
@@ -116,8 +109,8 @@ class BackgroundJobManager:
         self._cancel_requested = False
 
     def start_install(self, *, engine: str, specs: list[str]) -> dict[str, Any]:
-        # Host-package changes cannot be safe while turns/API workers run.
-        # Model downloads remain background jobs because they do not mutate code.
+
+
         if engine not in ENGINE_PIP_SPECS or specs != ENGINE_PIP_SPECS[engine]:
             return {"ok": False, "message": "Unknown parser installation request."}
         return {
@@ -169,7 +162,6 @@ class BackgroundJobManager:
                 return {"ok": False, "message": f"Failed to cancel: {exc}"}
         return {"ok": True, "message": ""}
 
-    # ------------------------------------------------------------------
 
     def _launch(
         self,
@@ -187,11 +179,9 @@ class BackgroundJobManager:
                     "message": f"A {self._kind or 'job'} is already running ({self._engine}).",
                 }
             try:
-                # Downloaders are Python console scripts whose tqdm bars use
-                # block characters. Have them write UTF-8 and read it as UTF-8:
-                # an ANSI code page such as cp936 cannot decode those bytes, and
-                # a dead pump leaves the child blocked on a full pipe.
-                process = subprocess.Popen(  # nosec B603 - argv from fixed allow-lists
+
+
+                process = subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,

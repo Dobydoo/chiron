@@ -25,11 +25,8 @@ class PartnerGroupCapability:
 
     name = "partner_group"
     owned_tools = PARTNER_GROUP_TOOL_NAMES
-    # The published answer is not the round's raw prose: a trailing peer
-    # request is stripped from it, and ``final_text_override`` republishes the
-    # saved, cleaned copy after the private invoke/no-invoke round. Streaming
-    # the raw prose would show text that is about to be edited, and then show
-    # the answer a second time.
+
+
     buffers_visible_output = True
 
     def is_active(self, context: UnifiedContext) -> bool:
@@ -86,13 +83,12 @@ class PartnerGroupCapability:
             answer, removed_request = self._save_formal_answer(context, answer)
             group = context.metadata.get("partner_group")
             if not isinstance(group, dict) or not group.get("allow_invoke_other"):
-                # An invoked reply must still pass through canonical cleanup,
-                # but a fresh collaboration decision would violate one-hop.
+
+
                 state["invocation_decided"] = True
                 return ""
-            # An answer-less early invoke_other already consumed the one
-            # collaboration decision. Saving this recovery answer is required,
-            # but sending the model through a fresh decision round is not.
+
+
             if state.get("invocation_decided"):
                 return ""
             instruction = (
@@ -114,8 +110,7 @@ class PartnerGroupCapability:
         if state.get("invocation_decided"):
             return ""
 
-        # A tool-less private response (NO_INVOKE or stray prose) also consumes
-        # the decision; the runner restores the saved public answer instead.
+
         state["invocation_decided"] = True
         return ""
 
@@ -143,9 +138,8 @@ class PartnerGroupCapability:
                 answer = str(final_text or "").strip()
                 if answer:
                     self._save_formal_answer(context, answer)
-            # The schema is statically capability-owned, so a disallowed model
-            # call may still arrive. Consume it without exposing its prose or
-            # opening another collaboration round.
+
+
             state["invocation_decided"] = True
             return "discard"
         if not formal_answer and has_invoke:
@@ -159,8 +153,8 @@ class PartnerGroupCapability:
             return "publish"
 
         if formal_answer and not state.get("invocation_decided"):
-            # The finish guard promised exactly one private decision round. Any
-            # tool choice consumes it, even if the model chose a different tool.
+
+
             if not has_invoke:
                 state["invocation_decided"] = True
             return "discard"
@@ -203,10 +197,7 @@ def _without_trailing_peer_request(
     if not peer_ids:
         return answer, ""
 
-    # The public-answer contract forbids an addressed peer request altogether.
-    # Locate the final peer tag first, then cut at the nearest paragraph, line,
-    # or sentence boundary before it. This treats wording around the tag as data
-    # instead of trying to enumerate English/Chinese follow-up prefixes.
+
     tags = list(re.finditer(r"(?<![\w@])@([A-Za-z0-9][A-Za-z0-9_-]*)", answer))
     peer_tags = [tag for tag in tags if tag.group(1).casefold() in peer_ids]
     if not peer_tags:
@@ -219,8 +210,8 @@ def _without_trailing_peer_request(
         return answer, ""
     request_start = boundaries[-1]
     cleaned = answer[:request_start].strip()
-    # A thematic break immediately before the removed request belongs to that
-    # request card; retaining it would leave a confusing dangling separator.
+
+
     cleaned = re.sub(r"(?:^|\n)\s*(?:-{3,}|\*{3,}|_{3,})\s*$", "", cleaned).strip()
     candidate = answer[request_start:].strip()
     return (cleaned or answer), candidate

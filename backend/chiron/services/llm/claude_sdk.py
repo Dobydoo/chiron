@@ -30,7 +30,7 @@ def parse_models(rows: list) -> list[dict[str, str]]:
 
 
 async def discover_models() -> list[dict[str, str]]:
-    # Keep the SDK optional; CLI-only installs retain the existing fallback.
+
     from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
     options: dict[str, Any] = {
@@ -42,7 +42,7 @@ async def discover_models() -> list[dict[str, str]]:
     cli = shutil.which("claude")
     if cli:
         options["cli_path"] = cli
-    # Do not discover project files, hooks, or MCP servers from the repo whose
+
     # settings page initiated sync. Authentication stays CLI-managed.
     async with asyncio.timeout(15):
         return await _discover_in_directory(ClaudeAgentOptions, ClaudeSDKClient, options)

@@ -61,7 +61,6 @@ class Point:
         return f"({self.x:.2f}, {self.y:.2f})"
 
 
-# Default configuration
 DEFAULT_GGB_COORD = GGBCoordSystem(x_min=-10, x_max=10, y_min=-8, y_max=8)
 
 
@@ -85,15 +84,14 @@ def bbox_to_ggb(
     if ggb_coord is None:
         ggb_coord = DEFAULT_GGB_COORD
 
-    # Normalize to [0, 1]
+
     norm_x = bbox_x / img_dimensions.width
     norm_y = bbox_y / img_dimensions.height
 
-    # Map to GeoGebra coordinates
-    # X: direct linear mapping
+
     ggb_x = ggb_coord.x_min + norm_x * ggb_coord.width
 
-    # Y: need to flip (BBox Y down, GeoGebra Y up)
+
     ggb_y = ggb_coord.y_max - norm_y * ggb_coord.height
 
     return Point(x=ggb_x, y=ggb_y)
@@ -119,11 +117,11 @@ def ggb_to_bbox(
     if ggb_coord is None:
         ggb_coord = DEFAULT_GGB_COORD
 
-    # Normalize to [0, 1]
-    norm_x = (ggb_x - ggb_coord.x_min) / ggb_coord.width
-    norm_y = (ggb_coord.y_max - ggb_y) / ggb_coord.height  # Y-axis flip
 
-    # Map to pixel coordinates
+    norm_x = (ggb_x - ggb_coord.x_min) / ggb_coord.width
+    norm_y = (ggb_coord.y_max - ggb_y) / ggb_coord.height
+
+
     bbox_x = norm_x * img_dimensions.width
     bbox_y = norm_y * img_dimensions.height
 
@@ -146,21 +144,21 @@ def convert_bbox_elements_to_ggb(
     if ggb_coord is None:
         ggb_coord = DEFAULT_GGB_COORD
 
-    # Get image dimensions
+
     img_dims_data = bbox_output.get("image_dimensions", {})
     img_dimensions = ImageDimensions(
         width=img_dims_data.get("width", 800),
         height=img_dims_data.get("height", 600),
     )
 
-    # Convert each element
+
     result = bbox_output.copy()
     converted_elements = []
 
     for element in bbox_output.get("elements", []):
         converted = element.copy()
 
-        # Convert point coordinates
+
         if "position" in element and element["position"]:
             pos = element["position"]
             ggb_point = bbox_to_ggb(
@@ -171,7 +169,7 @@ def convert_bbox_elements_to_ggb(
             )
             converted["ggb_position"] = {"x": ggb_point.x, "y": ggb_point.y}
 
-        # Convert segment start and end
+
         if "start" in element and element["start"]:
             start = element["start"]
             ggb_start = bbox_to_ggb(
@@ -192,7 +190,7 @@ def convert_bbox_elements_to_ggb(
             )
             converted["ggb_end"] = {"x": ggb_end.x, "y": ggb_end.y}
 
-        # Convert polygon vertices
+
         if "vertices" in element and element["vertices"]:
             ggb_vertices = []
             for vertex in element["vertices"]:
@@ -205,7 +203,7 @@ def convert_bbox_elements_to_ggb(
                 ggb_vertices.append({"label": vertex.get("label", ""), "x": ggb_v.x, "y": ggb_v.y})
             converted["ggb_vertices"] = ggb_vertices
 
-        # Convert circle center
+
         if "center" in element and element["center"]:
             center = element["center"]
             ggb_center = bbox_to_ggb(
@@ -216,7 +214,7 @@ def convert_bbox_elements_to_ggb(
             )
             converted["ggb_center"] = {"x": ggb_center.x, "y": ggb_center.y}
 
-            # Convert radius (scale proportionally)
+
             if "radius" in element:
                 pixel_radius = element["radius"]
                 scale_x = ggb_coord.width / img_dimensions.width
@@ -285,11 +283,11 @@ def is_perpendicular(
     Segment 1: p1 -> p2
     Segment 2: p3 -> p4
     """
-    # Direction vectors
+
     v1 = (p2.x - p1.x, p2.y - p1.y)
     v2 = (p4.x - p3.x, p4.y - p3.y)
 
-    # Dot product
+
     dot_product = v1[0] * v2[0] + v1[1] * v2[1]
 
     return abs(dot_product) < tolerance
@@ -307,19 +305,19 @@ def is_parallel(
     Segment 1: p1 -> p2
     Segment 2: p3 -> p4
     """
-    # Direction vectors
+
     v1 = (p2.x - p1.x, p2.y - p1.y)
     v2 = (p4.x - p3.x, p4.y - p3.y)
 
-    # Cross product (parallel when 0)
+
     cross_product = v1[0] * v2[1] - v1[1] * v2[0]
 
-    # Normalize
+
     len1 = math.sqrt(v1[0] ** 2 + v1[1] ** 2)
     len2 = math.sqrt(v2[0] ** 2 + v2[1] ** 2)
 
     if len1 < 1e-10 or len2 < 1e-10:
-        return False  # Degenerate case
+        return False
 
     normalized_cross = abs(cross_product) / (len1 * len2)
 
@@ -339,7 +337,7 @@ def suggest_coord_system(
     Returns:
         Suggested coordinate range
     """
-    # Collect all coordinate points
+
     all_x: list[float] = []
     all_y: list[float] = []
 
@@ -374,32 +372,32 @@ def suggest_coord_system(
     if not all_x or not all_y:
         return DEFAULT_GGB_COORD
 
-    # Calculate bounds
+
     min_x, max_x = min(all_x), max(all_x)
     min_y, max_y = min(all_y), max(all_y)
 
-    # Calculate range
+
     range_x = max_x - min_x if max_x > min_x else img_dimensions.width
     range_y = max_y - min_y if max_y > min_y else img_dimensions.height
 
-    # Maintain aspect ratio
+
     aspect_ratio = img_dimensions.width / img_dimensions.height
 
-    # Estimate appropriate coordinate range
+
     ggb_range_x = range_x / img_dimensions.width * 20
     ggb_range_y = range_y / img_dimensions.height * 16
 
-    # Add padding
+
     ggb_range_x *= 1 + padding_ratio
     ggb_range_y *= 1 + padding_ratio
 
-    # Use larger range to ensure complete display
+
     max_range = max(ggb_range_x, ggb_range_y / aspect_ratio * aspect_ratio)
 
-    # Ensure minimum range
+
     max_range = max(max_range, 10)
 
-    # Center
+
     half_x = max_range / 2
     half_y = half_x / aspect_ratio
 

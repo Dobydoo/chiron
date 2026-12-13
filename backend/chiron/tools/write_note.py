@@ -29,17 +29,12 @@ from typing import Any, Iterable
 
 logger = logging.getLogger(__name__)
 
-# Length sanity caps. Generous because the tool now legitimately needs
-# to support saving arbitrarily long transcripts (the user requested
-# "保存任意长度的对话记录"). The 200k cap below corresponds to roughly
-# 50k tokens of conversation — well beyond any reasonable single chat
-# session — and still leaves headroom in the notebook UI.
+
 MAX_TITLE_CHARS = 200
 MAX_NOTE_CHARS = 4_000
 MAX_CONTENT_CHARS = 200_000
-# Append-mode ``turns_to_include`` accepts integers 1..N OR the
-# literal string "all" to capture every turn currently in scope. Tests
-# pin the default to 3 (= a sensible "couple of recent turns" slice).
+
+
 DEFAULT_TURNS_TO_INCLUDE = 3
 ALL_TURNS_SENTINEL = "all"
 
@@ -142,11 +137,6 @@ def write_note(
     )
 
 
-# ---------------------------------------------------------------------------
-# Append mode
-# ---------------------------------------------------------------------------
-
-
 def _do_append(
     *,
     manager: Any,
@@ -177,7 +167,7 @@ def _do_append(
     explicit_content = (content or "").strip()
     if explicit_content:
         # Agent-authored body: trust it. This is for the
-        # "save a summary into the notebook" use case.
+
         transcript = explicit_content
     else:
         # Default: render the real conversation. Agent does not author.
@@ -248,9 +238,8 @@ def _do_append(
             notebook_name=notebook_name,
             error="Notebook service did not return a record id.",
         )
-    # A record id comes back even when no notebook accepted the write — the
-    # service skips notebooks that are missing or damaged. Reporting success
-    # off the id alone would tell the model it saved something it did not.
+
+
     added_to = (outcome or {}).get("added_to_notebooks") or []
     if notebook_id not in added_to:
         return WriteOutcome(
@@ -283,11 +272,6 @@ def _coerce_turns(raw: Any) -> int | None:
     return max(1, value)
 
 
-# ---------------------------------------------------------------------------
-# Edit mode
-# ---------------------------------------------------------------------------
-
-
 def _do_edit(
     *,
     manager: Any,
@@ -311,8 +295,8 @@ def _do_edit(
     try:
         existing = manager.get_record(notebook_id, rid) if hasattr(manager, "get_record") else None
     except Exception as exc:
-        # A damaged notebook file raises here. Report it as a tool result the
-        # model can act on rather than letting it escape into the agent loop.
+
+
         logger.warning("write_note(edit): could not read notebook", exc_info=True)
         return WriteOutcome(
             ok=False,
@@ -388,11 +372,6 @@ def _do_edit(
         notebook_id=notebook_id,
         notebook_name=notebook_name,
     )
-
-
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
 
 
 def _format_transcript(

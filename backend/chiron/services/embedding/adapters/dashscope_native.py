@@ -84,8 +84,8 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
         ]
 
     def _build_text_parameters(self, request: EmbeddingRequest) -> Dict[str, Any]:
-        # TextEmbedding takes `dimension` (v3/v4 support it) but has no
-        # `enable_fusion` — that is a multimodal-only knob.
+
+
         params: Dict[str, Any] = {}
         dim_value = request.dimensions or self.dimensions
         if dim_value:
@@ -117,12 +117,7 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
             f"(model={model_name}, items={len(contents)}, params={parameters})"
         )
 
-        # SDK call is sync — run in worker thread to avoid blocking the loop.
-        # IMPORTANT: the dashscope SDK takes a flat list for `input`
-        # (e.g. ``input=[{"text": "..."}]``) and internally wraps it as
-        # ``{"contents": [...]}`` before POSTing to the REST endpoint. Do NOT
-        # pass ``{"contents": contents}`` here — that produces a double-wrap
-        # and the API responds with HTTP 400 ("Input should be a valid list").
+
         resp = await asyncio.to_thread(
             MultiModalEmbedding.call,
             api_key=self.api_key,
@@ -151,9 +146,7 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
             f"(model={model_name}, items={len(inputs)}, params={parameters})"
         )
 
-        # TextEmbedding.call POSTs to the DashScope text-embedding endpoint and
-        # accepts a flat list of strings for `input`. Response/usage/error shape
-        # matches MultiModalEmbedding, so we reuse the shared parsers below.
+
         resp = await asyncio.to_thread(
             TextEmbedding.call,
             api_key=self.api_key,
@@ -187,7 +180,7 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
                 f"DashScope response missing `output` (request_id={getattr(resp, 'request_id', '')})"
             )
 
-        # `output` is dict-like in the SDK.
+
         if isinstance(output, dict):
             raw = output.get("embeddings") or []
         else:

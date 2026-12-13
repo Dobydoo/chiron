@@ -37,17 +37,14 @@ logger = logging.getLogger(__name__)
 
 _T = TypeVar("_T")
 
-# LightRAG's native retrieval modes. ``hybrid`` (KG + vector) is the safest
-# general default and matches the shared per-KB ``search_mode`` default.
+
 SUPPORTED_MODES = ("naive", "local", "global", "hybrid", "mix")
 DEFAULT_MODE = "hybrid"
 
-# Conservative cap for the embedding wrapper when the model doesn't advertise one.
+
 _DEFAULT_MAX_TOKEN_SIZE = 8192
 
-# Keep retries at the LightRAG adapter boundary so the SDK receives one
-# predictable policy for both text and vision calls. Provider retries are disabled
-# on every attempt to prevent the two retry layers from multiplying.
+
 _ADAPTER_MAX_ATTEMPTS = 3
 _ADAPTER_RETRY_DELAYS_SECONDS = (1.0, 2.0)
 _ADAPTER_MAX_RETRY_DELAY_SECONDS = 60.0
@@ -77,8 +74,7 @@ def _http_status_code(exc: Exception) -> int | None:
     if isinstance(response_status, int) and not isinstance(response_status, bool):
         return response_status
 
-    # The Codex provider currently returns a safe, normalized ``HTTP NNN``
-    # message through LLMAPIError instead of preserving the status attribute.
+
     is_llm_api_error = any(cls.__name__ == "LLMAPIError" for cls in type(exc).__mro__)
     message = getattr(exc, "message", None)
     if is_llm_api_error and isinstance(message, str):
@@ -411,8 +407,7 @@ def build_embedding_func(
     async def embedding_func(texts: list[str], context: str | None = None, **_ignored: Any) -> Any:
         import numpy as np
 
-        # No context means no role. Defaulting to "document" would label
-        # queries as passages.
+
         input_type = {
             "query": "search_query",
             "document": "search_document",

@@ -67,9 +67,6 @@ def personal_actor_id(actor: CurrentUser | None) -> str | None:
     return actor.id
 
 
-# One store instance per directory, process-wide. Sharing matters: the store
-# serialises writes through an instance-level lock, so two objects over the same
-# directory would not exclude each other.
 _STORES: dict[Path, PartnerSessionStore] = {}
 
 
@@ -115,8 +112,8 @@ class PartnerTurnContext:
     store: PartnerSessionStore
     own_memory: PathService
     shared_memory: PathService
-    #: Display name of the partner, for surfaces that label content with it
-    #: (e.g. the question-bank session a partner records mistakes into).
+
+
     partner_name: str = ""
 
     @property

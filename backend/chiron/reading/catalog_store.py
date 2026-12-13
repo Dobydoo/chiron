@@ -39,8 +39,6 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex}"
 
 
-# A collection's folder tint is a palette key the web client maps to its own
-# light/dark tones; anything else falls back to the neutral default.
 COLLECTION_COLORS = frozenset(
     {"blue", "teal", "green", "amber", "orange", "rose", "violet", "slate"}
 )
@@ -255,7 +253,6 @@ class ReadingCatalogStore:
         if violations:  # pragma: no cover - signals a corrupt legacy catalog
             raise ReadingError("reading catalog migration found invalid material references")
 
-    # -- materials -------------------------------------------------------
 
     def upsert_material(
         self,
@@ -500,7 +497,7 @@ class ReadingCatalogStore:
                            THEN 1 ELSE 0
                        END), 0) AS document_count
                    FROM reading_materials
-                   {where}""",  # nosec B608 - only placeholder shape is interpolated
+                   {where}""",
                 params,
             ).fetchone()
         assert row is not None
@@ -568,7 +565,6 @@ class ReadingCatalogStore:
                 ).rowcount
             )
 
-    # -- workspaces and tabs --------------------------------------------
 
     def create_workspace(
         self,
@@ -750,7 +746,7 @@ class ReadingCatalogStore:
                    WHERE workspace_id = ? ORDER BY tab_order""",
                 (workspace_id,),
             ).fetchall()
-            # Move through negative values to avoid the unique order constraint.
+
             conn.execute(
                 "UPDATE reading_workspace_materials SET tab_order = -tab_order - 1 WHERE workspace_id = ?",
                 (workspace_id,),
@@ -827,7 +823,6 @@ class ReadingCatalogStore:
             )
         return self._existing_workspace(workspace_id)
 
-    # -- reading sessions ------------------------------------------------
 
     def attach_session(
         self,
@@ -980,7 +975,6 @@ class ReadingCatalogStore:
                 ).rowcount
             )
 
-    # -- row and validation helpers -------------------------------------
 
     @staticmethod
     def _material(row: sqlite3.Row) -> MaterialRecord:

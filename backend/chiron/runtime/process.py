@@ -23,15 +23,14 @@ def kill_process_tree(pid: int) -> None:
             except ProcessLookupError:
                 return
             except PermissionError:
-                # macOS can briefly report EPERM (even for signal 0) while
-                # reaping a group. Retry only briefly; persistent permission
-                # failures must still reach the caller, never imply cleanup.
+
+
                 if attempt == 4:
                     raise
                 time.sleep(0.01)
         return
-    # Fixed Windows utility and argument list; no shell or caller-supplied executable.
-    result = subprocess.run(  # nosec B607
+
+    result = subprocess.run(
         ["taskkill", "/PID", str(pid), "/T", "/F"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -74,8 +73,8 @@ def is_process_alive(pid: int | None) -> bool:
     if pid is None or pid <= 0:
         return False
     if os.name == "nt":
-        # CPython implements ordinary os.kill signals with TerminateProcess on
-        # Windows, so os.kill(pid, 0) is destructive rather than a POSIX probe.
+
+
         return _is_windows_process_alive(pid)
     try:
         os.kill(pid, 0)
@@ -111,9 +110,8 @@ def _windows_probe_liveness(pid: int) -> Literal["alive", "dead", "unknown"]:
 
         handle = kernel32.OpenProcess(0x1000, False, pid)
         if not handle:
-            # psutil treats OpenProcess error 87 (ERROR_INVALID_PARAMETER)
-            # for a validated DWORD pid as "no such process"; every other
-            # failure (including access denied) stays unknown.
+
+
             return "dead" if ctypes.get_last_error() == 87 else "unknown"  # type: ignore[attr-defined]  # Windows-only API
         state: Literal["alive", "dead", "unknown"] = "unknown"
         try:
@@ -121,8 +119,8 @@ def _windows_probe_liveness(pid: int) -> Literal["alive", "dead", "unknown"]:
             if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
                 state = "alive" if exit_code.value == 259 else "dead"
         finally:
-            # A failed close means the handle state is untrustworthy; the
-            # computed state may only be reported when the close succeeded.
+
+
             closed = kernel32.CloseHandle(handle)
         return state if closed else "unknown"
     except (AttributeError, ImportError, OSError):
@@ -140,8 +138,8 @@ def probe_process_liveness(pid: int) -> Literal["alive", "dead", "unknown"]:
     if type(pid) is not int or pid <= 0:
         return "unknown"
     if os.name == "nt":
-        # CPython implements ordinary os.kill signals with TerminateProcess
-        # on Windows, so os.kill(pid, 0) is destructive rather than a probe.
+
+
         if pid > 0xFFFFFFFF:
             return "unknown"
         return _windows_probe_liveness(pid)
@@ -150,7 +148,7 @@ def probe_process_liveness(pid: int) -> Literal["alive", "dead", "unknown"]:
     except ProcessLookupError:
         return "dead"
     except (OverflowError, OSError):
-        # Permission errors and overflow cannot confirm either state.
+
         return "unknown"
     return "alive"
 

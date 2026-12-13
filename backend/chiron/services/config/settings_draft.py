@@ -71,8 +71,8 @@ class SettingsDraftService:
         try:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
-            # A corrupt draft is not worth failing a settings page over; the
-            # live configuration is unaffected either way.
+
+
             return _empty_draft()
         if not isinstance(loaded, dict):
             return _empty_draft()

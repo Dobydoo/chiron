@@ -77,7 +77,7 @@ class LessonWriterAgent(BaseAgent):
         template = self.get_prompt("user_template")
         if not system or not template:
             raise ValueError("LessonWriterAgent prompts are not configured.")
-        # The kit source holds braces, so it is spliced in rather than str.format-ed.
+
         system = system.replace(
             "{kit_source}", (ASSETS_DIR / "kit.tsx").read_text(encoding="utf-8")
         )

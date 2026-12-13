@@ -12,11 +12,11 @@ from chiron.services.config.runtime_settings import (
 
 @dataclass(frozen=True)
 class PyMuPDF4LLMConfig:
-    # Extract embedded images + rendered vector graphics into the images/ dir.
+
     write_images: bool = True
-    # Output format for extracted images ("png" | "jpg" | "jpeg" | "webp").
+
     image_format: str = "png"
-    # Render resolution (DPI) for extracted images.
+
     image_dpi: int = 150
 
 

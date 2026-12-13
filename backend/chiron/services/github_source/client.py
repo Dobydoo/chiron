@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 GITHUB_API_BASE = "https://api.github.com"
 DEFAULT_TIMEOUT_S = 30.0
-MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MB cap per individual file download
+MAX_FILE_BYTES = 2 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class TreeEntry:
 
     path: str
     sha: str
-    type: str  # "blob" | "tree"
+    type: str
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ class FileChange:
     """One file changed between two commits."""
 
     path: str
-    status: str  # "added" | "removed" | "modified" | "renamed" | ...
+    status: str
     sha: str
 
 

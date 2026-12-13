@@ -8,9 +8,6 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
-# -- flat-to-tree conversion -------------------------------------------
-
-
 def flat_to_tree(
     links: list[dict],
     url_to_file: dict[str, str],

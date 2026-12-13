@@ -25,10 +25,10 @@ class LLMRetryConfig(BaseModel):
 
 
 class Settings(BaseSettings):
-    # LLM retry configuration
+
     retry: LLMRetryConfig = Field(default_factory=LLMRetryConfig)
 
-    # Deprecated: use retry instead
+
     @property
     def llm_retry(self):
         import warnings
@@ -46,5 +46,4 @@ class Settings(BaseSettings):
     )
 
 
-# Global settings instance
 settings = Settings()

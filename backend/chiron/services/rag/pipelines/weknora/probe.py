@@ -40,10 +40,7 @@ async def probe_weknora(
         probe.error = "Server URL, API key, and knowledge base ID are required."
         return probe
 
-    # WeKnora is administrator-configured and often lives on the deployment's
-    # private network, so loopback/LAN remain valid. Link-local, metadata and
-    # malformed targets are still forbidden, and the client repeats this check
-    # at every retrieval request to narrow DNS-rebinding exposure.
+
     from chiron.services.mcp.network import validate_mcp_url_async
 
     safe, error = await validate_mcp_url_async(base_url)

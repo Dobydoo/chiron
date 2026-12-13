@@ -21,7 +21,7 @@ class GGBBlock:
     page_id: str
     title: str
     content: str
-    original_content: str = ""  # Original content before validation/fixing
+    original_content: str = ""
     validation_warnings: list[str] = field(default_factory=list)
     block_type: BlockType = BlockType.GGBSCRIPT
 
@@ -34,8 +34,6 @@ class ParsedContent:
     ggb_blocks: list[GGBBlock] = field(default_factory=list)
 
 
-# Regex pattern for matching GGBScript blocks
-# Matches: ```ggbscript[page-id;optional-title] or ```geogebra[page-id;optional-title]
 BLOCK_START_PATTERN = re.compile(
     r"```\s*(ggbscript|geogebra)\s*\[([^\]\s;]+)(?:;([^\]]*))?\]\s*\n?",
     re.IGNORECASE,
@@ -57,42 +55,42 @@ def parse_ggb_blocks(text: str) -> ParsedContent:
     current_pos = 0
 
     while current_pos < len(text):
-        # Find the next block start
+
         start_match = BLOCK_START_PATTERN.search(text, current_pos)
 
         if not start_match:
-            # No more blocks, add remaining text
+
             remaining = text[current_pos:].strip()
             if remaining:
                 result.text_segments.append(remaining)
             break
 
-        # Add text before the block
+
         text_before = text[current_pos : start_match.start()].strip()
         if text_before:
             result.text_segments.append(text_before)
 
-        # Extract block metadata
+
         block_type_str = start_match.group(1).lower()
         page_id = start_match.group(2)
         title = start_match.group(3) or "Untitled"
 
-        # Find the block end
+
         content_start = start_match.end()
         end_match = BLOCK_END_PATTERN.search(text, content_start)
 
         if not end_match:
-            # No closing ```, treat rest as content
+
             content = text[content_start:].strip()
             current_pos = len(text)
         else:
             content = text[content_start : end_match.start()].strip()
             current_pos = end_match.end()
 
-        # Validate and fix the content
+
         fixed_content, warnings, errors = validate_ggbscript(content)
 
-        # Create the block with validated content
+
         block = GGBBlock(
             page_id=page_id,
             title=title.strip(),
@@ -114,7 +112,7 @@ class StreamingBlockParser:
 
     def __init__(self):
         self.buffer = ""
-        self.state = "idle"  # idle, await_block, in_block
+        self.state = "idle"
         self.current_block: dict | None = None
         self.pending_text = ""
 
@@ -133,16 +131,16 @@ class StreamingBlockParser:
 
         while True:
             if self.state == "idle":
-                # Look for block start
+
                 start_match = BLOCK_START_PATTERN.search(self.buffer)
 
                 if start_match:
-                    # Emit text before block
+
                     text_before = self.buffer[: start_match.start()]
                     if text_before:
                         events.append({"type": "text", "content": text_before})
 
-                    # Start collecting block
+
                     self.current_block = {
                         "type": start_match.group(1).lower(),
                         "page_id": start_match.group(2),
@@ -153,34 +151,34 @@ class StreamingBlockParser:
                     self.state = "in_block"
                     continue
                 else:
-                    # Check if we might be at the start of a block pattern
+
                     if "```" in self.buffer:
                         idx = self.buffer.rfind("```")
-                        # Check if this could be a block start
+
                         potential = self.buffer[idx:]
-                        if len(potential) < 50:  # Reasonable max length for block header
-                            # Keep it in buffer, emit text before
+                        if len(potential) < 50:
+
                             text_before = self.buffer[:idx]
                             if text_before:
                                 events.append({"type": "text", "content": text_before})
                             self.buffer = potential
                             break
 
-                    # No block pattern, emit all as text
+
                     if self.buffer:
                         events.append({"type": "text", "content": self.buffer})
                     self.buffer = ""
                     break
 
             elif self.state == "in_block":
-                # Look for block end
+
                 end_match = BLOCK_END_PATTERN.search(self.buffer)
 
                 if end_match:
-                    # Complete the block
+
                     original_content = self.buffer[: end_match.start()].strip()
 
-                    # Validate and fix the content
+
                     fixed_content, warnings, errors = validate_ggbscript(original_content)
 
                     self.current_block["content"] = fixed_content
@@ -204,7 +202,7 @@ class StreamingBlockParser:
                     self.state = "idle"
                     continue
                 else:
-                    # Keep collecting block content
+
                     break
 
         return events
@@ -218,10 +216,10 @@ class StreamingBlockParser:
         events = []
 
         if self.state == "in_block" and self.current_block:
-            # Incomplete block, emit as block anyway
+
             original_content = self.buffer.strip()
 
-            # Validate and fix the content
+
             fixed_content, warnings, errors = validate_ggbscript(original_content)
 
             self.current_block["content"] = fixed_content
@@ -241,7 +239,7 @@ class StreamingBlockParser:
                 }
             )
         elif self.buffer:
-            # Remaining text
+
             events.append({"type": "text", "content": self.buffer})
 
         self.buffer = ""

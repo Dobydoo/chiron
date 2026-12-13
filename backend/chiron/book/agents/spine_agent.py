@@ -33,10 +33,8 @@ class SpineAgent(BookAgent):
         base_url: str | None = None,
         api_version: str | None = None,
         language: str = "en",
-        # None, not "openai": BaseAgent falls back to the configured
-        # provider only when this is falsy. Hard-coding it forced every
-        # user onto the OpenAI wire format. Matches the pattern in
-        # chiron/agents/research/pipeline.py:403.
+
+
         binding: str | None = None,
     ) -> None:
         super().__init__(
@@ -87,7 +85,7 @@ class SpineAgent(BookAgent):
 
         chapters = self._coerce_chapters(payload.get("chapters"))
         if not chapters:
-            # Fallback: fabricate a minimal spine so the pipeline can keep going
+
             chapters = [
                 Chapter(
                     title=f"{proposal.title} – Overview",
@@ -101,15 +99,12 @@ class SpineAgent(BookAgent):
                 )
             ]
 
-        # Guarantee deterministic order field
+
         for idx, chapter in enumerate(chapters):
             chapter.order = idx
 
         return Spine(book_id=book_id, chapters=chapters)
 
-    # ------------------------------------------------------------------ #
-    # JSON → models
-    # ------------------------------------------------------------------ #
 
     def _coerce_chapters(self, raw: Any) -> list[Chapter]:
         if not isinstance(raw, list):

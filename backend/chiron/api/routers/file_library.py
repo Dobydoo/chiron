@@ -36,8 +36,7 @@ from chiron.services.storage import file_library as _fl
 
 logger = logging.getLogger(__name__)
 
-# Chiron fork: the privacy PIN guard covers the whole library data
-# plane (list / get / download / upload / delete) — see chiron_privacy.
+
 router = APIRouter(dependencies=[Depends(library_guard())])
 
 
@@ -49,9 +48,6 @@ def _get_store():
 def _mime_type(filename: str) -> str:
     mt, _ = mimetypes.guess_type(filename)
     return mt or "application/octet-stream"
-
-
-# ── endpoints ──────────────────────────────────────────────────────────────
 
 
 @router.get("/", operation_id="library_list")

@@ -16,8 +16,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from chiron.services.creations.drafts import CreationDraft
 
-# Shared with SkillService/PersonaService's own slug rule so a name accepted
-# here is guaranteed to be accepted by the service that ultimately writes it.
+
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _TAG_RE = re.compile(r"^[a-z0-9][a-z0-9\- _]{0,31}$")
 _FRONTMATTER_RE = re.compile(r"^---\s*\n.*?\n---\s*\n?", re.DOTALL)
@@ -50,9 +49,8 @@ def _normalize_common(fields: dict[str, Any]) -> tuple[str, str, str]:
         raise ValueError("description must be a single line.")
     if len(description) > _MAX_DESCRIPTION_CHARS:
         raise ValueError(f"description must be at most {_MAX_DESCRIPTION_CHARS} characters.")
-    # The server composes its own frontmatter when publishing, so any
-    # frontmatter the model wrote into the body (including a stray
-    # ``always: true``) is dropped here rather than carried through.
+
+
     content = _FRONTMATTER_RE.sub("", str(fields.get("content") or ""), count=1).strip()
     if not content:
         raise ValueError("content is required.")
@@ -71,8 +69,8 @@ def _validate_tags(raw: Any) -> list[str]:
     for item in raw:
         candidate = str(item or "").strip().lower()
         if not candidate or not _TAG_RE.match(candidate):
-            # Mirrors SkillService's own tag normalization: a malformed tag
-            # is dropped rather than failing the whole draft.
+
+
             continue
         if candidate in seen:
             continue
@@ -126,7 +124,7 @@ class CreationKind:
 
     key: str
     label: str
-    #: Where the review card links the user once the artifact is saved.
+
     href: str
 
     def normalize(self, fields: dict[str, Any]) -> dict[str, Any]:
@@ -216,8 +214,8 @@ class PersonaKind(CreationKind):
     href = "/space/personas"
 
     def normalize(self, fields: dict[str, Any]) -> dict[str, Any]:
-        # Tags and references are a Skill-only concept; a persona ignores them
-        # rather than rejecting a payload that still carries empty defaults.
+
+
         name, description, content = _normalize_common(fields)
         return {
             "name": name,

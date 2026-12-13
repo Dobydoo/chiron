@@ -36,7 +36,7 @@ def tool_specs(pipeline: Any, schemas: list[dict[str, Any]]) -> list[dict[str, A
         if tool is None:
             continue
         definition = tool.get_definition()
-        # A plugin replacing a builtin must keep its own implementation.
+
         native = name in NATIVE_TOOLS and type(tool).__module__ in {
             "chiron.tools.workspace",
             "chiron.tools.builtin",
@@ -55,7 +55,7 @@ def tool_specs(pipeline: Any, schemas: list[dict[str, Any]]) -> list[dict[str, A
 async def native_seed(
     pipeline: Any, context: Any, stream: Any, enabled: list[str], schemas: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    # Validate the provider before any pre-loop capability can produce effects.
+
     provider = provider_config(
         pipeline.llm_config, pipeline._completion_kwargs(max_tokens=pipeline.loop_max_tokens)
     )

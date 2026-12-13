@@ -82,8 +82,8 @@ router = APIRouter(
 # OAuth consent routes live at the exact public paths the providers are
 # registered with: /api/email/oauth/<provider>/start|callback.
 oauth_router = APIRouter(prefix="/api/email", tags=["chiron"])
-# The synced-contacts book lives outside the /email prefix
-# (GET /api/chiron/contacts) but behind the same email PIN gate.
+
+
 contacts_router = APIRouter(
     prefix="/api/chiron",
     tags=["chiron"],
@@ -93,8 +93,6 @@ contacts_router = APIRouter(
 TIMEOUT = 20
 _OBF_PREFIX = "obf1:"
 
-
-# ── per-user storage (mirrors chiron_library.py) ──────────────────────────
 
 def _user_dir(user_id: str) -> Path:
     safe = "".join(c for c in user_id if c.isalnum() or c in ("-", "_")) or "local"
@@ -138,7 +136,7 @@ def _deobfuscate(user_id: str, stored: str) -> str:
     if not stored:
         return ""
     if not stored.startswith(_OBF_PREFIX):
-        return stored  # legacy/plaintext value
+        return stored
     try:
         raw = base64.b64decode(stored[len(_OBF_PREFIX):])
         plain = bytes(b ^ k for b, k in zip(raw, _keystream(user_id, len(raw))))
@@ -146,8 +144,6 @@ def _deobfuscate(user_id: str, stored: str) -> str:
     except Exception:
         return ""
 
-
-# ── account config ────────────────────────────────────────────────────────
 
 class EmailAccountIn(BaseModel):
     email: str = ""
@@ -182,9 +178,9 @@ def _blank_account() -> dict:
         "auth_type": "password",
         "oauth_provider": "",
         "refresh_token": "",
-        # Google sync state (services/google_sync.py); only meaningful
+
         # for Google OAuth accounts. `scopes` is what the provider
-        # actually granted at connect time.
+
         "scopes": [],
         "sync_calendar": True,
         "sync_contacts": True,
@@ -270,8 +266,8 @@ def _load(user_id: str, account_id: str | None = None) -> dict | None:
     cfg["refresh_token"] = _deobfuscate(user_id, str(raw.get("refresh_token") or ""))
     cfg.setdefault("auth_type", "password")
     # Private helpers for the OAuth refresh write-back; never persisted
-    # (writes go through the store) and never exposed (_public builds
-    # its dict explicitly).
+
+
     cfg["user_id"] = user_id
     return cfg
 
@@ -312,8 +308,6 @@ def _bad_gateway(exc: Exception) -> HTTPException:
     msg = str(exc).strip() or exc.__class__.__name__
     return HTTPException(status_code=502, detail=f"Server email bermasalah: {msg[:200]}")
 
-
-# ── account endpoints ─────────────────────────────────────────────────────
 
 @router.get("/account")
 async def account_get(payload: TokenPayload = Depends(require_auth)) -> dict:
@@ -358,7 +352,7 @@ async def account_create(body: EmailAccountIn,
         "refresh_token": "",
     }
     store["accounts"].append(stored)
-    # The account just added becomes the active one.
+
     store["active_id"] = stored["id"]
     _write_store(uid, store)
     return _public({**stored, "password": password})
@@ -451,8 +445,8 @@ async def account_put(body: EmailAccountIn, payload: TokenPayload = Depends(requ
     uid = payload.user_id
     store = _read_store(uid)
     existing = _resolve(store, None)
-    # An empty save clears the active account (the disconnect flow):
-    # that account is removed, the rest are untouched.
+
+
     if not body.imap_host.strip():
         if existing is not None:
             store["accounts"] = [a for a in store["accounts"] if a["id"] != existing["id"]]
@@ -475,7 +469,7 @@ async def account_put(body: EmailAccountIn, payload: TokenPayload = Depends(requ
         "password": _obfuscate(uid, password) if password else "",
         # A manual save is always a password account; it replaces any
         # OAuth link on the active account (the disconnect flow relies
-        # on this clearing too).
+
         "auth_type": "password",
         "oauth_provider": "",
         "refresh_token": "",
@@ -490,18 +484,12 @@ async def account_put(body: EmailAccountIn, payload: TokenPayload = Depends(requ
     return _public({**stored, "password": password})
 
 
-# ── server autodiscovery ──────────────────────────────────────────────────
-# Best-effort lookup of a domain's IMAP/SMTP servers for the connect form:
-# Mozilla ISPDB, then the domain's own autoconfig, then RFC 6186 SRV
-# records via DNS-over-HTTPS. Nothing is stored, and upstream failures are
-# never surfaced raw: any miss simply reports {"found": false}.
-
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 _EMAIL_RE = re.compile(rf"^[A-Za-z0-9.!#$%&'*+/=?^_`{{|}}~-]+@({_LABEL}(?:\.{_LABEL})+)$")
 _HOST_RE = re.compile(rf"^{_LABEL}(?:\.{_LABEL})+$")
 
-_AUTOCONFIG_PER_SOURCE = 2.5  # seconds, per HTTP request
-_AUTOCONFIG_BUDGET = 5.0      # seconds, whole discovery
+_AUTOCONFIG_PER_SOURCE = 2.5
+_AUTOCONFIG_BUDGET = 5.0
 
 
 def _local_name(tag: str) -> str:
@@ -543,7 +531,7 @@ def _parse_autoconfig(xml_text: str) -> dict | None:
         return out
 
     def pick(entries: list[dict]) -> dict | None:
-        # Prefer TLS-wrapped servers over STARTTLS over anything else.
+
         for want in ("SSL", "STARTTLS"):
             for e in entries:
                 if (e.get("socketType") or "").upper() == want:
@@ -559,8 +547,8 @@ def _parse_autoconfig(xml_text: str) -> dict | None:
     for el in root.iter():
         if _local_name(el.tag) == "displayName" and el.text and el.text.strip():
             candidate = el.text.strip()
-            # Some servers (e.g. Mox) put a template like %EMAILADDRESS%
-            # in displayName — that is not a human provider name.
+
+
             if "%" not in candidate:
                 provider = candidate
                 break
@@ -674,8 +662,8 @@ async def autodiscover(email: str,
 # ── OAuth sign-in (Google / Microsoft) ────────────────────────────────────
 # Authorization-code flow. Client credentials come from the environment
 # (CHIRON_GOOGLE_OAUTH_CLIENT_ID/SECRET, CHIRON_MS_OAUTH_CLIENT_ID/SECRET);
-# a provider without credentials reports "not configured" and its start
-# endpoint answers 503. Only the refresh token is stored (obfuscated like
+
+
 # the password, same email.json); access tokens are minted on demand.
 
 _OAUTH_PROVIDERS: dict[str, dict[str, Any]] = {
@@ -684,12 +672,8 @@ _OAUTH_PROVIDERS: dict[str, dict[str, Any]] = {
         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
         "token_url": "https://oauth2.googleapis.com/token",
         "userinfo_url": "https://openidconnect.googleapis.com/v1/userinfo",
-        # Calendar + contacts (read-only) scopes ride along with mail:
-        # a connected Google account feeds the Google sync (services/
-        # google_sync.py) — calendar events into the Calendar app and
-        # contacts into the compose address book. The scopes Google
-        # actually grants come back in the token response and are
-        # stored on the account as `scopes`.
+
+
         "scopes": ("https://mail.google.com/ "
                    "https://www.googleapis.com/auth/calendar "
                    "https://www.googleapis.com/auth/contacts.readonly "
@@ -717,7 +701,7 @@ _OAUTH_PROVIDERS: dict[str, dict[str, Any]] = {
 }
 
 _OAUTH_STATE_TTL = 600.0
-_oauth_states: dict[str, tuple[str, str, float]] = {}  # state -> (user, provider, expiry)
+_oauth_states: dict[str, tuple[str, str, float]] = {}
 
 
 def _oauth_client(provider: str) -> tuple[str, str] | None:
@@ -732,8 +716,8 @@ def _oauth_client(provider: str) -> tuple[str, str] | None:
 # Admin-managed fallback: OAuth client credentials saved from
 # Settings > Email live in a server-level file, the secret obfuscated
 # with the same scheme as account passwords (keyed by a fixed server
-# string instead of a user id). Environment variables keep
-# precedence, so a deployment can still pin them and lock this out.
+
+
 _OAUTH_CONFIG_PATH = Path(__file__).resolve().parents[3] / "data" / "oauth-clients.json"
 _OAUTH_CONFIG_KEY = "_oauth_clients"
 
@@ -925,9 +909,8 @@ async def oauth_callback(provider: str, code: str = "", state: str = "",
             if not email_addr:
                 return back(False)
             if not refresh:
-                # No fresh refresh token (provider may omit it when consent
-                # was granted before): reuse the stored one for this same
-                # provider account if there is one.
+
+
                 store = _read_store(user_id)
                 for a in store["accounts"]:
                     if (a.get("auth_type") == "oauth"
@@ -939,9 +922,8 @@ async def oauth_callback(provider: str, code: str = "", state: str = "",
                 return back(False)
     except Exception:  # noqa: BLE001
         return back(False)
-    # Upsert: reconnecting the same provider account refreshes its token
-    # in place; a new address is appended as another account. The
-    # account just connected becomes the active one.
+
+
     store = _read_store(user_id)
     target = None
     for a in store["accounts"]:
@@ -952,8 +934,8 @@ async def oauth_callback(provider: str, code: str = "", state: str = "",
     if target is None:
         target = _blank_account()
         store["accounts"].append(target)
-    # What Google actually granted (the token response's scope list);
-    # on a reconnect without a scope field, keep the previous grant.
+
+
     granted = str(tok.get("scope") or "").split() or list(target.get("scopes") or [])
     target.update({
         "email": email_addr,
@@ -972,8 +954,8 @@ async def oauth_callback(provider: str, code: str = "", state: str = "",
     store["active_id"] = target["id"]
     _write_store(user_id, store)
     if provider == "google":
-        # First sync right away, in the background: the redirect back
-        # to the app must not wait on Google's APIs.
+
+
         async def _kick() -> None:
             try:
                 from chiron.services.google_sync import sync_account
@@ -1019,7 +1001,7 @@ def _access_token_for(cfg: dict) -> str:
         raise RuntimeError("Token OAuth tidak tersedia, hubungkan ulang akun")
     access, new_refresh = _oauth_refresh_sync(provider, refresh)
     if new_refresh and new_refresh != refresh:
-        # Microsoft rotates refresh tokens; persist the replacement.
+
         cfg["refresh_token"] = new_refresh
         uid = str(cfg.get("user_id") or "")
         account_id = str(cfg.get("id") or "")
@@ -1038,16 +1020,9 @@ def _xoauth2_string(cfg: dict) -> str:
     return f"user={user}\x01auth=Bearer {_access_token_for(cfg)}\x01\x01"
 
 
-# ── blocking mail IO (runs in threads) ────────────────────────────────────
-
-# The runtime's transparent egress path intermittently blackholes a
-# fresh direct TLS connection: TCP is accepted but the handshake never
-# completes, surfacing as a full TIMEOUT "_ssl.c:983: The handshake
-# operation timed out". A short bounded retry rides out those
-# transient drops. Only transport errors (OSError covers ssl.SSLError,
 # TimeoutError and ConnectionError) are retried; protocol/auth
-# failures (imaplib.IMAP4.error, smtplib.SMTPException) propagate
-# immediately.
+
+
 _CONNECT_ATTEMPTS = 3
 _CONNECT_RETRY_DELAYS = (2, 5)
 
@@ -1148,8 +1123,6 @@ async def account_test(body: EmailAccountIn | None = None,
     return await asyncio.to_thread(_test_blocking, cfg)
 
 
-# ── folders ───────────────────────────────────────────────────────────────
-
 def _parse_folder_line(line: bytes) -> tuple[list[str], str] | None:
     text = line.decode("utf-8", "replace")
     m = re.match(r"\((?P<flags>[^)]*)\)\s+(?:\"[^\"]*\"|NIL)\s+(?P<rest>.+)$", text)
@@ -1161,12 +1134,6 @@ def _parse_folder_line(line: bytes) -> tuple[list[str], str] | None:
     return (m.group("flags").split(), name)
 
 
-# Folder kinds, from the IMAP special-use attributes (RFC 6154) the
-# server reports in LIST — Gmail in particular names its system
-# folders "[Gmail]/Sent Mail" etc., so the raw name is meaningless to
-# a reader while the attribute is exact. A small exact-name table is
-# the fallback for servers that omit the attributes; anything else is
-# a user label and keeps its raw name.
 _FOLDER_FLAG_KINDS = [
     ("\\all", "all"),
     ("\\sent", "sent"),
@@ -1213,8 +1180,8 @@ def _folders_blocking(cfg: dict) -> list[dict]:
                 if not parsed:
                     continue
                 flags, name = parsed
-                # Namespace parents (Gmail's "[Gmail]") cannot be
-                # opened; servers mark them \Noselect.
+
+
                 if any(f.lower() == "\\noselect" for f in flags):
                     continue
                 if name == "[Gmail]":
@@ -1239,8 +1206,6 @@ async def folders_list(account: str = "",
         raise _bad_gateway(exc) from exc
     return {"folders": folders}
 
-
-# ── message list ──────────────────────────────────────────────────────────
 
 def _q(folder: str) -> str:
     return '"' + folder.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -1279,9 +1244,8 @@ def _decode_snippet(raw: bytes, encoding: str) -> str:
 
         data = quopri.decodestring(raw)
     text = data.decode("utf-8", "replace")
-    # In case part 1 is HTML: drop <style>/<script> blocks INCLUDING
-    # their content first (their CSS/JS text used to leak into the
-    # message-list preview), then strip the remaining tags.
+
+
     text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", text)
     text = re.sub(r"<[^>]+>", " ", text)
     text = html_mod.unescape(text)
@@ -1371,8 +1335,6 @@ async def messages_list(folder: str = "INBOX", limit: int = 30, offset: int = 0,
         raise _bad_gateway(exc) from exc
 
 
-# ── full message ──────────────────────────────────────────────────────────
-
 def _strip_html(raw: str) -> str:
     text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)
     text = re.sub(r"(?i)<br\s*/?>", "\n", text)
@@ -1437,7 +1399,7 @@ def _message_blocking(cfg: dict, folder: str, uid: str) -> dict:
                     break
         if not raw:
             raise RuntimeError("Email tidak ditemukan")
-        # RFC822 fetch already implies \Seen on most servers; set it explicitly.
+
         try:
             conn.uid("STORE", uid, "+FLAGS", "(\\Seen)")
         except Exception:
@@ -1478,8 +1440,6 @@ async def message_get(uid: str, folder: str = "INBOX",
     except Exception as exc:  # noqa: BLE001
         raise _bad_gateway(exc) from exc
 
-
-# ── send ──────────────────────────────────────────────────────────────────
 
 class SendIn(BaseModel):
     to: str
@@ -1531,8 +1491,8 @@ def _send_blocking(cfg: dict, to: str, subject: str, body: str,
         msg["Cc"] = cc.strip()
     msg["Subject"] = subject
     msg.set_content(body)
-    # Bcc rides only in the envelope recipient list (parsed from all
-    # three fields), never as a header, so no recipient can see it.
+
+
     recipients = [addr for _name, addr in
                   getaddresses([to, cc, bcc]) if addr]
     conn = _smtp_open(cfg)

@@ -36,8 +36,6 @@ class BookPermission:
         return dict(self.books)
 
 
-# Missing, malformed, and newly created records all preserve the pre-feature
-# ability to create a personal book, but expose no admin book implicitly.
 DEFAULT_BOOK_PERMISSION = BookPermission()
 ADMIN_BOOK_PERMISSION = BookPermission(create=True, default="read")
 
@@ -76,8 +74,8 @@ def normalize_book_permission(raw: Any) -> BookPermission:
     writable = actions.get("edit") is True or actions.get("delete") is True
     level: BookPermissionLevel = "edit" if writable else "read"
     if mode == "all":
-        # A legacy all-mode is honoured because it was an explicit stored
-        # choice, but it can never imply write access for future books.
+
+
         return BookPermission(create=create, default="read")
     if mode == "list" and isinstance(raw.get("book_ids"), (list, tuple, set)):
         seen: set[str] = set()

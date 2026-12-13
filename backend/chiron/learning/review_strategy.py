@@ -25,9 +25,7 @@ from chiron.learning.scheduler import INTERVAL_SEQUENCES, SpacedRepetitionSchedu
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from chiron.learning.storage import LearningStore
 
-#: The daily long-term preset is the historical fixed template. Paths without
-#: a binding and every aggregate persisted before strategies behave exactly
-#: like it, which is the compatibility guarantee for #1908.
+
 _DAILY_LONG_TERM_INTERVALS: dict[KnowledgeType, list[int]] = {
     knowledge_type: list(rounds) for knowledge_type, rounds in INTERVAL_SEQUENCES.items()
 }
@@ -119,7 +117,6 @@ def builtin_templates() -> dict[str, ReviewStrategyTemplate]:
     return _builtin_templates()
 
 
-#: Preset ids in their stable listing order (custom strategies list after them).
 BUILTIN_TEMPLATE_IDS: tuple[str, ...] = tuple(sorted(_builtin_templates()))
 
 

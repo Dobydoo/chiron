@@ -13,8 +13,6 @@ from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolResult
 from chiron.services.i18n import t
 from chiron.tools.prompting import load_prompt_hints
 
-# Imported lazily inside methods to avoid the tools -> services -> runtime ->
-# registry -> tools cycle during built-in tool discovery.
 
 _DENY_PATTERNS: tuple[str, ...] = (
     r"\brm\s+-[rf]{1,2}\b",
@@ -186,15 +184,13 @@ class ExecTool(BaseTool):
 
         language = self._resolve_language(kwargs.get("language"))
         if kwargs.get("_host_exec"):
-            # Trusted server-side injection (admin chat turns only): run on
-            # the host behind the classifier + approval gate instead of in
-            # the sandbox. See chiron/services/host_exec.py.
+
+
             return await self._execute_host(code=code, language=language, kwargs=kwargs)
         if language == "shell":
             return await self._execute_shell(code=code, kwargs=kwargs)
         return await self._execute_source(code=code, language=language, kwargs=kwargs)
 
-    # ---- host mode (admin only, injected by the loop pipeline) -----------
 
     async def _execute_host(
         self, *, code: str, language: str, kwargs: dict[str, Any]
@@ -339,7 +335,7 @@ class ExecTool(BaseTool):
             ],
         )
         if payload is None:
-            # Fail closed: without a card there is no approval channel.
+
             hx.append_audit(
                 ctx, {**audit_base, "decision": "blocked", "exit_code": None}
             )

@@ -81,8 +81,8 @@ async def parse_chat_pdf_attachments(
             cap = min(limits.max_chars_per_doc, limits.max_chars_total - total_chars)
             image_locations = _pdf_image_locations(fallback_text, text)
             if image_locations:
-                # Reserve room for the original page-to-image mapping even if
-                # the configured parser's Markdown fills the text quota.
+
+
                 note = "\n\n[Embedded image locations in original PDF]"
                 for location in image_locations:
                     if len(note) + 1 + len(location) > cap:
@@ -102,9 +102,8 @@ async def parse_chat_pdf_attachments(
             phase = "completed"
             detail = "Document parsing completed"
         elif fallback_text:
-            # A configured cloud/local engine can be temporarily unavailable.
-            # Preserve usable native text rather than turning a readable PDF
-            # into a failed attachment; the parser error remains observable.
+
+
             text = fallback_text
             record["extracted_text"] = text
             record["extracted_chars"] = len(text)

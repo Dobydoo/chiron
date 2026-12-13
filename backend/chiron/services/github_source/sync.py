@@ -18,7 +18,7 @@ from chiron.services.github_source.client import (
 logger = logging.getLogger(__name__)
 
 SYNC_INTERVAL_HOURS = 24
-# MDX is Markdown plus JSX. Keep the component tags and index the file as text.
+
 MARKDOWN_EXTENSIONS = (".md", ".markdown", ".mdx")
 
 
@@ -48,8 +48,8 @@ def redact_sync_error(exc: Exception) -> str:
                 host = f"{host}:{parsed.port}"
             return urlunsplit((parsed.scheme, host, parsed.path, "", ""))
         except ValueError:
-            # Error strings are untrusted input too. A malformed bracket or port
-            # must not make credential redaction mask the original sync failure.
+
+
             return "[redacted-url]"
 
     message = re.sub(r"https?://[^\s,;]+", redact_url, message)

@@ -136,8 +136,8 @@ def _is_local_host(host: str) -> bool:
         address = ipaddress.ip_address(host)
     except ValueError:
         return False
-    # RFC 6598 shared address space is used by private overlays such as Tailscale.
-    # ipaddress intentionally classifies it as neither private nor global.
+
+
     return (
         address.is_loopback
         or address.is_private
@@ -283,8 +283,7 @@ def parse_webvtt(text: str) -> list[dict[str, Any]]:
             body_lines.append(line)
             index += 1
 
-        # Entity decoding belongs to normalize_cues. Parsing and normalizing
-        # the same source must not turn nested &amp;lt; into a literal tag.
+
         body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", "\n".join(body_lines))).strip()
         if body:
             result.append(
@@ -377,9 +376,9 @@ class TimedMediaStore:
             raise TimedMediaNotFound("Timed media material was not found.")
         lock_root = self.root / ".locks"
         lock_root.mkdir(parents=True, exist_ok=True)
-        # Binary + msvcrt on Windows (fcntl is Unix-only). Mirror
+
         # ``codex_auth.storage`` so importing this module does not break
-        # ``chiron start`` on Windows (#1140 / #1143).
+
         with (lock_root / f"{material_id}.lock").open("a+b") as handle:
             handle.seek(0, os.SEEK_END)
             if handle.tell() == 0:
@@ -682,8 +681,8 @@ async def resolve_material(
         "_caption_text_version": 1,
     }
     with store.lock(material_id):
-        # Network resolution happens outside the file lock. Re-read only the
-        # mutable learning state so a concurrent progress save cannot be lost.
+
+
         try:
             latest = store.get(material_id, lock_held=True)
         except TimedMediaNotFound:

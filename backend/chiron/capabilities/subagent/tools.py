@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
 
-if TYPE_CHECKING:  # avoid importing the services package at module-load time (cycle)
+if TYPE_CHECKING:
     from chiron.services.subagent import SubagentEvent
     from chiron.services.subagent.base import SubagentBackend
 
@@ -34,9 +34,7 @@ logger = logging.getLogger(__name__)
 
 SUBAGENT_TOOL_NAMES: tuple[str, ...] = ("consult_subagent",)
 
-# Single trace_kind for every streamed subagent event; the fine-grained channel
-# (text / tool / tool_result / reasoning / log / result) rides in metadata so the
-# sidebar can render a CLI-faithful transcript while filtering on one key.
+
 _TRACE_KIND = "subagent_event"
 
 
@@ -142,10 +140,8 @@ class ConsultSubagentTool(BaseTool):
             ):
                 if key in (extra or {}):
                     metadata[key] = extra[key]
-            # ``merge_id`` correlates a backend's start/finish (a web search) or
-            # streaming deltas (the answer typing out) into one evolving row.
-            # Namespace it by consult round so ids stay unique across the turn's
-            # several consults (which share one transcript).
+
+
             merge_id = (extra or {}).get("merge_id")
             if merge_id:
                 metadata["subagent_merge_id"] = f"{consult_index}:{merge_id}"
@@ -154,13 +150,10 @@ class ConsultSubagentTool(BaseTool):
         async def on_event(event: SubagentEvent) -> None:
             await _stream(event.kind, event.text, event.meta)
 
-        # Materialize any forwarded images (gated by the per-backend
-        # ``forward_images`` setting) to a temp dir the CLI can ingest; cleaned up
-        # in ``finally`` once the run ends.
+
         image_dir, image_paths = _stage_images(spec.get("images") or [])
 
-        # Head this round with the question Chiron is putting to the agent, so
-        # the transcript reads as a dialogue (esp. across several consults).
+
         await _stream("question", question)
 
         try:
@@ -185,8 +178,8 @@ class ConsultSubagentTool(BaseTool):
 
         if result.session_id:
             state["session_id"] = result.session_id
-            # Remember it across turns so the next turn (and the sidebar) resume
-            # this same live agent session.
+
+
             session_key_value = spec.get("session_key")
             if session_key_value:
                 from chiron.services.subagent.sessions import remember_session

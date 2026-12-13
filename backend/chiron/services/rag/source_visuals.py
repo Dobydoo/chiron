@@ -120,8 +120,8 @@ def page_image(
                 )
             if clip.width <= 0 or clip.height <= 0:
                 raise ValueError("PDF page has invalid dimensions.")
-            # Higher-detail crops spend the same bounded pixel budget on less
-            # area; no claim that resampling recovers absent source labels.
+
+
             scale = min(4 if region else 2, math.sqrt(8_000_000 / (clip.width * clip.height)))
             pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False)
             image = pixmap.tobytes("png")
@@ -248,8 +248,8 @@ def retrieve_visual(
         and (not kind or f"{kind}:{label}" in figure_references(r.get("caption", "")))
         and (page is None or r.get("page_number") == page)
     ]
-    # A page request deliberately returns its full layout, even when the
-    # parser retained a crop: context, vector drawings and tables matter.
+
+
     if page is not None and not asset_id and not label:
         if not source_path:
             paths = {r.get("source_path") for r in candidates}
@@ -279,9 +279,8 @@ def retrieve_visual(
             for r in candidates
         }
         if not candidates:
-            # Sparse captions/vector diagrams still have source-page text.
-            # Search its exact printed reference, rather than substituting a
-            # semantically similar asset. Multiple mentions remain choices.
+
+
             if source_path and label:
                 try:
                     source = source_file(kb_dir, source_path)
@@ -357,8 +356,8 @@ def retrieve_visual(
                 f"Ambiguous figure reference. Select the intended asset_id/source/page: {choices}",
                 error="ambiguous_reference",
             )
-        # Compatible reindex versions may refer to the same pixels. Pick the
-        # exact immutable ID if supplied, otherwise deduplicate pixel identity.
+
+
         images = []
         for record in candidates:
             if source_hash and record.get("source_document_id") != source_hash:

@@ -21,9 +21,8 @@ class AskQuestionsCapability(TurnCapability):
 
     async def run(self, context: UnifiedContext, stream: StreamBusProtocol) -> None:
         context.metadata["ask_questions_mode"] = True
-        # This is the first *agent-loop round of the selected turn*, not the
-        # first turn in the conversation.  The prompt still receives the full
-        # history, so a turn selected much later asks a new, contextual question.
+
+
         pipeline = AgenticChatPipeline(
             language=context.language,
             initial_tool_choice="ask_user",

@@ -22,9 +22,9 @@ class IsolationLevel(str, Enum):
     is admin-opt-in; ``OFF`` never runs untrusted code.
     """
 
-    SYSTEM = "system"  # OS-enforced (container / bubblewrap namespaces)
-    APPLICATION = "application"  # in-process guards only (path + deny rules)
-    OFF = "off"  # no sandbox available
+    SYSTEM = "system"
+    APPLICATION = "application"
+    OFF = "off"
 
     def rank(self) -> int:
         return {"off": 0, "application": 1, "system": 2}[self.value]
@@ -76,10 +76,8 @@ class ExecRequest:
     argv: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        # The two fields must describe the same execution. Constructing them
-        # separately is the mistake this forbids: a caller that set `argv` and
-        # left `command` at some earlier value would run one thing on a new
-        # runner and a different thing on an old one.
+
+
         if self.argv and self.command != shlex.join(self.argv):
             raise ValueError(
                 "ExecRequest.argv and .command disagree; build argv requests with "
@@ -103,7 +101,7 @@ class ExecResult:
     stderr: str = ""
     exit_code: int = 0
     timed_out: bool = False
-    error: str = ""  # set when the sandbox itself failed (not the command)
+    error: str = ""
 
     @property
     def ok(self) -> bool:

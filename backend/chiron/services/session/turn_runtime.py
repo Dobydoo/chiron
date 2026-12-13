@@ -13,9 +13,6 @@ from .turns import (
 )
 
 
-# Preserve direct imports of normalization helpers during the v2 transition.
-# PEP 562 forwards private helpers without copying the 1,200-line value layer
-# back into this compatibility module.
 def __getattr__(name: str):
     try:
         return getattr(_shared, name)

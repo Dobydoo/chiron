@@ -38,12 +38,9 @@ from chiron.services.session.protocol import SessionStoreProtocol
 
 logger = logging.getLogger(__name__)
 
-# Per-source text-preview caps. Fresh sources get a meaningful preview so
-# the model can answer simple "is this the right one?" questions without
-# reading the full source. Historical sources surface only their identity —
-# the investigator pays the full-text cost only when it needs a source.
+
 MANIFEST_PREVIEW_CHARS_FRESH = 2000
-# Image attachments flow through the multimodal block path; never list them.
+
 _IMAGE_MIME_PREFIX = "image/"
 
 
@@ -52,19 +49,15 @@ class SourceEntry:
     """One row in the per-turn Attached Sources manifest."""
 
     sid: str
-    kind: str  # notebook | book | reading | history | partner_group | question | attachment
+    kind: str
     name: str
     full_text: str
     fresh: bool
-    # 1-indexed ordinal of the user turn this source first appeared in,
-    # within the active branch's lineage. Fresh sources use the **current**
-    # turn's ordinal so the manifest can label them consistently.
+
+
     first_seen_turn: int
-    # Set (and full_text empty) when the source exists but its text could not
-    # be served — for an attachment whose extraction produced nothing. The
-    # manifest renders the reason so the model can tell the learner *why* a
-    # file is not quotable instead of silently dropping it or asking for a
-    # blind re-upload (#1438 expected behavior 6).
+
+
     availability_note: str = ""
 
     @property
@@ -96,7 +89,7 @@ class SourceInventory:
             self.entries.append(entry)
             return
         existing = self.entries[existing_pos]
-        # Fresh always wins; otherwise keep the earlier registration.
+
         if entry.fresh and not existing.fresh:
             self.entries[existing_pos] = entry
 
@@ -105,11 +98,6 @@ class SourceInventory:
 
     def __contains__(self, sid: str) -> bool:
         return sid in self._index
-
-
-# ---------------------------------------------------------------------------
-# Public API: build + render
-# ---------------------------------------------------------------------------
 
 
 async def build_inventory(
@@ -147,8 +135,8 @@ async def build_inventory(
         book_references=fresh_book_references,
         reading_references=fresh_reading_references,
     )
-    # History + question entries are async (per-id store fetches), keep them
-    # in a separate phase so the sync fresh additions don't block.
+
+
     await _add_fresh_history(
         inv,
         store=store,
@@ -208,11 +196,6 @@ def render_manifest(inv: SourceInventory) -> tuple[str, dict[str, str]]:
     return header + "\n\n" + "\n\n".join(rendered_rows), source_index
 
 
-# ---------------------------------------------------------------------------
-# Internals
-# ---------------------------------------------------------------------------
-
-
 def _iter_sid_entries(inv: SourceInventory):
     seen: set[str] = set()
     for e in inv.entries:
@@ -255,9 +238,6 @@ def _render_row(entry: SourceEntry) -> str:
     )
 
 
-# ----- Fresh source addition (current-turn payload) -----------------------
-
-
 def _add_fresh(
     inv: SourceInventory,
     *,
@@ -286,10 +266,7 @@ def _add_fresh(
             )
         )
 
-    # Books: split the cumulative ``build_book_context`` output by the
-    # ``---`` section separator so each book gets its own ``bk-{book_id}``
-    # sid. The order in ``book_references`` matches the order
-    # ``build_book_context`` produces sections in, so we can zip them.
+
     book_sections = _split_book_sections(book_context_text)
     for ref, section in zip(book_references, book_sections, strict=False):
         book_id = str(ref.get("book_id") or "").strip()
@@ -324,11 +301,8 @@ def _add_fresh(
         if not att_id:
             continue
         if not text.strip():
-            # The file is real but its text could not be extracted (scanned
-            # pages, an unsupported format, a failed parse). Surface the
-            # reason instead of silently dropping the attachment: the model
-            # can then tell the learner what happened and whether re-uploading
-            # is worth another try, rather than a blind "please upload again".
+
+
             inv.add(
                 SourceEntry(
                     sid=f"at-{att_id}",
@@ -439,9 +413,6 @@ def _add_fresh_partner_groups(
         )
 
 
-# ----- Historical source collection ---------------------------------------
-
-
 async def _add_historical(
     inv: SourceInventory,
     *,
@@ -478,8 +449,8 @@ async def _collect_from_user_message(
     re-resolved through their respective services so the historical
     full text always reflects the current state of the referenced object.
     """
-    # Attachments — extracted_text was persisted at upload time, no
-    # external lookup needed.
+
+
     for att in msg.get("attachments") or []:
         att_id = str(att.get("id", "") or "").strip()
         if not att_id:
@@ -492,9 +463,8 @@ async def _collect_from_user_message(
             continue
         text = str(att.get("extracted_text") or "")
         if not text.strip():
-            # Same as the fresh path: an earlier turn's file whose extraction
-            # produced nothing still gets a manifest row, with the reason
-            # attached, so the failure is visible on every later turn.
+
+
             inv.add(
                 SourceEntry(
                     sid=sid,
@@ -525,7 +495,7 @@ async def _collect_from_user_message(
     if not isinstance(snap, dict):
         return
 
-    # Notebook records — re-resolve through the notebook service.
+
     notebook_refs = snap.get("notebookReferences") or []
     if notebook_refs:
         from chiron.services.notebook import get_notebook_manager
@@ -555,9 +525,7 @@ async def _collect_from_user_message(
                 )
             )
 
-    # Books — one source per book_id (union of page ranges across all
-    # turns is implicit because we always pull the *current* book reference
-    # to render).
+
     for ref in snap.get("bookReferences") or []:
         book_id = str((ref or {}).get("book_id") or "").strip()
         if not book_id:
@@ -586,7 +554,7 @@ async def _collect_from_user_message(
         turn_ordinal=turn_ordinal,
     )
 
-    # History sessions — async, one store fetch per id.
+
     for raw in snap.get("historyReferences") or []:
         hs_id = str(raw or "").strip()
         if not hs_id:
@@ -608,9 +576,7 @@ async def _collect_from_user_message(
             )
         )
 
-    # Partner Group transcripts are public speaker/content rows only. Their
-    # service resolver applies ownership and the same absolute transcript cap
-    # used by live Group context; persisted private ``events`` never enter it.
+
     for raw in snap.get("partnerGroupReferences") or []:
         ref = _partner_group_reference(raw)
         if ref is None:
@@ -632,7 +598,7 @@ async def _collect_from_user_message(
             )
         )
 
-    # Question-bank entries.
+
     for raw in snap.get("questionNotebookReferences") or []:
         try:
             eid = int(raw)
@@ -654,9 +620,6 @@ async def _collect_from_user_message(
                 first_seen_turn=turn_ordinal,
             )
         )
-
-
-# ----- Lineage walker (branch-safe, store-protocol-compatible) ------------
 
 
 async def _load_lineage(
@@ -693,19 +656,6 @@ async def _load_lineage(
         safety -= 1
     chain.reverse()
     return chain
-
-
-# ----- Prior-image collection (#1438) -------------------------------------
-
-
-# Images are the one attachment kind with no cross-turn path: the manifest
-# deliberately excludes them (they reach a vision model as multimodal blocks
-# on the upload turn only), so from the second turn onward the model could not
-# see an image it was just discussing. The turn executor re-attaches what this
-# collector returns; the cap keeps a long image-heavy conversation from
-# re-sending unbounded payloads every turn, and lives in system settings
-# beside the other chat-attachment policy — a deployment whose model or
-# bandwidth cannot afford the re-send sets it to 0.
 
 
 async def collect_prior_image_attachments(
@@ -765,9 +715,6 @@ async def collect_prior_image_attachments(
             if len(collected) >= limit:
                 return collected
     return collected
-
-
-# ----- Per-type resolvers shared by fresh + historical paths --------------
 
 
 def _add_reading_sources(
@@ -852,9 +799,6 @@ def _resolve_book_section(book_reference: dict[str, Any]) -> tuple[str, str]:
     return text, name
 
 
-# Human labels for the external agents a session can be imported from. The
-# import source is recorded at import time in ``preferences["import"]["source"]``
-# (see ``chiron/api/routers/imports.py``).
 _EXTERNAL_AGENT_LABELS: dict[str, str] = {
     "claude_code": "Claude Code",
     "codex": "Codex",
@@ -956,9 +900,6 @@ def serialize_referenced_transcript(
     return header + "\n\n" + "\n\n".join(lines)
 
 
-# A referenced *partner* session: ``partner:{partner_id}:{session_key}``. The
-# session_key itself may contain ``:`` (e.g. ``web:abc``), so only the partner
-# id is split off — partner ids are colon-free slugs.
 _PARTNER_REF_PREFIX = "partner:"
 
 
@@ -1084,8 +1025,8 @@ async def _load_question_entry(store: SessionStoreProtocol, entry_id: int) -> tu
         entry = None
     if not entry:
         return "", ""
-    # Use the existing turn_runtime helper for consistency with fresh-path
-    # formatting. Imported here to keep this module's static deps minimal.
+
+
     from chiron.services.session.turn_runtime import _format_question_bank_entry
 
     block = _format_question_bank_entry(entry)

@@ -35,21 +35,17 @@ from chiron.partners.channels.weixin_qr import ILINK_APP_ID
 from chiron.partners.config.schema import DeliveryOverrides
 from chiron.partners.helpers import safe_filename, split_message
 
-# ---------------------------------------------------------------------------
-# Protocol constants (from openclaw-weixin types.ts)
-# ---------------------------------------------------------------------------
 
-# MessageItemType
 ITEM_TEXT = 1
 ITEM_IMAGE = 2
 ITEM_VOICE = 3
 ITEM_FILE = 4
 ITEM_VIDEO = 5
 
-# MessageType  (1 = inbound from user, 2 = outbound from bot)
+
 MESSAGE_TYPE_BOT = 2
 
-# MessageState
+
 MESSAGE_STATE_FINISH = 2
 
 WEIXIN_MAX_MESSAGE_LEN = 4000
@@ -75,17 +71,14 @@ def _build_client_version(version: str) -> int:
 ILINK_APP_CLIENT_VERSION = _build_client_version(WEIXIN_CHANNEL_VERSION)
 BASE_INFO: dict[str, str] = {"channel_version": WEIXIN_CHANNEL_VERSION}
 
-# Session-expired error code
+
 ERRCODE_SESSION_EXPIRED = -14
 SESSION_PAUSE_DURATION_S = 60 * 60
 
-# iLink context_token is observed to expire server-side after ~90-160s of
-# agent inactivity (openclaw/openclaw#61174). Proactively refresh before
-# sending if the cached token is older than this threshold.
+
 CONTEXT_TOKEN_MAX_AGE_S = 60
 
 
-# Retry constants (matching the reference plugin's monitor.ts)
 MAX_CONSECUTIVE_FAILURES = 3
 BACKOFF_DELAY_S = 30
 RETRY_DELAY_S = 2
@@ -96,16 +89,16 @@ TYPING_KEEPALIVE_INTERVAL_S = 5
 CONFIG_CACHE_INITIAL_RETRY_S = 2
 CONFIG_CACHE_MAX_RETRY_S = 60 * 60
 
-# Default long-poll timeout; overridden by server via longpolling_timeout_ms.
+
 DEFAULT_LONG_POLL_TIMEOUT_S = 35
 
-# Media-type codes for getuploadurl  (1=image, 2=video, 3=file, 4=voice)
+
 UPLOAD_MEDIA_IMAGE = 1
 UPLOAD_MEDIA_VIDEO = 2
 UPLOAD_MEDIA_FILE = 3
 UPLOAD_MEDIA_VOICE = 4
 
-# File extensions considered as images / videos for outbound media
+
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tiff", ".ico", ".svg"}
 _VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv"}
 _VOICE_EXTS = {".mp3", ".wav", ".amr", ".silk", ".ogg", ".m4a", ".aac", ".flac"}
@@ -128,9 +121,9 @@ class WeixinConfig(DeliveryOverrides):
     base_url: str = "https://ilinkai.weixin.qq.com"
     cdn_base_url: str = "https://novac2c.cdn.weixin.qq.com/c2c"
     route_tag: str | int | None = None
-    token: str = ""  # Manually set token, or obtained via QR login
-    state_dir: str = ""  # Default: data/partners/{partner_id}/channels/weixin/
-    poll_timeout: int = DEFAULT_LONG_POLL_TIMEOUT_S  # seconds for long-poll
+    token: str = ""
+    state_dir: str = ""
+    poll_timeout: int = DEFAULT_LONG_POLL_TIMEOUT_S
 
 
 class WeixinChannel(BaseChannel):
@@ -156,10 +149,10 @@ class WeixinChannel(BaseChannel):
         self.config: WeixinConfig = config
         self.logger = logger.bind(channel=self.name)
 
-        # State
+
         self._client: httpx.AsyncClient | None = None
         self._get_updates_buf: str = ""
-        self._context_tokens: dict[str, str] = {}  # from_user_id -> context_token
+        self._context_tokens: dict[str, str] = {}
         self._processed_ids: OrderedDict[str, None] = OrderedDict()
         self._state_dir: Path | None = None
         self._token: str = ""
@@ -171,9 +164,6 @@ class WeixinChannel(BaseChannel):
         self._context_token_at: dict[str, float] = {}
         self._pending_tool_hints: dict[str, list[str]] = {}
 
-    # ------------------------------------------------------------------
-    # State persistence
-    # ------------------------------------------------------------------
 
     def _get_state_dir(self) -> Path:
         if self._state_dir:
@@ -244,9 +234,6 @@ class WeixinChannel(BaseChannel):
             }
             state_file.write_text(json.dumps(data, ensure_ascii=False))
 
-    # ------------------------------------------------------------------
-    # HTTP helpers  (matches api.ts buildHeaders / apiFetch)
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _random_wechat_uin() -> str:
@@ -315,9 +302,6 @@ class WeixinChannel(BaseChannel):
         resp.raise_for_status()
         return resp.json()
 
-    # ------------------------------------------------------------------
-    # Channel lifecycle
-    # ------------------------------------------------------------------
 
     async def login(self, force: bool = False) -> bool:
         """Compatibility probe for callers that previously triggered terminal login.
@@ -347,8 +331,8 @@ class WeixinChannel(BaseChannel):
         self._load_state()
         if not self._token:
             # Authentication is an explicit WebUI onboarding action. Starting
-            # Chiron (or auto-starting a Partner) must never take over the
-            # terminal with an interactive QR code.
+
+
             self.set_setup_state("action_required")
             self._running = False
             return
@@ -370,7 +354,7 @@ class WeixinChannel(BaseChannel):
                     self.set_setup_state("connected")
                 consecutive_failures = 0
             except httpx.TimeoutException:
-                # Normal for long-poll, just retry
+
                 continue
             except Exception:
                 if not self._running:
@@ -400,9 +384,6 @@ class WeixinChannel(BaseChannel):
             self._client = None
         self._save_state()
 
-    # ------------------------------------------------------------------
-    # Polling  (matches monitor.ts monitorWeixinProvider)
-    # ------------------------------------------------------------------
 
     def _pause_session(self, duration_s: int = SESSION_PAUSE_DURATION_S) -> None:
         self._session_pause_until = time.time() + duration_s
@@ -437,13 +418,13 @@ class WeixinChannel(BaseChannel):
             "base_info": BASE_INFO,
         }
 
-        # Adjust httpx timeout to match the current poll timeout
+
         assert self._client is not None
         self._client.timeout = httpx.Timeout(self._next_poll_timeout_s + 10, connect=30)
 
         data = await self._api_post("ilink/bot/getupdates", body)
 
-        # Check for API-level errors (monitor.ts checks both ret and errcode)
+
         ret = data.get("ret", 0)
         errcode = data.get("errcode", 0)
 
@@ -463,18 +444,18 @@ class WeixinChannel(BaseChannel):
                 f"getUpdates failed: ret={ret} errcode={errcode} errmsg={data.get('errmsg', '')}"
             )
 
-        # Honour server-suggested poll timeout (monitor.ts:102-105)
+
         server_timeout_ms = data.get("longpolling_timeout_ms")
         if server_timeout_ms and server_timeout_ms > 0:
             self._next_poll_timeout_s = max(server_timeout_ms // 1000, 5)
 
-        # Update cursor
+
         new_buf = data.get("get_updates_buf", "")
         if new_buf:
             self._get_updates_buf = new_buf
             self._save_state()
 
-        # Process messages (WeixinMessage[] from types.ts)
+
         msgs: list[dict] = data.get("msgs", []) or []
         for msg in msgs:
             try:
@@ -482,13 +463,10 @@ class WeixinChannel(BaseChannel):
             except Exception:
                 self.logger.exception("Failed to process WeChat message")
 
-    # ------------------------------------------------------------------
-    # Inbound message processing  (matches inbound.ts + process-message.ts)
-    # ------------------------------------------------------------------
 
     async def _process_message(self, msg: dict) -> None:
         """Process a single WeixinMessage from getUpdates."""
-        # Skip bot's own messages (message_type 2 = BOT)
+
         if msg.get("message_type") == MESSAGE_TYPE_BOT:
             return
 
@@ -503,21 +481,21 @@ class WeixinChannel(BaseChannel):
         if not self.is_allowed(from_user_id):
             return
 
-        # Deduplication by message_id
+
         if msg_id in self._processed_ids:
             return
         self._processed_ids[msg_id] = None
         while len(self._processed_ids) > 1000:
             self._processed_ids.popitem(last=False)
 
-        # Cache context_token (required for all replies — inbound.ts:23-27)
+
         ctx_token = msg.get("context_token", "")
         if ctx_token:
             self._context_tokens[from_user_id] = ctx_token
             self._context_token_at[from_user_id] = time.time()
             self._save_state()
 
-        # Parse item_list (WeixinMessage.item_list — types.ts:161)
+
         item_list: list[dict] = msg.get("item_list") or []
         content_parts: list[str] = []
         media_paths: list[str] = []
@@ -529,11 +507,11 @@ class WeixinChannel(BaseChannel):
             if item_type == ITEM_TEXT:
                 text = (item.get("text_item") or {}).get("text", "")
                 if text:
-                    # Handle quoted/ref messages (inbound.ts:86-98)
+
                     ref = item.get("ref_msg")
                     if ref:
                         ref_item = ref.get("message_item")
-                        # If quoted message is media, just pass the text
+
                         if ref_item and ref_item.get("type", 0) in (
                             ITEM_IMAGE,
                             ITEM_VOICE,
@@ -569,7 +547,7 @@ class WeixinChannel(BaseChannel):
 
             elif item_type == ITEM_VOICE:
                 voice_item = item.get("voice_item") or {}
-                # Voice-to-text provided by WeChat (inbound.ts:101-103)
+
                 voice_text = voice_item.get("text", "")
                 if voice_text:
                     content_parts.append(f"[voice] {voice_text}")
@@ -614,9 +592,7 @@ class WeixinChannel(BaseChannel):
                 else:
                     content_parts.append("[video]")
 
-        # Fallback: when no top-level media was downloaded, try quoted/referenced media.
-        # This aligns with the reference plugin behavior that checks ref_msg.message_item
-        # when main item_list has no downloadable media.
+
         if not media_paths and not has_top_level_downloadable_media:
             ref_media_item: dict[str, Any] | None = None
             for item in item_list:
@@ -681,9 +657,6 @@ class WeixinChannel(BaseChannel):
             metadata={"message_id": msg_id},
         )
 
-    # ------------------------------------------------------------------
-    # Media download  (matches media-download.ts + pic-decrypt.ts)
-    # ------------------------------------------------------------------
 
     async def _download_media_item(
         self,
@@ -700,22 +673,18 @@ class WeixinChannel(BaseChannel):
             if not encrypt_query_param and not full_url:
                 return None
 
-            # Resolve AES key (media-download.ts:43-45, pic-decrypt.ts:40-52)
-            # image_item.aeskey is a raw hex string (16 bytes as 32 hex chars).
-            # media.aes_key is always base64-encoded.
-            # For images, prefer image_item.aeskey; for others use media.aes_key.
+
             raw_aeskey_hex = typed_item.get("aeskey", "")
             media_aes_key_b64 = media.get("aes_key", "")
 
             aes_key_b64: str = ""
             if raw_aeskey_hex:
-                # Convert hex → raw bytes → base64 (matches media-download.ts:43-44)
+
                 aes_key_b64 = base64.b64encode(bytes.fromhex(raw_aeskey_hex)).decode()
             elif media_aes_key_b64:
                 aes_key_b64 = media_aes_key_b64
 
-            # Reference protocol behavior: VOICE/FILE/VIDEO require aes_key;
-            # only IMAGE may be downloaded as plain bytes when key is missing.
+
             if media_type != "image" and not aes_key_b64:
                 return None
 
@@ -780,9 +749,6 @@ class WeixinChannel(BaseChannel):
             self.logger.exception("Error downloading media")
             return None
 
-    # ------------------------------------------------------------------
-    # Outbound  (matches send.ts buildTextMessageReq + sendMessageWeixin)
-    # ------------------------------------------------------------------
 
     async def _get_typing_ticket(self, user_id: str, context_token: str = "") -> str:
         """Get typing ticket with per-user refresh + failure backoff cache."""
@@ -947,8 +913,7 @@ class WeixinChannel(BaseChannel):
 
         is_progress = bool((msg.metadata or {}).get("_progress", False))
 
-        # Buffer tool hints to coalesce consecutive ones and avoid burning
-        # WeChat iLink rate-limit quota (~7 msgs / 5 min).
+
         if is_progress and (msg.metadata or {}).get("_tool_hint"):
             if not self.send_tool_hints:
                 return
@@ -960,16 +925,14 @@ class WeixinChannel(BaseChannel):
             )
             return
 
-        # Reasoning deltas are invisible in WeChat (there is no reasoning
-        # UI).  Skip them entirely — do not send and do not flush buffer.
+
         if is_progress and (msg.metadata or {}).get("_reasoning_delta"):
             self.logger.debug("Dropped invisible reasoning delta for {}", msg.chat_id)
             return
 
         content = msg.content.strip()
 
-        # Empty progress messages (e.g. after_iteration tool_events) must
-        # NOT act as separators — they have no visible content.
+
         if is_progress and not content and not (msg.media or []):
             self.logger.debug(
                 "Skipped empty progress message for {} (no visible content)",
@@ -977,7 +940,7 @@ class WeixinChannel(BaseChannel):
             )
             return
 
-        # Flush buffered hints before sending any visible message.
+
         await self._flush_tool_hints(msg.chat_id)
 
         if not is_progress:
@@ -1006,14 +969,13 @@ class WeixinChannel(BaseChannel):
             )
 
         try:
-            # --- Send media files first (following Telegram channel pattern) ---
+
             for media_path in msg.media or []:
                 try:
                     await self._send_media_file(msg.chat_id, media_path, ctx_token)
                 except (httpx.TimeoutException, httpx.TransportError):
-                    # Network/transport errors: do NOT fall back to text —
-                    # the text send would also likely fail, and the outer
-                    # except will re-raise so ChannelManager retries properly.
+
+
                     self.logger.opt(exception=True).warning(
                         "Network error sending media {}",
                         media_path,
@@ -1024,7 +986,7 @@ class WeixinChannel(BaseChannel):
                         http_err.response.status_code if http_err.response is not None else 0
                     )
                     if status_code >= 500:
-                        # Server-side / retryable HTTP error — same as network.
+
                         self.logger.exception(
                             "Server error ({} {}) sending media {}",
                             status_code,
@@ -1034,7 +996,7 @@ class WeixinChannel(BaseChannel):
                             media_path,
                         )
                         raise
-                    # 4xx client errors are NOT retryable — fall back to text.
+
                     filename = Path(media_path).name
                     self.logger.exception("Failed to send media {}", media_path)
                     await self._send_text(
@@ -1043,18 +1005,18 @@ class WeixinChannel(BaseChannel):
                         ctx_token,
                     )
                 except Exception:
-                    # Non-network errors (format, file-not-found, etc.):
-                    # notify the user via text fallback.
+
+
                     filename = Path(media_path).name
                     self.logger.exception("Failed to send media {}", media_path)
-                    # Notify user about failure via text
+
                     await self._send_text(
                         msg.chat_id,
                         f"[Failed to send: {filename}]",
                         ctx_token,
                     )
 
-            # --- Send text content ---
+
             if not content:
                 return
 
@@ -1200,7 +1162,7 @@ class WeixinChannel(BaseChannel):
         raw_size = len(raw_data)
         raw_md5 = hashlib.md5(raw_data, usedforsecurity=False).hexdigest()
 
-        # Determine upload media type from extension
+
         ext = p.suffix.lower()
         if ext in _IMAGE_EXTS:
             upload_type = UPLOAD_MEDIA_IMAGE
@@ -1219,15 +1181,14 @@ class WeixinChannel(BaseChannel):
             item_type = ITEM_FILE
             item_key = "file_item"
 
-        # Generate client-side AES-128 key (16 random bytes)
+
         aes_key_raw = os.urandom(16)
         aes_key_hex = aes_key_raw.hex()
 
-        # Compute encrypted size: PKCS7 padding to 16-byte boundary
-        # Matches aesEcbPaddedSize: Math.ceil((size + 1) / 16) * 16
+
         padded_size = ((raw_size + 1 + 15) // 16) * 16
 
-        # Step 1: Get upload URL from server (prefer upload_full_url, fallback to upload_param)
+
         file_key = os.urandom(16).hex()
         upload_body: dict[str, Any] = {
             "filekey": file_key,
@@ -1251,7 +1212,7 @@ class WeixinChannel(BaseChannel):
                 f"(need upload_full_url or upload_param): {upload_resp}"
             )
 
-        # Step 2: AES-128-ECB encrypt and POST to CDN
+
         aes_key_b64 = base64.b64encode(aes_key_raw).decode()
         encrypted_data = _encrypt_aes_ecb(raw_data, aes_key_b64)
 
@@ -1271,7 +1232,7 @@ class WeixinChannel(BaseChannel):
         )
         cdn_resp.raise_for_status()
 
-        # The download encrypted_query_param comes from CDN response header
+
         download_param = cdn_resp.headers.get("x-encrypted-param", "")
         if not download_param:
             raise RuntimeError(
@@ -1279,9 +1240,7 @@ class WeixinChannel(BaseChannel):
                 f"status={cdn_resp.status_code} headers={dict(cdn_resp.headers)}"
             )
 
-        # Step 3: Send message with the media item
-        # aes_key for CDNMedia is the hex key encoded as base64
-        # (matches: Buffer.from(uploaded.aeskey).toString("base64"))
+
         cdn_aes_key_b64 = base64.b64encode(aes_key_hex.encode()).decode()
 
         media_item: dict[str, Any] = {
@@ -1300,7 +1259,7 @@ class WeixinChannel(BaseChannel):
             media_item["file_name"] = p.name
             media_item["len"] = str(raw_size)
 
-        # Send each media item as its own message (matching reference plugin)
+
         client_id = f"chiron-{uuid.uuid4().hex[:12]}"
         item_list: list[dict] = [{"type": item_type, item_key: media_item}]
 
@@ -1329,11 +1288,6 @@ class WeixinChannel(BaseChannel):
             )
 
 
-# ---------------------------------------------------------------------------
-# AES-128-ECB encryption / decryption  (matches pic-decrypt.ts / aes-ecb.ts)
-# ---------------------------------------------------------------------------
-
-
 def _parse_aes_key(aes_key_b64: str) -> bytes:
     """Parse a base64-encoded AES key, handling both encodings seen in the wild.
 
@@ -1349,7 +1303,7 @@ def _parse_aes_key(aes_key_b64: str) -> bytes:
     if len(decoded) == 16:
         return decoded
     if len(decoded) == 32 and re.fullmatch(rb"[0-9a-fA-F]{32}", decoded):
-        # hex-encoded key: base64 → hex string → raw bytes
+
         return bytes.fromhex(decoded.decode("ascii"))
     raise ValueError(
         f"aes_key must decode to 16 raw bytes or 32-char hex string, got {len(decoded)} bytes"
@@ -1364,14 +1318,13 @@ def _encrypt_aes_ecb(data: bytes, aes_key_b64: str) -> bytes:
         logger.warning("Failed to parse AES key for encryption, sending raw: {}", e)
         return data
 
-    # PKCS7 padding
+
     pad_len = 16 - len(data) % 16
     padded = data + bytes([pad_len] * pad_len)
 
-    # AES-128-ECB is mandated by the WeChat CDN media protocol — not our choice.
-    # The ``Crypto`` namespace is provided by the maintained pycryptodome fork.
+
     with suppress(ImportError):
-        from Crypto.Cipher import AES  # nosec B413
+        from Crypto.Cipher import AES
 
         cipher = AES.new(key, AES.MODE_ECB)
         return cipher.encrypt(padded)
@@ -1379,7 +1332,7 @@ def _encrypt_aes_ecb(data: bytes, aes_key_b64: str) -> bytes:
     try:
         from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-        cipher_obj = Cipher(algorithms.AES(key), modes.ECB())  # nosec B305
+        cipher_obj = Cipher(algorithms.AES(key), modes.ECB())
         encryptor = cipher_obj.encryptor()
         return encryptor.update(padded) + encryptor.finalize()
     except ImportError:
@@ -1400,10 +1353,9 @@ def _decrypt_aes_ecb(data: bytes, aes_key_b64: str) -> bytes:
 
     decrypted: bytes | None = None
 
-    # AES-128-ECB is mandated by the WeChat CDN media protocol — not our choice.
-    # The ``Crypto`` namespace is provided by the maintained pycryptodome fork.
+
     with suppress(ImportError):
-        from Crypto.Cipher import AES  # nosec B413
+        from Crypto.Cipher import AES
 
         cipher = AES.new(key, AES.MODE_ECB)
         decrypted = cipher.decrypt(data)
@@ -1412,7 +1364,7 @@ def _decrypt_aes_ecb(data: bytes, aes_key_b64: str) -> bytes:
         try:
             from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-            cipher_obj = Cipher(algorithms.AES(key), modes.ECB())  # nosec B305
+            cipher_obj = Cipher(algorithms.AES(key), modes.ECB())
             decryptor = cipher_obj.decryptor()
             decrypted = decryptor.update(data) + decryptor.finalize()
         except ImportError:

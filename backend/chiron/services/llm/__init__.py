@@ -50,8 +50,7 @@ Usage:
     from chiron.services.llm import sanitize_url, is_local_llm_server
 """
 
-# Note: cloud_provider and local_provider are lazy-loaded via __getattr__
-# to avoid importing optional heavy dependencies at module load time
+
 from .capabilities import (
     DEFAULT_CAPABILITIES,
     MODEL_OVERRIDES,
@@ -109,18 +108,18 @@ from .utils import (
 )
 
 __all__ = [
-    # Client (legacy, prefer factory functions)
+
     "LLMClient",
     "get_llm_client",
     "reset_llm_client",
-    # Config
+
     "LLMConfig",
     "get_llm_config",
     "clear_llm_config_cache",
     "reload_config",
     "uses_max_completion_tokens",
     "get_token_limit_kwargs",
-    # Capabilities
+
     "PROVIDER_CAPABILITIES",
     "MODEL_OVERRIDES",
     "DEFAULT_CAPABILITIES",
@@ -132,14 +131,14 @@ __all__ = [
     "supports_tools",
     "supports_vision",
     "requires_api_version",
-    # Multimodal
+
     "MultimodalResult",
     "prepare_multimodal_messages",
-    # Stream finish reporting
+
     "StreamOutcome",
     "TRUNCATED_FINISH_REASONS",
     "finish_was_truncated",
-    # Exceptions
+
     "LLMError",
     "LLMConfigError",
     "LLMProviderError",
@@ -150,21 +149,21 @@ __all__ = [
     "LLMRateLimitError",
     "LLMAuthenticationError",
     "LLMModelNotFoundError",
-    # Factory (main API)
+
     "complete",
     "stream",
     "fetch_models",
     "get_provider_presets",
     "API_PROVIDER_PRESETS",
     "LOCAL_PROVIDER_PRESETS",
-    # Retry configuration
+
     "DEFAULT_MAX_RETRIES",
     "DEFAULT_RETRY_DELAY",
     "DEFAULT_EXPONENTIAL_BACKOFF",
-    # Providers (lazy loaded)
+
     "cloud_provider",
     "local_provider",
-    # Utils
+
     "sanitize_url",
     "is_local_llm_server",
     "build_chat_url",

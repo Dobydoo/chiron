@@ -41,18 +41,7 @@ from chiron.services.sandbox.spec import ExecResult
 
 logger = logging.getLogger(__name__)
 
-#: Where an installed harness keeps its agent-facing guide, most specific first.
-#:
-#: Targeted patterns rather than a walk of the environment. A CLI-Anything
-#: harness publishes ``cli_anything/<package>/skills/SKILL.md``, which is six
-#: levels below the venv root — deep enough that any walk shallow enough to be
-#: cheap would miss it, and any walk deep enough to find it would also reach
-#: every dependency's own ``README.md`` and could put one of those in front of
-#: the model instead.
-#:
-#: The package directory is globbed rather than derived from the app id, because
-#: they differ (the ``3mf`` app installs ``cli_anything/threemf``); a venv holds
-#: exactly one harness, so the glob resolves to one directory.
+
 _GUIDE_PATTERNS = (
     "lib/python*/site-packages/cli_anything/*/skills/SKILL.md",
     "lib/python*/site-packages/cli_anything/*/skills/AGENT.md",
@@ -72,7 +61,7 @@ class AppAccess:
     """
 
     apps: tuple[InstalledApp, ...]
-    #: Set when nothing is available for a reason the caller should be told.
+
     blocked_reason: str = ""
 
 
@@ -125,9 +114,8 @@ def build_app_tools(apps: tuple[InstalledApp, ...]) -> list[BaseTool]:
     for app in apps:
         entry = get_entry(app.id)
         if entry is None:
-            # The snapshot no longer lists it (renamed or withdrawn upstream).
-            # It stays installed and an admin can still remove it, but we have no
-            # description to put in front of the model.
+
+
             logger.debug("installed CLI app %s is not in the catalog; not offering", app.id)
             continue
         tools.append(
@@ -144,7 +132,7 @@ class CliAppTool(BaseTool):
     """One installed CLI app, callable with an argument vector."""
 
     deferred = True
-    #: Read by the deferred-tool manifest (grouping) and the trace layer.
+
     provider_kind = "cli"
 
     def __init__(
@@ -195,10 +183,8 @@ class CliAppTool(BaseTool):
         event_sink = kwargs.pop("event_sink", None)
         raw_args = kwargs.get("args")
         if isinstance(raw_args, str):
-            # Tolerated, not encouraged: a model that ignores the array shape
-            # would otherwise get an unusable error. Split on whitespace only —
-            # no shell parsing, so quotes stay literal and the schema's promise
-            # holds either way.
+
+
             raw_args = raw_args.split()
         if not isinstance(raw_args, list):
             return ToolResult(
@@ -207,10 +193,7 @@ class CliAppTool(BaseTool):
             )
         args = [str(item) for item in raw_args]
 
-        # ``_sandbox_*`` is injected server-side by the pipeline, exactly as for
-        # ``exec``: where a tool is allowed to run is the pipeline's decision, and
-        # a tool that picked its own working directory would be the one place that
-        # decision could drift.
+
         user_id = str(kwargs.get("_sandbox_user_id") or "anonymous")
         workdir = str(kwargs.get("_sandbox_workdir") or "")
         mounts = tuple(kwargs.get("_sandbox_mounts") or ())
@@ -252,8 +235,8 @@ class CliAppTool(BaseTool):
         artifact_total_count = 0
         artifacts_truncated = False
         if workdir:
-            # Same treatment as exec: a file the app wrote is the point of the
-            # call as often as its stdout is, and it needs a link to be usable.
+
+
             from chiron.services.sandbox.artifacts import (
                 collect_public_artifact_batch,
                 render_artifacts_for_tool,
@@ -300,9 +283,8 @@ class CliAppTool(BaseTool):
             )
         return ToolResult(
             content=content,
-            # A non-zero exit is the *app's* answer, not a tool failure: "no
-            # results" and "that file is not valid" are both normal outcomes the
-            # model should read and act on. Only a broken sandbox is a failure.
+
+
             success=not result.error,
             sources=sources,
             metadata={
@@ -338,9 +320,6 @@ class CliAppTool(BaseTool):
         )
 
 
-#: How long to wait before the first "still running", then between later ones.
-#: Widening rather than fixed: a 2-second call should produce no status noise at
-#: all, and a ten-minute render should not produce six hundred lines.
 _HEARTBEAT_SCHEDULE_S = (5.0, 5.0, 10.0, 20.0, 30.0)
 
 

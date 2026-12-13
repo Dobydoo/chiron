@@ -33,8 +33,7 @@ PROVIDER = "graphrag"
 INPUT_DIRNAME = "input"
 OUTPUT_DIRNAME = "output"
 
-# Parquet artefacts GraphRAG writes on a successful index; their presence is our
-# "the index actually built" signal (independent of the synthetic meta marker).
+
 OUTPUT_TABLES = (
     "entities",
     "communities",

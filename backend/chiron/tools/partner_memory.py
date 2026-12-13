@@ -21,8 +21,7 @@ from typing import Any
 
 from chiron.core.tool_protocol import BaseTool, ToolDefinition, ToolParameter, ToolResult
 
-# Force-mounted on every partner turn (see ``compose_enabled_tools`` /
-# ``agentic_pipeline``). Single source of truth for the partner memory surface.
+
 PARTNER_BUILTIN_TOOL_NAMES: tuple[str, ...] = (
     "partner_read",
     "partner_memorize",
@@ -72,7 +71,7 @@ def _snippet_around(content: str, needle_lower: str) -> str:
     flat = " ".join(content.split())
     if idx < 0:
         return flat[:_SNIPPET_WIDTH]
-    # Re-find in the flattened text so offsets line up with what we slice.
+
     flat_idx = flat.lower().find(needle_lower)
     if flat_idx < 0:
         return flat[:_SNIPPET_WIDTH]
@@ -190,8 +189,8 @@ class PartnerMemorizeTool(BaseTool):
         store = get_memory_store()
         turn = get_partner_turn_context()
         own_service = turn.own_memory if turn else get_current_path_service()
-        # Trace + preference both land in the partner's own memory scope, so the
-        # footnote ref resolves inside the same tree it's stored in.
+
+
         with memory_path_service_override(own_service):
             event = TraceEvent.new(
                 "partner",
@@ -275,8 +274,8 @@ class PartnerSearchTool(BaseTool):
             else PartnerSessionStore(get_partner_sessions_dir(partner_id))
         )
         needle = query.lower()
-        # (timestamp, formatted_line) — collected across all sessions, then
-        # sorted most-recent-first and truncated to ``limit``.
+
+
         matches: list[tuple[str, str]] = []
         for summary in store.list_sessions():
             key = str(summary.get("session_key") or "")

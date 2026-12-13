@@ -41,7 +41,7 @@ from chiron.tools.vision.image_utils import (
 )
 
 __all__ = [
-    # Image utils
+
     "ImageError",
     "fetch_image_from_url",
     "image_bytes_to_base64",
@@ -49,7 +49,7 @@ __all__ = [
     "is_valid_image_url",
     "resolve_image_input",
     "url_to_base64",
-    # Coord transform
+
     "DEFAULT_GGB_COORD",
     "GGBCoordSystem",
     "ImageDimensions",
@@ -65,12 +65,12 @@ __all__ = [
     "is_perpendicular",
     "suggest_coord_system",
     "validate_point_in_bounds",
-    # GGB validator
+
     "ValidationResult",
     "get_command_help",
     "validate_command",
     "validate_ggbscript",
-    # Block parser
+
     "BlockType",
     "GGBBlock",
     "ParsedContent",

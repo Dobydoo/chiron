@@ -35,10 +35,8 @@ class AnalysisAgent(BaseAgent):
         render_mode: str = "auto",
         attachments: list[Attachment] | None = None,
     ) -> VisualizationAnalysis:
-        # Manim modes short-circuit the LLM call entirely — MathAnimatorPipeline
-        # has its own ConceptAnalysisAgent that produces the manim-specific
-        # design brief. We only need a stub VisualizationAnalysis here so the
-        # capability runner can dispatch on render_type.
+
+
         if render_mode in ("manim_video", "manim_image"):
             return VisualizationAnalysis(
                 render_type=render_mode,  # type: ignore[arg-type]
@@ -53,8 +51,8 @@ class AnalysisAgent(BaseAgent):
             system_prompt = self.get_prompt("system_fixed")
             user_template = self.get_prompt("user_template_fixed")
         elif render_mode == "figure":
-            # Constrained-auto mode: LLM picks one of svg/chartjs/mermaid
-            # (html is excluded). Used by the Book figure block.
+
+
             system_prompt = self.get_prompt("system_figure")
             user_template = self.get_prompt("user_template_figure")
         else:
@@ -72,8 +70,7 @@ class AnalysisAgent(BaseAgent):
 
         user_prompt = user_template.format(**format_kwargs)
 
-        # Blocking rather than streamed: nothing consumes the partial JSON, and
-        # a reasoning model's <think> prelude never reaches the parser this way.
+
         raw = await self.call_llm(
             user_prompt=user_prompt,
             system_prompt=system_prompt,
@@ -97,6 +94,6 @@ class AnalysisAgent(BaseAgent):
             "chartjs",
             "mermaid",
         ):
-            # Defensive: if the LLM ignored the constraint, force a safe default.
+
             result.render_type = "svg"  # type: ignore[assignment]
         return result

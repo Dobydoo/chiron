@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess  # nosec B404 - every launched argv is generated internally
+import subprocess
 import sys
 import time
 from typing import Any, Callable, Literal, Sequence
@@ -186,8 +186,8 @@ def _systemd_service_unit(cgroup_text: str) -> str | None:
         fields = line.split(":", 2)
         if len(fields) != 3:
             continue
-        # The nearest unit owns the process. A desktop app scope commonly sits
-        # below user@1000.service, but is not itself that service's process.
+
+
         for component in reversed(fields[2].split("/")):
             if component.endswith(".scope"):
                 break
@@ -208,8 +208,8 @@ def running_under_systemd_service() -> bool:
         return bool(os.getenv("INVOCATION_ID"))
     if _systemd_service_unit(membership) is not None:
         return True
-    # INVOCATION_ID can also be inherited by a desktop app scope. It is only
-    # useful when a private cgroup namespace hides the actual unit path.
+
+
     visible_paths = [
         line.split(":", 2)[2] for line in membership.splitlines() if line.count(":") >= 2
     ]
@@ -377,10 +377,8 @@ class VersionCheckService:
                 response.raise_for_status()
                 release_url = str(response.url)
         except httpx.HTTPError as exc:
-            # The release URL is public and carries no credentials, so the
-            # transport reason is safe to show — and it is the difference
-            # between "try again" and "you are offline" / "your proxy blocked
-            # github.com".
+
+
             raise VersionCheckError(f"Unable to check for updates: {exc}") from None
         return _release_from_latest_url(release_url)
 
@@ -654,7 +652,7 @@ def launch_update_worker(store_root: Path, *, parent_pid: int) -> None:
     else:
         kwargs["start_new_session"] = True
     with log_path.open("a", encoding="utf-8") as log:
-        subprocess.Popen(command, stdout=log, **kwargs)  # nosec B603
+        subprocess.Popen(command, stdout=log, **kwargs)
 
 
 _version_service = VersionCheckService()

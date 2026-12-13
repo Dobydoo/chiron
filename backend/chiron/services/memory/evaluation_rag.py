@@ -115,7 +115,7 @@ class RawHistoryRAG:
         scores = [
             sum(a * b for a, b in zip(vector, query_vector, strict=True)) for vector in vectors
         ]
-        # Later chronological windows win exact dense-score ties.
+
         indices = sorted(
             range(len(windows)), key=lambda index: (scores[index], index), reverse=True
         )
@@ -138,7 +138,7 @@ class RawHistoryRAG:
                 raise ValueError("Reranker must return one finite score per candidate")
             metadata["reranker_executed"] = True
             metadata["rerank_scores"] = rerank_scores
-            # Stable ties retain dense retrieval order.
+
             order = sorted(
                 range(len(candidates)), key=lambda index: rerank_scores[index], reverse=True
             )

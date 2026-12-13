@@ -19,8 +19,7 @@ from dataclasses import dataclass, field, replace
 import time
 from typing import Any, Literal
 
-# What one locator addresses, per source format. Purely presentational for the
-# model and the UI ("page 12" vs "chapter 3"); the addressing is identical.
+
 UnitKind = Literal["page", "chapter", "slide", "section", "segment"]
 RenderMode = Literal["text", "pdf", "epub", "video", "audio"]
 ContentFormat = Literal["plain_text", "web_markdown"]
@@ -32,9 +31,7 @@ AnnotationResolution = Literal["resolved", "unresolved", "ambiguous"]
 
 MAX_TEXT_SELECTOR_CHARS = 2000
 
-# Palette offered by the reader toolbar. Kept server-side too so an annotation
-# arriving from an older client (or a tool call) can be validated rather than
-# trusted, and so the PDF export can map a name to real ink.
+
 ANNOTATION_COLORS: dict[str, tuple[float, float, float]] = {
     "yellow": (0.99, 0.87, 0.35),
     "green": (0.55, 0.86, 0.58),
@@ -218,18 +215,17 @@ class MaterialManifest:
     byte_size: int = 0
     char_count: int = 0
     created_at: float = field(default_factory=time.time)
-    # Present only when the raw file can be rendered faithfully in the browser
-    # (today: PDF). Other formats read from extracted text, so the reader shows
-    # its text view and the export falls back to a Markdown excerpt.
+
+
     has_raw_view: bool = False
-    # Selects the faithful renderer without overloading ``has_raw_view``.
-    # The legacy boolean remains PDF-only until every client understands EPUB.
+
+
     render_mode: RenderMode = "text"
-    # Embedded images stored under ``media/`` (DOCX/PPTX today; PDFs render
-    # their own images in the raw view). Zero for older materials.
+
+
     media_count: int = 0
-    # Captured web pages and uploaded Markdown files render as Markdown (math
-    # included); every other text source stays literal.
+
+
     content_format: ContentFormat = "plain_text"
     source_type: str = "upload"
     source_url: str = ""
@@ -337,9 +333,8 @@ def parse_text_selectors(value: Any) -> tuple[TextSelector, ...]:
                 parsed.append(
                     TextQuoteSelector(
                         exact=exact,
-                        # W3C prefix is the text immediately before ``exact``;
-                        # when legacy data exceeds the bound, its tail is the
-                        # part that still touches the selection.
+
+
                         prefix=str(raw.get("prefix") or "")[-128:],
                         suffix=str(raw.get("suffix") or "")[:128],
                     )
@@ -367,24 +362,21 @@ class Annotation:
 
     annotation_id: str
     locator: int
-    # Content revision the verified locator/selectors were captured against.
-    # Legacy rows predate revisioned web snapshots and therefore resolve to 1.
+
+
     material_revision: int = 1
     kind: AnnotationKind = "highlight"
     color: str = DEFAULT_ANNOTATION_COLOR
     quote: str = ""
     note: str = ""
     rects: tuple[Rect, ...] = ()
-    # Opaque renderer-native position. EPUB clients store a CFI here.
+
     source_anchor: str = ""
-    # Portable W3C selectors for reflowing text. Existing annotations omit
-    # them and continue to resolve through ``quote`` and/or ``rects``.
+
+
     selectors: tuple[TextSelector, ...] = ()
-    # Selector validity against the current content revision. Legacy rows
-    # predate this field and default to ``resolved`` so they are not hidden
-    # from readers who already had them visible. Revision migration flips
-    # rows to ``unresolved`` or ``ambiguous`` when the stored quote no longer
-    # identifies exactly one passage in the new unit text.
+
+
     resolution: AnnotationResolution = "resolved"
     author: str = "user"
     created_at: float = field(default_factory=time.time)
@@ -460,8 +452,8 @@ class ReadingBookmark:
     bookmark_id: str
     locator: int
     label: str = ""
-    # Opaque renderer-native position, for formats where the locator alone is
-    # coarse. EPUB clients store a CFI here, exactly as annotations do.
+
+
     source_anchor: str = ""
     created_at: float = field(default_factory=time.time)
 

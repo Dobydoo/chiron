@@ -52,8 +52,8 @@ def _reject_ambiguous_arguments(text: str) -> None:
         try:
             value = json.loads(candidate, object_pairs_hook=unique_pairs)
         except json.JSONDecodeError:
-            # Detect duplicate keys in the common trailing-comma repair case
-            # without rewriting commas that occur inside JSON strings.
+
+
             chars = []
             in_string = escaped = False
             for i, char in enumerate(candidate):
@@ -87,11 +87,11 @@ def _reject_ambiguous_arguments(text: str) -> None:
             raise ValueError(message)
         return True
 
-    # Do not interpret braces, code fences or <think> inside valid JSON strings.
+
     if inspect(text):
         return
-    # Match the shared parser's treatment of closed reasoning blocks. Such
-    # text cannot be disambiguated from an actual second call in the block.
+
+
     text = re.sub(r"<think\b[^>]*>.*?</think>", "", text, flags=re.I | re.S)
     stack: list[str] = []
     start = 0
@@ -127,16 +127,15 @@ def _reject_ambiguous_arguments(text: str) -> None:
             if not stack:
                 candidate = text[start : pos + 1]
                 valid = inspect(candidate)
-                # Retain recovery of malformed single objects, while noticing
-                # balanced malformed documents such as trailing-comma JSON.
+
+
                 shaped = valid or (candidate[0] == "{" and object_colon)
                 if shaped:
                     count += 1
                     if count > 1:
                         raise ValueError(message)
-    # A second top-level object with a key/value separator is identifiable
-    # even if its closing brace (or value) was truncated. Ignore an isolated
-    # opening brace or key: those can simply be surrounding prose.
+
+
     if count and stack and stack[0] == "{" and object_colon:
         raise ValueError(message)
 
@@ -151,7 +150,7 @@ class ToolCallAccumulator:
         self._parts: dict[tuple[int, Any], dict[str, Any]] = {}
         self._indices: dict[int, tuple[int, Any]] = {}
         self._ids: dict[str, tuple[int, Any]] = {}
-        # Only a renderable ask_user draft exposes a provisional identity.
+
         self._preview_ids: dict[tuple[int, Any], str] = {}
         self._last_key: tuple[int, Any] | None = None
         self._last_index: int | None = None
@@ -173,7 +172,7 @@ class ToolCallAccumulator:
                 self._fail()
         if not self._has_indexless_call:
             return [self._indices[index] for index in sorted(self._indices)]
-        # With missing indices, preserve arrival order instead of inventing one.
+
         return list(self._parts)
 
     def feed(self, tc_delta: Any) -> int:
@@ -207,8 +206,8 @@ class ToolCallAccumulator:
                 self._fail()
             key = next(iter(self._parts), None)
         if key is None:
-            # An anonymous unindexed call cannot be distinguished from a new
-            # call whose ID/index has just appeared. Never guess.
+
+
             if any(
                 not p.get("id") and (index is None or k not in self._indices.values())
                 for k, p in self._parts.items()
@@ -231,11 +230,7 @@ class ToolCallAccumulator:
         self._last_key = key
         self._last_index = index if index is not None else 0
 
-        # Gemini's OpenAI-compatible endpoint adds ``extra_content`` to the
-        # tool-call delta. The OpenAI SDK keeps unknown response fields on the
-        # model, so preserve the extension as an opaque object and replay it on
-        # the assistant tool-call message. Assign rather than merge: like the
-        # id/name fields, the provider sends this metadata as a complete value.
+
         extra_content = getattr(tc_delta, "extra_content", None)
         if isinstance(extra_content, dict) and extra_content:
             if part.get("extra_content") and part["extra_content"] != extra_content:
@@ -274,9 +269,8 @@ class ToolCallAccumulator:
         key = self._last_key
         index = self._last_index or 0
         part = self._parts[key]
-        # The caller invokes this after every chunk, but its draft emitter
-        # ignores non-ask_user tools and unrenderable ask_user fragments.
-        # Reserve the fallback only when a card can actually be published.
+
+
         previewable = False
         if (
             key not in self._preview_ids

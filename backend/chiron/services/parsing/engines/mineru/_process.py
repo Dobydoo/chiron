@@ -9,9 +9,7 @@ import sys
 import time
 from typing import Any
 
-#: How long the tree gets to disappear after the kill signals. Shared by the
-#: Windows job-object loop and the POSIX group poll so both give up at the same
-#: point; a test can shorten it instead of waiting out the real deadline.
+
 _PROCESS_SETTLE_SECONDS = 5.0
 
 
@@ -56,9 +54,9 @@ def cli_process(cmd: list[str], log_path: Path, env: dict[str, str]):
                 win32job.SetInformationJobObject(
                     job, win32job.JobObjectExtendedLimitInformation, limits
                 )
-                # Attach before execution: no child can escape an assignment race.
+
                 kwargs["creationflags"] = win32con.CREATE_SUSPENDED | subprocess.CREATE_NO_WINDOW
-                process = subprocess.Popen(cmd, **kwargs)  # nosec B603: fixed argv, shell=False
+                process = subprocess.Popen(cmd, **kwargs)
                 win32job.AssignProcessToJobObject(job, int(process._handle))
                 assigned = True
                 threads = psutil.Process(process.pid).threads()
@@ -70,13 +68,13 @@ def cli_process(cmd: list[str], log_path: Path, env: dict[str, str]):
                 finally:
                     thread.Close()
             else:
-                process = subprocess.Popen(cmd, start_new_session=True, **kwargs)  # nosec B603
+                process = subprocess.Popen(cmd, start_new_session=True, **kwargs)
             yield process
         finally:
             if sys.platform == "win32" and job is not None:
                 try:
                     if process is not None and not assigned:
-                        process.kill()  # Still suspended; cannot have spawned a child.
+                        process.kill()
                     win32job.TerminateJobObject(job, 1)
                     deadline = time.monotonic() + _PROCESS_SETTLE_SECONDS
                     while win32job.QueryInformationJobObject(
@@ -140,12 +138,11 @@ def _process_group_alive(pgid: int) -> bool:
                 continue
             except psutil.AccessDenied:
                 return True
-        # A group can be reaped between signal 0 and member enumeration.
+
         return not saw_member and _process_group_exists(pgid)
 
-    # On Darwin getpgid(pid) can no longer resolve an unreaped zombie;
-    # ps exposes the kernel group and state together on both POSIX targets.
-    rows = subprocess.check_output(  # nosec B603 B607 -- fixed POSIX utility, no shell
+
+    rows = subprocess.check_output(
         ["/bin/ps", "-Ao", "pgid=,stat="], text=True, timeout=2
     )
     states = [
@@ -153,8 +150,8 @@ def _process_group_alive(pgid: int) -> bool:
         for group, state in (line.split() for line in rows.splitlines() if line.strip())
         if group == str(pgid)
     ]
-    # Recheck an empty snapshot: the group may have disappeared since signal 0.
-    # An existing group hidden from inspection must still not be declared settled.
+
+
     return (
         any(not state.startswith("Z") for state in states)
         if states

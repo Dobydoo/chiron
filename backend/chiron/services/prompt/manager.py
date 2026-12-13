@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Unified Prompt Manager - Single source of truth for all prompt loading.
 Supports multi-language, caching, and language fallbacks.
@@ -19,13 +19,13 @@ class PromptManager:
     _instance: "PromptManager | None" = None
     _cache: dict[str, dict[str, Any]] = {}
 
-    # Language fallback chain: if primary language not found, try alternatives
+
     LANGUAGE_FALLBACKS = {
         "zh": ["zh", "cn", "en"],
         "en": ["en", "zh", "cn"],
     }
 
-    # Supported modules
+
     MODULES = [
         "research",
         "solve",
@@ -39,15 +39,13 @@ class PromptManager:
         "chat",
     ]
 
-    # Modules that are not under chiron/agents/ directory
-    # Map module_name → on-disk path component under chiron/
+
     NON_AGENT_MODULES: dict[str, str] = {
         "book": "book",
         "co_writer": "co_writer",
         "capabilities": "capabilities",
-        # A capability that owns a whole loop keeps its prompt pack beside its
-        # code rather than under agents/, so the pack and the tools it
-        # describes are read and reviewed together.
+
+
         "mastery": "capabilities/mastery",
     }
 
@@ -82,9 +80,8 @@ class PromptManager:
             return self._cache[cache_key]
 
         prompts = self._load_with_fallback(module_name, agent_name, lang_code, subdirectory)
-        # A missing resource is usually a packaging or startup-layout problem.
-        # Do not cache the empty result permanently: a later retry must be able
-        # to see resources that become available after startup.
+
+
         if prompts:
             self._cache[cache_key] = prompts
         return prompts
@@ -141,8 +138,8 @@ class PromptManager:
     def _candidate_prompt_dirs(self, module_name: str) -> list[Path]:
         """Return legacy and current prompt roots for a module."""
         if module_name in self.NON_AGENT_MODULES:
-            # The mapped value is the on-disk path, which is not always the
-            # module name (a capability-owned pack lives one level deeper).
+
+
             component = self.NON_AGENT_MODULES[module_name]
             legacy_dir = PACKAGE_ROOT / "src" / component / "prompts"
             current_dir = PACKAGE_ROOT / "chiron" / component / "prompts"
@@ -165,18 +162,18 @@ class PromptManager:
         if not lang_dir.exists():
             return None
 
-        # If subdirectory specified, look there first
+
         if subdirectory:
             direct_path = lang_dir / subdirectory / f"{agent_name}.yaml"
             if direct_path.exists():
                 return direct_path
 
-        # Try direct path
+
         direct_path = lang_dir / f"{agent_name}.yaml"
         if direct_path.exists():
             return direct_path
 
-        # Recursive search in subdirectories
+
         found = list(lang_dir.rglob(f"{agent_name}.yaml"))
         if found:
             return found[0]
@@ -247,7 +244,6 @@ class PromptManager:
         return self.load_prompts(module_name, agent_name, language, subdirectory)
 
 
-# Global singleton instance
 _prompt_manager: PromptManager | None = None
 
 

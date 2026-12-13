@@ -13,7 +13,7 @@ import uuid
 
 from .scheduler import DAY, Rating, day_bounds, schedule
 
-# Legacy correct or manually mastered questions start with a three-day interval.
+
 # Once reviewed, the saved adaptive schedule is authoritative.
 _DUE_AT_SQL = """(CASE WHEN (n.resolved=1 OR n.is_correct=1)
     AND COALESCE(r.review_count, 0)=0 THEN n.updated_at + 259200
@@ -165,8 +165,8 @@ def initialize_practice(conn: sqlite3.Connection) -> None:
             WHERE entry_id = NEW.id AND (OLD.is_correct = 1 OR OLD.result = 'ungraded');
         END;
     """)
-    # Review controls (fork addition): per-question snooze/exclude plus
-    # a small key/value prefs table (disabled review categories).
+
+
     cols = {row[1] for row in conn.execute("PRAGMA table_info(practice_review_state)")}
     if "snoozed_until" not in cols:
         conn.execute("ALTER TABLE practice_review_state ADD COLUMN snoozed_until REAL")
@@ -179,7 +179,7 @@ def initialize_practice(conn: sqlite3.Connection) -> None:
         "(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     )
     if not existing:
-        # Additive migration: original IDs, answers, timestamps and categories stay intact.
+
         conn.execute("""
             INSERT OR IGNORE INTO practice_review_state(entry_id, first_wrong_at, due_at)
             SELECT id, created_at, created_at + 86400 FROM notebook_entries
@@ -217,12 +217,12 @@ class PracticeStore:
                 FROM notebook_entries n LEFT JOIN sessions s ON s.id = n.session_id
                 LEFT JOIN practice_review_state r ON r.entry_id = n.id
                 WHERE (n.session_id IS NULL OR s.deleted_at IS NULL)
-            """  # nosec B608 - fixed scope SQL, no values bound
+            """
             ).fetchall()
-            # Counts are over unique questions: duplicate bank entries
-            # of the same question count once, matching the review queue.
+
+
             unique = _dedupe_rows([dict(row) for row in rows])
-            # Snoozed/excluded questions are not due work right now.
+
             active = [
                 item for item in unique
                 if not item.get("excluded")
@@ -245,9 +245,9 @@ class PracticeStore:
                 SELECT COUNT(DISTINCT e.entry_id) FROM practice_review_events e
                 JOIN notebook_entries n ON n.id = e.entry_id LEFT JOIN sessions s ON s.id = n.session_id
                 WHERE e.reviewed_at >= ? AND e.reviewed_at < ? AND (n.session_id IS NULL OR s.deleted_at IS NULL)
-            """,  # nosec B608 - fixed scope SQL; values bound
+            """,
                 [start, end],
-            ).fetchone()[0]  # nosec B608
+            ).fetchone()[0]
         return {**dict(row), "reviewed_today": completed, "day_end": end, "timezone": timezone}
 
     def analytics(
@@ -288,12 +288,11 @@ class PracticeStore:
                 LEFT JOIN practice_review_state r ON r.entry_id=n.id
                 WHERE {_DUE_AT_SQL} <= ? AND {scope}
                 ORDER BY {_DUE_AT_SQL}, n.id
-            """,  # nosec B608 - fixed scope SQL; values bound
+            """,
                 [now, *params],
-            ).fetchall()  # nosec B608
-        # One slot per unique question, even when the bank holds
-        # duplicate entries of it; the limit applies after dedupe so
-        # the banner count and the session contents always agree.
+            ).fetchall()
+
+
         unique = _dedupe_rows([dict(row) for row in rows])
         unique = [
             item for item in unique
@@ -303,12 +302,6 @@ class PracticeStore:
         unique.sort(key=lambda item: (float(item["due_at"]), int(item["id"])))
         return [int(item["id"]) for item in unique[:limit]]
 
-    # ── Review controls (fork addition) ──────────────────────────────
-    # The learner can see the due queue before starting, turn whole
-    # categories off, snooze one question, or take a question out of
-    # review until they bring it back. Controls apply to every
-    # duplicate bank copy of the same question, like schedule
-    # propagation in review().
 
     def _ensure_controls(self, conn: sqlite3.Connection) -> None:
         initialize_practice(conn)
@@ -386,7 +379,7 @@ class PracticeStore:
                 LEFT JOIN practice_review_state r ON r.entry_id=n.id
                 WHERE (n.session_id IS NULL OR s.deleted_at IS NULL)
                 ORDER BY {_DUE_AT_SQL}, n.id
-                """  # nosec B608 - fixed scope SQL, no values bound
+                """
             ).fetchall()
             events = conn.execute(
                 "SELECT entry_id, outcome_json FROM practice_review_events"
@@ -462,8 +455,8 @@ class PracticeStore:
                     if question_key(t["question"], t["options_json"]) == key
                 ]
             for eid in ids:
-                # Make sure a state row exists so the control sticks
-                # even for questions never reviewed yet.
+
+
                 conn.execute(
                     "INSERT OR IGNORE INTO practice_review_state"
                     "(entry_id, first_wrong_at, due_at) VALUES(?, ?, ?)",
@@ -488,7 +481,7 @@ class PracticeStore:
                         "WHERE entry_id=?",
                         (eid,),
                     )
-                else:  # unsnooze: back into the queue right away
+                else:
                     conn.execute(
                         "UPDATE practice_review_state SET snoozed_until=NULL, "
                         "due_at=MIN(due_at, ?), version=version+1 WHERE entry_id=?",
@@ -579,7 +572,7 @@ class PracticeStore:
                 raise ReviewConflict(
                     "This question changed in another tab. Reload it before reviewing again."
                 )
-            # Objective answers are checked again at the transaction boundary.
+
             from .answers import check_answer
 
             correct = None if self_report else check_answer(dict(entry), answer)
@@ -620,9 +613,8 @@ class PracticeStore:
             )
             if rating == "again":
                 conn.execute("UPDATE notebook_entries SET resolved=0 WHERE id=?", (entry_id,))
-            # Duplicate bank entries of the same question share the new
-            # schedule, so the twin copy does not resurface as a repeat
-            # in the next review session. Entries themselves are kept.
+
+
             key = question_key(entry["question"], entry["options_json"])
             if key is not None:
                 twins = conn.execute(
@@ -714,10 +706,8 @@ class PracticeStore:
                 raise ValueError("Import preview expired. Select the file again.")
             payload = json.loads(staged["payload_json"])
             questions = payload if isinstance(payload, list) else payload["questions"]
-            # All practice-file imports share one durable origin namespace.
-            # ``question_id`` is a content hash, so re-importing the same
-            # question remains idempotent without tying ownership to an
-            # ephemeral preview receipt or a synthetic chat session.
+
+
             origin_ref = "practice-import"
             created, skipped = 0, 0
             for question in questions:

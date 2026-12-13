@@ -24,15 +24,13 @@ from typing import Any, Iterable, Sequence
 
 from .models import ImaDocument
 
-# A snippet shorter than this is treated as a hint that a document matched, not
-# as usable evidence, so it is a candidate for full-text hydration.
+
 MIN_USEFUL_SNIPPET_CHARS = 240
 
-# How many documents one retrieval may fetch in full. Bounds both the network
-# cost and the prompt footprint even when ``top_k`` is large.
+
 DEFAULT_HYDRATION_BUDGET = 4
 
-# Per-document character cap for hydrated full text.
+
 MAX_FULLTEXT_CHARS = 12_000
 
 

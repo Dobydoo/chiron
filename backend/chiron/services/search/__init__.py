@@ -190,14 +190,12 @@ def web_search(
     provider_kwargs.setdefault("max_results", resolved.max_results)
     if resolved.proxy and "proxy" not in provider_kwargs:
         provider_kwargs["proxy"] = resolved.proxy
-    # Providers without an engine concept just ignore the kwarg; an explicit
-    # request-level value keeps winning over the profile's.
+
+
     if resolved.search_engine:
         provider_kwargs.setdefault("search_engine", resolved.search_engine)
 
-    # A rate-limited or unreachable engine costs the query its first choice, not
-    # the whole turn: fall through the user's other configured search profiles
-    # and finally the credential-free provider, recording what was skipped.
+
     attempts: list[str] = [provider_name, *search_fallback_candidates(provider_name)]
     failures: list[str] = []
     response: WebSearchResponse | None = None
@@ -233,11 +231,11 @@ def web_search(
     response = filter_web_search_response(response, **_get_source_filter_settings())
     if response.metadata.get("source_filter", {}).get("answer_invalidated"):
         # A provider-authored answer may have relied on a rejected source. Run
-        # the ordinary safe-results consolidator instead of returning prose
-        # whose citations no longer support it.
+
+
         supports_answer = False
 
-    # Auto-consolidate for providers that don't generate their own answers.
+
     if not supports_answer:
         if consolidation_custom_template is None:
             consolidation_custom_template = config.get("consolidation_template") or None
@@ -269,8 +267,8 @@ def get_current_config() -> dict[str, Any]:
     config = _get_web_search_config()
     resolved = resolve_search_runtime_config()
     source_filtering = dict(_get_source_filter_settings())
-    # Never surface the bearer token to Settings / CLI — only whether Moderation
-    # is wired (key present + use_moderation). Same for the Web Risk API key.
+
+
     source_filtering["moderation_configured"] = bool(source_filtering.pop("moderation_api_key", ""))
     source_filtering["web_risk_configured"] = bool(source_filtering.pop("web_risk_api_key", ""))
     return {

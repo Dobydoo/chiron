@@ -41,8 +41,7 @@ from .formats import MINERU_PDF_FORMATS, MINERU_SUPPORTED_FORMATS
 
 logger = logging.getLogger(__name__)
 
-# Async polling defaults. MinerU recommends a 3–5s interval; parsing a typical
-# exam paper completes well under a few minutes.
+
 DEFAULT_POLL_INTERVAL_SECONDS = 4.0
 DEFAULT_TIMEOUT_SECONDS = 300.0
 _SUBMIT_TIMEOUT_SECONDS = 60.0
@@ -52,7 +51,7 @@ _DOWNLOAD_TIMEOUT_SECONDS = 300.0
 _TERMINAL_OK = "done"
 _TERMINAL_FAIL = "failed"
 
-# Bounds for the extracted archive (defends a hostile/buggy CDN response).
+
 _MAX_TOTAL_BYTES = 500 * 1024 * 1024
 _MAX_ENTRIES = 5000
 
@@ -129,11 +128,6 @@ def parse_cloud(
     _extract_archive(archive_bytes, working_dir)
     logger.info("MinerU cloud parse complete: %s → %s", source_path.name, working_dir)
     return working_dir
-
-
-# ---------------------------------------------------------------------------
-# Steps
-# ---------------------------------------------------------------------------
 
 
 def _upload_and_fetch_archive(
@@ -321,9 +315,7 @@ def _merge_part_artifacts(
             _rewrite_image_paths(payload, rename_map)
             content_items.extend(payload)
 
-    # Keep the remaining artifacts (middle/model/layout files, origin PDF, …)
-    # on disk with a part prefix, mirroring the single-file layout as closely
-    # as their per-part nature allows.
+
     for extra in sorted(content_root.iterdir()):
         if not extra.is_file() or extra.suffix.lower() == ".md":
             continue
@@ -511,11 +503,6 @@ def _download(zip_url: str) -> bytes:
         raise MinerUError(f"Failed to download MinerU result archive: {exc}") from exc
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _match_entry(results: list, file_name: str) -> dict | None:
     """Pick our file's result row. Single-file batch → first row is ours, but
     match on ``file_name`` when present to be safe."""
@@ -609,7 +596,7 @@ def _extract_archive(archive_bytes: bytes, target_dir: Path) -> None:
             if len(members) > _MAX_ENTRIES:
                 raise MinerUError(f"MinerU archive has too many entries ({len(members)}).")
             for member in members:
-                # Collapse to a POSIX-relative path and reject traversal.
+
                 rel = Path(member.filename.replace("\\", "/"))
                 if rel.is_absolute() or ".." in rel.parts:
                     logger.warning("Skipping unsafe zip member: %s", member.filename)

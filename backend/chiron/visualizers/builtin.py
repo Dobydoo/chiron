@@ -66,7 +66,7 @@ def _json_visualization_validator(render_type: str):
             return False, None, error
         try:
             data = json.loads(raw)
-        except json.JSONDecodeError as exc:  # defensive; validator is strict JSON
+        except json.JSONDecodeError as exc:
             return False, None, str(exc)
         if render_type == "chartjs":
             supported = {

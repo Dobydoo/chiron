@@ -69,8 +69,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Streaming upload ceiling. Same number the extractor enforces, so a file that
-# passes here cannot then be rejected deeper in with a less helpful message.
+
 MAX_MATERIAL_BYTES = DocumentValidator.MAX_FILE_SIZE
 _UPLOAD_CHUNK = 1024 * 1024
 _MEDIA_EXTENSIONS = {
@@ -205,9 +204,6 @@ def _workspace_payload(row: Any) -> dict[str, Any]:
     if payload.get("active_material_id") not in assigned:
         payload["active_material_id"] = None
     return payload
-
-
-# === Models ===================================================================
 
 
 class MaterialInfo(BaseModel):
@@ -405,7 +401,7 @@ class ReadingSessionLinkRequest(BaseModel):
 
 class DuplicateFileQuery(BaseModel):
     filename: str = Field(default="", max_length=512)
-    # sha256(bytes)[:16], computed by the browser with the store's algorithm.
+
     content_id: str = Field(default="", max_length=64)
     size_bytes: int = 0
     mime: str = Field(default="", max_length=128)
@@ -424,9 +420,6 @@ class NotebookCaptureRequest(OrganizeNotesRequest):
     notebook_ids: list[str] = Field(min_length=1, max_length=20)
     title: str = Field(default="", max_length=300)
     summary: str = Field(default="", max_length=1000)
-
-
-# === Routes ===================================================================
 
 
 @router.get("/library/materials")
@@ -471,8 +464,8 @@ async def list_library_materials(
             payload["unit_count"] = unit_count
             payload["quiz_stars"] = reward_totals.get(row.material_id, 0)
             materials.append(payload)
-        # Counts describe every material this account may see, not only the
-        # filtered page and never revoked or unassigned learner material.
+
+
         assigned = _assigned_material_ids()
         return {
             "materials": materials,
@@ -558,8 +551,8 @@ async def import_urls(
                 service.catalog.add_material(workspace_id, material.material_id)
             workspace = service.catalog.get_workspace(workspace_id)
         else:
-            # Naming the collection after its first material is what keeps a
-            # library from filling up with rows all called "Imported reading".
+
+
             workspace = service.catalog.create_workspace(
                 payload.workspace_title
                 or (materials[0].title if materials else "Reading collection"),
@@ -594,9 +587,8 @@ async def import_zim_article(payload: ZimArticleImportRequest) -> dict[str, Any]
 
     try:
         assert_learning_material("", upload=True)
-        # Knowledge Center browses the account library outside the current
-        # conversation's selected KB list. Resolve the source with that same
-        # access scope, then restore the Reading workspace for storage.
+
+
         token = library_request.set(True)
         try:
             resource = resolve_kb(payload.kb_ref)
@@ -835,11 +827,8 @@ async def list_reading_sessions(workspace_id: str) -> dict[str, Any]:
     try:
         catalog = _catalog()
         rows = catalog.list_sessions(workspace_id)
-        # The catalog stores the title a conversation was attached with, which
-        # is the placeholder every conversation starts life as: the real name
-        # is written by the title model *after* that first turn finishes, into
-        # the session store. Read it from there so the reader sees the same
-        # name the sidebar does instead of a list of "New conversation".
+
+
         titles: dict[str, str] = {}
         try:
             summaries = await get_session_store().get_session_summaries(
@@ -1087,17 +1076,16 @@ async def upload_material(
             background_tasks.add_task(service.process_media, record.material_id)
             return await _detail_off_loop(store, store.manifest(record.material_id))
         else:
-            # Parsing a document walks an entire EPUB spine or every PDF page;
-            # run it in a worker thread so the loop keeps serving requests.
+
+
             manifest = await asyncio.to_thread(store.ingest, tmp_path, filename=filename)
             catalog = _catalog()
             if reuse or catalog.get_material(manifest.material_id) is None:
                 catalog.register_manifest(manifest)
                 _schedule_media_captions(background_tasks, store, manifest.material_id)
                 return await _detail_off_loop(store, manifest)
-            # A separate material over the same extracted content: the bytes
-            # are stored once, while annotations and reading position are kept
-            # apart because the user asked for a second, independent copy.
+
+
             record = catalog.upsert_material(
                 content_id=manifest.material_id,
                 material_id=_new_material_id(),
@@ -1186,8 +1174,8 @@ async def delete_material(material_id: str) -> dict[str, Any]:
         assert_learning_material_mutation(material_id)
         shared = record is not None and catalog.count_materials_for_content(record.content_id) > 1
         if shared and record is not None:
-            # A sibling material still reads this content: drop this row and
-            # only the annotations that belong to it.
+
+
             store.delete_material_state(material_id, content_id=record.content_id)
             removed = catalog.delete_material(material_id)
         else:
@@ -1537,9 +1525,6 @@ async def export(
     )
 
 
-# === Helpers ==================================================================
-
-
 def _info(store: ReadingStore, manifest: Any) -> MaterialInfo:
     return MaterialInfo(
         **manifest.to_dict() | {"annotation_count": len(store.annotations(manifest.material_id))}
@@ -1553,10 +1538,8 @@ def _detail(store: ReadingStore, manifest: Any) -> MaterialDetail:
         | {
             "annotation_count": len(store.annotations(manifest.material_id)),
             "outline": [entry.to_dict() for entry in outline],
-            # Render from the rows already loaded above: asking render_outline
-            # to reload them re-reads outline.json, and for an EPUB whose rows
-            # still lack publisher anchors each read can re-parse the whole
-            # package (#2054).
+
+
             "outline_text": format_outline(manifest, outline),
             "unit_refs": [entry.to_dict() for entry in store.unit_references(manifest.material_id)],
         }

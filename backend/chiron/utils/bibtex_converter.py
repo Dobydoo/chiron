@@ -82,10 +82,10 @@ def _format_authors(value: str) -> str:
     for raw_name in _split_top_level(value, _NAME_SEPARATOR_RE):
         parts = [part.strip() for part in _split_top_level(raw_name, _NAME_PART_SEPARATOR_RE)]
         if len(parts) == 2:
-            # "Last, First"
+
             parts = [parts[1], parts[0]]
         elif len(parts) > 2:
-            # "Last, Jr, First"
+
             parts = [", ".join(parts[2:]), parts[0], parts[1]]
         name = _clean_value(" ".join(parts))
         if name:
@@ -153,7 +153,7 @@ def _read_quoted(text: str, index: int) -> tuple[str, int]:
     start = index + 1
     index += 1
     escaped = False
-    # A quote inside braces is literal text, as in "The {"}Best{"} Paper".
+
     depth = 0
     while index < len(text):
         char = text[index]
@@ -204,9 +204,8 @@ def _read_fields(body: str) -> dict[str, str]:
                     raise ValueError("empty BibTeX value")
                 value = body[index:end]
                 index = end
-            # Whitespace inside a quoted/braced fragment belongs to the value:
-            # trimming before concatenation would turn "Jane " # "Doe" into
-            # "JaneDoe". Display formatting normalizes the completed value.
+
+
             parts.append(value)
             index = _skip_whitespace(body, index)
             if index < len(body) and body[index] == "#":
@@ -231,8 +230,8 @@ def _scan_entry(text: str, match: re.Match[str]) -> tuple[_Entry | None, int] | 
     index = match.end()
     brace_depth = 1 if opener == "{" else 0
     paren_depth = 1 if opener == "(" else 0
-    # A double quote only delimits a value at the entry's top level; inside
-    # braces it is literal text, as in the umlaut accent ``{\"u}``.
+
+
     top_level_depth = brace_depth
     quoted = False
     quoted_depth = 0

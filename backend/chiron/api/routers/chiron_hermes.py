@@ -144,5 +144,5 @@ async def periodic_sync_task() -> None:
             if hermes.get("connect"):
                 await run_sync()
         except Exception:
-            # Never let a sync failure kill the loop or the server.
+
             pass

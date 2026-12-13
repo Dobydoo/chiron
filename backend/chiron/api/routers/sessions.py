@@ -101,8 +101,8 @@ class SessionOrganizationRequest(BaseModel):
     session_kind: Literal["chat", "selection_tutor", "immersive_reading"] | None = None
     pinned: bool | None = None
     archived: bool | None = None
-    # Which message a Little Tutor thread is filed under; null detaches it from
-    # its message without deleting the thread.
+
+
     tutor_source_message_id: int | str | None = None
 
 
@@ -238,7 +238,7 @@ async def _normalize_legacy_watching_session(
         "session_kind": "immersive_reading",
         "reading_workspace_id": migrated.reading_workspace_id,
         "reading_material_id": migrated.reading_material_id,
-        # Kept as provenance and a provider-cache pointer; it is no longer routing state.
+
         "timed_media_id": timed_media_id,
     }
     normalized.pop("timed_media_viewport", None)
@@ -256,8 +256,8 @@ async def list_sessions(
     all_workspaces: bool = False,
 ):
     if all_workspaces:
-        # Account management (Settings › Archive) only; every navigation
-        # surface lists the request's own workspace.
+
+
         from chiron.services.workspace.navigation import session_index
 
         return await session_index(limit, offset)
@@ -296,11 +296,6 @@ async def search_sessions(
     }
 
 
-# Cap (in characters) for a single event payload returned to the UI. RAG
-# tools can attach whole KB documents to ``tool_result``/``observation``
-# events; the frontend TraceSurface only needs a preview, and the LLM context
-# is built from a separate content-only store, so capping here never affects
-# model input.
 MAX_EVENT_PAYLOAD = 1024 * 1024
 _TRUNCATION_NOTICE = "\n\n[... content truncated]"
 _TRUNCATABLE_EVENT_TYPES = ("tool_result", "observation")
@@ -348,11 +343,8 @@ def _attach_orphaned_failed_turns(
             continue
         user_index, user = match
         next_user_index = next((index for index, _ in users if index > user_index), len(messages))
-        # A subsequent retry may have answered this same user row. Its real
-        # assistant bubble wins; showing an earlier failure beside it would
-        # tell the learner that the answered question is still broken. Legacy
-        # PocketBase rows have no parent link, so use their linear position
-        # only when the parent field is absent, and only after the failure.
+
+
         if any(
             message.get("role") == "assistant"
             and (
@@ -505,8 +497,8 @@ async def list_session_threads(session_id: str):
 
         threads = await backfill_thread_sources(store, session_id, threads)
     except Exception:
-        # Attribution is an enhancement; a conversation whose threads cannot be
-        # recovered still lists exactly as it did before.
+
+
         logger.warning("Little Tutor thread attribution failed", exc_info=True)
     threads.sort(key=lambda row: float(row.get("updated_at") or 0), reverse=True)
     return {"threads": _with_source_workspace(threads)}
@@ -540,8 +532,8 @@ async def rename_session(session_id: str, payload: SessionRenameRequest):
     updated = await store.update_session_title(session_id, payload.title)
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
-    # The reader keeps its own list of a collection's conversations; the
-    # sidebar is where they are renamed, so the list has to hear about it.
+
+
     try:
         if module_enabled("reading"):
             from chiron.reading.catalog_store import ReadingCatalogStore
@@ -642,9 +634,8 @@ async def update_session_organization(
 
         current_scope = get_workspace_scope()
         if current_scope is not None and current_scope.workspace_id != workspace_id:
-            # A move changes the store. Do not silently drop other fields or
-            # validate their foreign keys against the source and apply them in
-            # the destination. Reject the whole request before copying data.
+
+
             if fields - {"workspace_id"}:
                 raise HTTPException(
                     status_code=400,
@@ -653,8 +644,7 @@ async def update_session_organization(
             from chiron.api.routers.workspace import _data_operation
             from chiron.services.workspace.session_move import move_chat
 
-            # Upgrade this request's shared activity lease. The exclusive
-            # nonblocking lease rejects any concurrent writer before copying.
+
             if request is not None:
                 handle = getattr(request.state, "workspace_activity", None)
                 if handle is not None:
@@ -712,8 +702,8 @@ async def update_session_organization(
                 )
             updates["tutor_source_message_id"] = normalized_source
         else:
-            # Detach from the message without deleting the thread, and keep the
-            # legacy backfill from attaching it again on the next read.
+
+
             updates["tutor_source_message_id"] = ""
             updates[BACKFILL_ATTEMPTED_KEY] = True
 
@@ -723,7 +713,7 @@ async def update_session_organization(
             key: updates[key] for key in ("archived", "workspace_id") if key in updates
         }
         if cascade_updates:
-            # Selected-text tutor threads stay with their source conversation.
+
             candidates = await list_all_sessions_snapshot(store)
             for candidate in candidates:
                 prefs = candidate.get("preferences") or {}
@@ -739,8 +729,7 @@ async def delete_session(session_id: str):
     if await store.get_session(session_id) is None:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    # Tutor threads belong to their parent conversation. Snapshot before any
-    # deletion changes pagination, and walk descendants without revisiting cycles.
+
     candidates = await list_all_sessions_snapshot(store)
     children: dict[str, list[str]] = {}
     for row in candidates:
@@ -765,9 +754,8 @@ async def delete_session(session_id: str):
                         detail="Active conversation turn could not be stopped before deletion",
                     )
     for target in reversed(ordered):
-        # Chiron: the DELETE endpoint is the recycle-bin move the UI
-        # promises ("masuk tong sampah"); permanent removal is the
-        # separate /purge endpoint, which only accepts binned sessions.
+
+
         if not await store.soft_delete_session(target):
             raise HTTPException(status_code=409, detail="Unable to delete conversation")
         await _cleanup_deleted_session(target)

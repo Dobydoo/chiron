@@ -300,7 +300,7 @@ def register(app: typer.Typer) -> None:
 
         target_hub = (hub or default_hub()).strip().lower()
 
-        # ── step 3: local format pre-flight ────────────────────────────────
+
         pre = preflight_skill_dir(directory)
         for warning in pre.warnings:
             console.print(f"[yellow]⚠[/] {warning}")
@@ -321,11 +321,11 @@ def register(app: typer.Typer) -> None:
         eff_version = (version or str(fm.get("version") or "")).strip()
 
         if interactive:
-            # step 4: required track + optional facets, pre-filled from frontmatter
+
             overrides = collect_classification({**fm, "track": track or fm.get("track")})
             if not eff_version:
                 eff_version = typer.prompt("\n版本号 version (semver)", default="1.0.0").strip()
-            # step 5: confirmation summary
+
             preview_slug, _ = resolve_publish_identity(directory, slug=slug, version=eff_version)
             console.print(
                 _summary_table(
@@ -340,7 +340,7 @@ def register(app: typer.Typer) -> None:
                 console.print("[dim]已取消。[/]")
                 raise typer.Exit(code=0)
         else:
-            # Non-interactive (CI): track must come from --track or frontmatter.
+
             eff_track = track or str(fm.get("track") or "")
             if not eff_track:
                 console.print(
@@ -434,7 +434,7 @@ def register(app: typer.Typer) -> None:
             console.print(f"[dim]你还没有在 {target_hub} 发布过技能。[/]")
             raise typer.Exit(code=0)
 
-        # ── step 3: pick a skill, then pick the action ────────────────────
+
         skill_opts = [
             Option(
                 str(s["slug"]),
@@ -456,7 +456,7 @@ def register(app: typer.Typer) -> None:
             f"对 {chosen_slug} 做什么？",
         )
 
-        # ── rollback: move latest to an older version ─────────────────────
+
         if action == "rollback":
             if len([v for v in versions if v != current]) == 0:
                 console.print(f"[dim]{chosen_slug} 只有一个版本（{current}），无法回退。[/]")
@@ -486,7 +486,7 @@ def register(app: typer.Typer) -> None:
             )
             return
 
-        # ── upgrade: publish a new version (tags default to current) ──────
+
         if not directory:
             directory = typer.prompt("新版本的 skill 目录路径").strip()
         pre = preflight_skill_dir(directory)

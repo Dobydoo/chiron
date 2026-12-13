@@ -156,7 +156,7 @@ def resolve_profile_provider(
     result["provider" if service == "search" else "binding"] = binding
     for field in CREDENTIAL_FIELDS:
         result[field] = deepcopy(source.get(field, {} if field == "extra_headers" else ""))
-    # An empty provider URL deliberately uses the service's registry default.
+
     source_url = str(source.get("base_url") or "")
     target_default = (
         _source_default_url({"binding": binding}, service)
@@ -164,9 +164,8 @@ def resolve_profile_provider(
         else ref.get("default_base_url", "")
     )
     if service in {"llm", "task"}:
-        # References may have been created before the connection changed
-        # protocol. Resolve the current vendor default instead of freezing the
-        # address captured on the model; explicit connection URLs still win.
+
+
         target_default = (
             _source_default_url({**source, "binding": binding}, service) or target_default
         )
@@ -193,12 +192,8 @@ def resolve_profile_provider(
             binding, result["base_url"], (model or {}).get("model")
         )
     for field in ("api_format", "wire_api"):
-        # Precedence: the profile's explicit (non-default) setting wins over
-        # the linked connection's, which wins over "auto". Previously the
-        # connection unconditionally clobbered the profile — and a profile
-        # that named the Responses API silently lost it even when the
-        # connection left the default alone (#2451, profile-side). A profile
-        # whose own value is empty/"auto" falls through to the connection.
+
+
         explicit = profile.get(field)
         if explicit and explicit != "auto":
             result[field] = explicit

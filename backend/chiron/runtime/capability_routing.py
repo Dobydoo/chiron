@@ -30,10 +30,6 @@ class CapabilityRoute:
         return self.capability != self.requested_capability
 
 
-# Deliberately narrow: an ambiguous mention of practice, a quiz, or an exam
-# stays in chat. Only a request to generate a reusable question set routes to
-# deep_question. Interactive requests such as "quiz me" stay in chat because
-# deep_question is a static generator, not a turn-by-turn quiz runner.
 _QUIZ_PATTERNS = (
     re.compile(
         r"\b(?:generate|create|make|write|give me|produce)\b[^.!?\n]{0,80}"

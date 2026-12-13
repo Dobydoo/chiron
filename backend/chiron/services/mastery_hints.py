@@ -45,20 +45,17 @@ from chiron.services.singleflight_cache import AsyncSingleFlightTTLCache
 
 logger = logging.getLogger(__name__)
 
-# A placeholder is read in the half-second before typing, so it has to be
-# scannable at a glance. These are the same per-language bounds the starter
-# suggestions use, for the same reason: a character is not a unit of meaning.
+
 _MAX_HINT_CHARS = {"zh": 44, "en": 110}
-# Bounded because it sits on a request path. The composer shows its static
-# placeholder until this returns, so an overrun costs a nicety, not a screen.
+
+
 _LLM_TIMEOUT = 12.0
-# How much of the transcript reaches the prompt. The last exchange is what a
-# follow-up question has to avoid repeating; anything older is already
-# summarized by where the waypoint sits.
+
+
 _HISTORY_TURNS = 4
 _MAX_MESSAGE_CHARS = 700
-# Entries are tiny and keyed on transcript position, so a session generates a
-# handful over its life. The cap is a leak guard, not a tuning knob.
+
+
 _CACHE_LIMIT = 256
 _CACHE_TTL_SECONDS = 30 * 60
 
@@ -90,9 +87,6 @@ _inflight = _hint_cache.inflight
 
 def _cache_key(path_id: str, kp_id: str, anchor: str) -> str:
     return f"{path_id}\0{kp_id}\0{anchor}"
-
-
-# ── Material ─────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,9 +124,8 @@ def _load_position(path_id: str) -> tuple[str, str, str, str, str, str, str]:
     kp, _module_id, module_name = learning_policy.find_knowledge_point(
         progress, step.knowledge_point_id
     )
-    # The goal lives on the topic, not on the progress aggregate. Description
-    # first: it is the sentence a learner wrote about what they are after,
-    # whereas ``goal`` is often just the topic's own name typed twice.
+
+
     topic = store.get_topic(path_id, progress=progress)
     goal = ""
     if topic is not None:
@@ -193,9 +186,6 @@ async def _collect(path_id: str, session_id: str) -> _Material:
         transcript=transcript,
         anchor=f"{kp_id}:{anchor}",
     )
-
-
-# ── Generation ───────────────────────────────────────────────────────────
 
 
 _SYSTEM_EN = """You write ONE question a learner could ask their tutor right now.
@@ -287,14 +277,14 @@ def _sanitize(raw: str, language: str) -> str:
     not to write.
     """
     text = " ".join(str(raw or "").split())
-    # Models reach for a fence or a leading bullet even when told not to.
+
     for fence in ("```", "「", "」", '"', "'", "“", "”", "‘", "’"):
         text = text.replace(fence, "")
     text = text.lstrip("-•*# ").strip()
     if not text:
         return ""
-    # A model that ignored "the question alone" usually answers first and asks
-    # last; keep the final sentence rather than discarding a usable question.
+
+
     if "\n" in text:
         text = text.split("\n")[-1].strip()
     if not text.endswith(("?", "？")):
@@ -324,8 +314,7 @@ async def _generate(path_id: str, session_id: str, key_hint: str) -> AskHint:
         from chiron.services.llm import complete
         from chiron.services.model_selection.tasks import TaskKind, task_llm_scope
 
-        # Same call class as titles and starter lines — short, frequent, and
-        # nobody asked for it — so it runs on the task model when one is set.
+
         with task_llm_scope(TaskKind.MASTERY_ASK_HINT):
             raw = await asyncio.wait_for(
                 complete(
@@ -349,9 +338,6 @@ async def _generate(path_id: str, session_id: str, key_hint: str) -> AskHint:
         knowledge_point_id=material.anchor.split(":", 1)[0],
         generated_at=time.time(),
     )
-
-
-# ── Public API ───────────────────────────────────────────────────────────
 
 
 async def get_ask_hint(path_id: str, session_id: str = "") -> dict[str, Any]:

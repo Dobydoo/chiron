@@ -1,6 +1,6 @@
 """Block generators – one per ``BlockType``."""
 
-# Phase 2+ generators
+
 from .animation import AnimationGenerator
 from .base import (
     BlockContext,

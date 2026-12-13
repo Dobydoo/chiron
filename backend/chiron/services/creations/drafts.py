@@ -42,7 +42,7 @@ class CreationDraft:
     content: str
     tags: list[str] = field(default_factory=list)
     references: list[dict[str, str]] = field(default_factory=list)
-    status: str = "pending"  # "pending" | "created"
+    status: str = "pending"
     created_name: str = ""
     replaced: bool = False
     created_at: str = ""

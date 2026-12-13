@@ -6,8 +6,7 @@ from .._versions import package_version, version_at_least
 
 MIN_LITEPARSE_VERSION = "2.14.2"
 
-# Source: run-llama/liteparse README, "Multi-Format Input Support" at 2.14.2.
-# Office/iWork/OpenDocument inputs require LibreOffice; images are native.
+
 LITEPARSE_2_14_2_FORMATS = frozenset(
     {
         ".bmp",

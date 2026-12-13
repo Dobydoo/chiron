@@ -63,8 +63,8 @@ _COORDINATION_FIELDS = (
     "recovery_interval_seconds",
     "stream_retention_seconds",
 )
-# Export explicit catalog fields. Catalog profiles and models accept extension
-# keys, so copying unknown fields would make a future credential field public.
+
+
 _CATALOG_PROFILE_FIELDS = (
     "id",
     "name",

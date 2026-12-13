@@ -30,8 +30,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
-# Stamped by the launcher onto every child's environment so the backend can
-# find the root of the Chiron process tree it belongs to.
+
 SUPERVISOR_PID_ENV = "CHIRON_SUPERVISOR_PID"
 
 _CGROUP_V2_CURRENT = Path("/sys/fs/cgroup/memory.current")
@@ -39,12 +38,10 @@ _CGROUP_V2_MAX = Path("/sys/fs/cgroup/memory.max")
 _CGROUP_V1_USAGE = Path("/sys/fs/cgroup/memory/memory.usage_in_bytes")
 _CGROUP_V1_LIMIT = Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")
 
-# cgroup v1 spells "no limit" as a sentinel near the top of the address space
-# rather than as a word, and the exact value varies with page size.
+
 _CGROUP_V1_UNLIMITED = 1 << 62
 
-# Enough detail to explain a large total without turning the tooltip into a
-# process list; the rest is folded into one "other" row by the router.
+
 MAX_REPORTED_PROCESSES = 12
 
 
@@ -65,11 +62,11 @@ class MemorySnapshot:
     total_rss_bytes: int
     limit_bytes: int | None
     available_bytes: int | None
-    # "cgroup" when a container limit is in force, "host" for physical RAM,
-    # "unknown" when neither could be read.
+
+
     limit_source: str
-    # True when only this process could be measured, so the total understates
-    # the tree. The UI labels the number differently rather than hiding it.
+
+
     partial: bool
 
     @property
@@ -144,11 +141,8 @@ def _scan_psutil(psutil: Any) -> tuple[list[ProcessMemory], bool]:
     except psutil.Error:
         return [], True
     except (PermissionError, OSError):
-        # HarmonyOS / restricted /proc: ``children()`` walks every
-        # ``/proc/<pid>/stat`` via ``_ppid_map()``. Reading init's entry raises
-        # a raw ``PermissionError``, which is *not* a subclass of
-        # ``psutil.Error``, so it used to escape to the HTTP layer (#1076).
-        # The psutil-free walker already skips unreadable pids.
+
+
         if sys.platform.startswith("linux"):
             return _scan_proc()
         return _scan_psutil_self(psutil)
@@ -171,11 +165,11 @@ def _scan_psutil(psutil: Any) -> tuple[list[ProcessMemory], bool]:
                 )
             )
         except (psutil.Error, PermissionError, OSError):
-            # The tree is live; a child exiting mid-walk is expected, not an error.
+
             continue
     if not any(p.pid == os.getpid() for p in found):
-        # We were not under the anchor after all (stale env var, re-parented
-        # process). Reporting a tree that excludes the backend would be wrong.
+
+
         return _scan_psutil_self(psutil)
     return found, partial
 
@@ -196,8 +190,8 @@ def _proc_entry(pid: int) -> tuple[int, str, str] | None:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    # comm is parenthesised and may itself contain spaces/parens, so split on
-    # the LAST ')' rather than tokenising the whole line.
+
+
     open_paren = stat.find("(")
     close_paren = stat.rfind(")")
     if open_paren < 0 or close_paren < open_paren:

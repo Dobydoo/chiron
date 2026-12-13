@@ -102,9 +102,8 @@ class ChatOrchestrator:
 
         capability: TurnCapability | None
         if context.runtime.answer_by:
-            # The turn belongs to someone else: a partner or a connected agent
-            # answers in place of the selected mode. Not a registry entry —
-            # it is never a mode a learner picks, only who replies.
+
+
             from chiron.capabilities.handoff import HandoffCapability
 
             cap_name = "handoff"
@@ -235,11 +234,8 @@ class ChatOrchestrator:
                 yield event
             await task
         finally:
-            # The capability runs in its own task, so a consumer that stops
-            # reading — a cancelled turn, or a stream closed early — does not
-            # stop it. Left running, it keeps calling the model and tools for a
-            # turn already reported as stopped; left parked on ``ask_user``, it
-            # is collected mid-await and ``_run`` never unregisters the bus.
+
+
             if not task.done():
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

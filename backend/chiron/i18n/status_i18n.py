@@ -32,10 +32,8 @@ class StatusI18n:
     __slots__ = ("_strings",)
 
     def __init__(self, name: str, language: str, *, module: str) -> None:
-        # Imported lazily: the prompt service pulls in services.config, which
-        # would form an import cycle if loaded while the i18n package is being
-        # imported during runtime bootstrap. StatusI18n is only constructed at
-        # request time, so the deferral is free.
+
+
         from chiron.services.prompt import get_prompt_manager
 
         prompts = get_prompt_manager().load_prompts(

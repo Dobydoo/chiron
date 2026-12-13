@@ -70,7 +70,7 @@ class LearningJournalStore:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return LearningJournal(version=JOURNAL_VERSION)
-        # Never reinterpret corruption as an empty aggregate before a write.
+
         if not isinstance(raw, dict) or raw.get("version", 1) != JOURNAL_VERSION:
             raise ValueError("Invalid or unsupported learning journal; original file preserved")
         if not isinstance(raw.get("records", []), list):
@@ -329,9 +329,7 @@ class LearningJournalStore:
             if sys.platform == "win32":
                 import msvcrt
 
-                # Size the file instead of reading it: Windows locks are
-                # mandatory, so reading byte 0 while another process holds it
-                # fails with PermissionError instead of letting LK_LOCK wait.
+
                 handle.seek(0, 2)
                 if handle.tell() == 0:
                     handle.write(b"\0")

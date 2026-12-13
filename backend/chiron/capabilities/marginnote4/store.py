@@ -172,15 +172,11 @@ class MarginNoteStore:
             return None
         return cls(path)
 
-    # -- internal helpers ---------------------------------------------------
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        # A connection's own context manager commits or rolls back but never
-        # closes, so the file stayed open until the GC reached it. On Windows
-        # an open file cannot be removed: deleting the KB left the store, and
-        # its paired device tokens, for a library reconnected under the same
-        # name to pick up again. ``with conn`` keeps each call one transaction.
+
+
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
@@ -215,7 +211,6 @@ class MarginNoteStore:
             raw=json.loads(row["raw"]),
         )
 
-    # -- device pairing -----------------------------------------------------
 
     def pair_device(
         self,
@@ -286,7 +281,6 @@ class MarginNoteStore:
                 (_now_iso(), device_id),
             )
 
-    # -- sync ingest --------------------------------------------------------
 
     def ingest(self, batch: SyncBatch) -> SyncResult:
         """Upsert a batch of objects and advance the device cursor."""
@@ -371,7 +365,6 @@ class MarginNoteStore:
             ).fetchone()
         return row["cursor"] if row else ""
 
-    # -- read operations ----------------------------------------------------
 
     def get(self, object_id: str, *, device_id: str = "") -> MarginNoteObject | None:
         """Fetch a single object by ID."""

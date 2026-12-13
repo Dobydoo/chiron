@@ -48,9 +48,6 @@ logger = logging.getLogger(__name__)
 _META_VERSION = 1
 
 
-# ── L2 meta ─────────────────────────────────────────────────────────────
-
-
 @dataclass
 class L2Meta:
     last_update_at: str | None = None
@@ -80,9 +77,6 @@ def save_l2_meta(surface: Surface, *, seen_entity_refs: set[str]) -> L2Meta:
         },
     )
     return meta
-
-
-# ── L3 meta ─────────────────────────────────────────────────────────────
 
 
 @dataclass
@@ -120,9 +114,6 @@ def save_l3_meta(
         },
     )
     return meta
-
-
-# ── Internals ───────────────────────────────────────────────────────────
 
 
 def _load_meta_l2(path: Path) -> L2Meta:

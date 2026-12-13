@@ -48,8 +48,7 @@ from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
-# Keep in sync with web/src/version.ts (APP_VERSION), the version the
-# UI shows in Settings > About.
+
 CHIRON_VERSION = os.environ.get("CHIRON_VERSION", "").strip() or "0.1.0"
 SCHEMA_VERSION = 1
 DEFAULT_ENDPOINT = "https://usechiron.app/api/telemetry"
@@ -189,8 +188,7 @@ def _post(payload: dict) -> bool:
     try:
         import httpx
 
-        # trust_env stays on so installs behind an operator proxy can
-        # still reach the receiver; the payload itself is anonymous.
+
         with httpx.Client(timeout=SEND_TIMEOUT_SECONDS) as client:
             resp = client.post(
                 endpoint(),
@@ -213,8 +211,8 @@ def _send(event: str, crash: dict | None = None) -> bool:
         return False
     with _lock:
         state = _read_state()
-        # Opt-out may have landed while the request was in flight; do
-        # not resurrect bookkeeping for an instance that opted out.
+
+
         if state.get("enabled") is True and state.get("instance_id") == payload["instance_id"]:
             state["last_sent_at"] = datetime.now(timezone.utc).isoformat()
             state["last_event"] = event
@@ -270,8 +268,6 @@ async def periodic_telemetry_task() -> None:
             logger.debug("telemetry: periodic check failed", exc_info=True)
         await asyncio.sleep(24 * 3600)
 
-
-# ── Crash capture (local only, approval-gated sending) ───────────────
 
 _PATH_RE = re.compile(r"(?:[A-Za-z]:\\|~/|/)[^\s:'\"()\[\]{}<>]*")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -339,7 +335,7 @@ def record_crash(exc: BaseException) -> bool:
             _write_state(state)
         return True
     except Exception:
-        # Crash capture must never become a second crash.
+
         logger.debug("telemetry: crash capture failed", exc_info=True)
         return False
 

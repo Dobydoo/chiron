@@ -155,7 +155,7 @@ def clean_render_storage(
     preview = _inventory(media)
     if preview["fingerprint"] != fingerprint:
         raise WorkspaceError("Render files changed. Review the storage preview again.")
-    # media 包含分段、字体缓存和渲染副本；最终产物位于相邻的 artifacts 目录。
+
     if media.exists():
         shutil.rmtree(media)
     return {

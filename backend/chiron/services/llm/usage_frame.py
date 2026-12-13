@@ -39,7 +39,7 @@ def usage_mapping(payload: Any, *, keys: Sequence[str] = CANONICAL_KEYS) -> dict
     if callable(dump):
         try:
             dumped = dump()
-        except Exception:  # a model_dump that needs arguments is not ours to call
+        except Exception:
             dumped = None
         if isinstance(dumped, Mapping):
             return dict(dumped)
@@ -119,7 +119,7 @@ def usage_breakdown(
         completion = "output_tokens"
     counts = token_counts(frame, prompt=prompt, completion=completion, total=total)
     if not counts:
-        # A fully cached Anthropic request can report zero uncached input/output.
+
         if prompt == "input_tokens" and any(
             _as_int(frame.get(k))
             for k in ("cache_read_input_tokens", "cache_creation_input_tokens")
@@ -144,8 +144,8 @@ def usage_breakdown(
                 cached = details["cached_tokens"]
                 break
     creation = frame.get("cache_creation_input_tokens")
-    # Native Anthropic input_tokens excludes cache reads AND cache writes.
-    # Canonical/OpenAI prompt_tokens already includes those tokens.
+
+
     if prompt == "input_tokens" and ("cache_read_input_tokens" in frame or creation is not None):
         counts["prompt_tokens"] += _as_int(cached) + _as_int(creation)
         counts["total_tokens"] = counts["prompt_tokens"] + counts["completion_tokens"]

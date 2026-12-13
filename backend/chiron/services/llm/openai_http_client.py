@@ -18,8 +18,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# OpenRouter attributes traffic to an app by these headers; sent whenever the
-# endpoint is theirs, whatever binding the profile was typed under.
+
 OPENROUTER_ATTRIBUTION_HEADERS: dict[str, str] = {
     "HTTP-Referer": "https://github.com/Dobydoo/chiron",
     "X-OpenRouter-Title": "Chiron",
@@ -49,9 +48,7 @@ def disable_ssl_verify_enabled() -> bool:
 _sanitized_lock = threading.Lock()
 _sanitized_warned: set[str] = set()
 
-# httpx passes these OpenSSL paths to ssl.create_default_context, which raises
-# FileNotFoundError when a path has gone stale after a conda env is cloned or
-# moved without ca-certificates.
+
 _SSL_CA_ENV_PATHS: tuple[tuple[str, str], ...] = (
     ("SSL_CERT_FILE", "file"),
     ("SSL_CERT_DIR", "directory"),
@@ -99,7 +96,7 @@ def build_openai_http_client(**kwargs: Any) -> httpx.AsyncClient | None:
     sanitize_invalid_ssl_env()
     if not disable_ssl_verify_enabled():
         return None
-    return httpx.AsyncClient(verify=False, **kwargs)  # nosec B501
+    return httpx.AsyncClient(verify=False, **kwargs)
 
 
 def openai_client_kwargs(**httpx_kwargs: Any) -> dict[str, httpx.AsyncClient]:
@@ -150,7 +147,7 @@ def openai_sdk_client_kwargs(
     if disable_ssl_verify is None:
         http_client = build_openai_http_client()
     elif disable_ssl_verify:
-        http_client = httpx.AsyncClient(verify=False)  # nosec B501
+        http_client = httpx.AsyncClient(verify=False)
     else:
         http_client = None
     if http_client is not None:

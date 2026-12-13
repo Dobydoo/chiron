@@ -21,18 +21,13 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Enums
-# ─────────────────────────────────────────────────────────────────────────────
-
 
 class BookStatus(str, Enum):
-    DRAFT = "draft"  # ideation only, no spine yet
-    SPINE_READY = "spine_ready"  # spine confirmed, compilation pending
+    DRAFT = "draft"
+    SPINE_READY = "spine_ready"
     COMPILING = "compiling"
-    # Compilation was stopped by the user or by the provider-failure breaker.
-    # Everything generated so far is intact; only an explicit ``resume_book``
-    # continues from here.
+
+
     PAUSED = "paused"
     READY = "ready"
     ERROR = "error"
@@ -44,7 +39,7 @@ class PageStatus(str, Enum):
     PLANNING = "planning"
     GENERATING = "generating"
     READY = "ready"
-    PARTIAL = "partial"  # some blocks ok, some failed
+    PARTIAL = "partial"
     ERROR = "error"
 
 
@@ -57,24 +52,24 @@ class BlockStatus(str, Enum):
 
 
 class BlockType(str, Enum):
-    # Phase 1
+
     TEXT = "text"
     CALLOUT = "callout"
     QUIZ = "quiz"
     USER_NOTE = "user_note"
-    # Phase 2 — visual taxonomy: figure (svg/chartjs/mermaid) | interactive (html) | animation (video)
+
     FIGURE = "figure"
     INTERACTIVE = "interactive"
     ANIMATION = "animation"
     CODE = "code"
     TIMELINE = "timeline"
     FLASH_CARDS = "flash_cards"
-    # Phase 3
+
     DEEP_DIVE = "deep_dive"
-    # Phase 4 (BookEngine v2)
-    SECTION = "section"  # long-form chapter section (multi-subsection)
-    CONCEPT_GRAPH = "concept_graph"  # rendered overview / TOC graph
-    # Guided Learning
+
+    SECTION = "section"
+    CONCEPT_GRAPH = "concept_graph"
+
     DIAGNOSTIC = "diagnostic"
     PRETEST = "pretest"
     RETRIEVAL_PRACTICE = "retrieval_practice"
@@ -96,7 +91,6 @@ class BookDepth(str, Enum):
     DEEP = "deep"
 
 
-#: Multiplier applied to every template's ``target_words``.
 DEPTH_WORD_SCALE: dict[BookDepth, float] = {
     BookDepth.BRIEF: 0.5,
     BookDepth.STANDARD: 1.0,
@@ -115,17 +109,12 @@ def depth_scale(depth: str | None) -> float:
 class ContentType(str, Enum):
     """Hint that drives Page Planner template selection."""
 
-    THEORY = "theory"  # text + figure + quiz + flash_cards
-    DERIVATION = "derivation"  # text + animation + code + quiz
-    HISTORY = "history"  # text + timeline + figure + quiz
-    PRACTICE = "practice"  # quiz + code + text(explanation)
-    CONCEPT = "concept"  # text + figure + flash_cards + quiz
-    OVERVIEW = "overview"  # auto-generated TOC / concept-graph chapter
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ─────────────────────────────────────────────────────────────────────────────
+    THEORY = "theory"
+    DERIVATION = "derivation"
+    HISTORY = "history"
+    PRACTICE = "practice"
+    CONCEPT = "concept"
+    OVERVIEW = "overview"
 
 
 def _new_id(prefix: str) -> str:
@@ -134,11 +123,6 @@ def _new_id(prefix: str) -> str:
 
 def _now() -> float:
     return time.time()
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Inputs (Stage 0)
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class NotebookRef(BaseModel):
@@ -181,7 +165,7 @@ class BookInputs(BaseModel):
     source_refs: list[dict[str, Any]] = Field(default_factory=list)
     source_context: str = ""
     user_intent: str = ""
-    chat_session_id: str = ""  # legacy single-session shorthand
+    chat_session_id: str = ""
     chat_selections: list[ChatSelection] = Field(default_factory=list)
     chat_history: list[ChatMessageSnapshot] = Field(default_factory=list)
     notebook_refs: list[NotebookRef] = Field(default_factory=list)
@@ -190,11 +174,6 @@ class BookInputs(BaseModel):
     question_entries: list[int] = Field(default_factory=list)
     language: str = "en"
     captured_at: float = Field(default_factory=_now)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Stage 1: Proposal
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class BookProposal(BaseModel):
@@ -210,20 +189,15 @@ class BookProposal(BaseModel):
     rationale: str = ""
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Stage 2: Spine
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class SourceAnchor(BaseModel):
     """Pointer back to the raw source(s) that anchor a chapter or block."""
 
     model_config = ConfigDict(extra="ignore")
 
-    kind: str = ""  # 'kb' | 'notebook' | 'chat' | 'web' | 'manual'
-    kb_name: str = ""  # populated for KB-backed anchors
-    ref: str = ""  # KB doc id, notebook record id, message id…
-    snippet: str = ""  # short preview (≤300 chars)
+    kind: str = ""
+    kb_name: str = ""
+    ref: str = ""
+    snippet: str = ""
 
 
 class Chapter(BaseModel):
@@ -236,15 +210,10 @@ class Chapter(BaseModel):
     learning_objectives: list[str] = Field(default_factory=list)
     content_type: ContentType = ContentType.THEORY
     source_anchors: list[SourceAnchor] = Field(default_factory=list)
-    prerequisites: list[str] = Field(default_factory=list)  # other chapter ids
+    prerequisites: list[str] = Field(default_factory=list)
     page_ids: list[str] = Field(default_factory=list)
     summary: str = ""
     order: int = 0
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Concept graph (Stage 2 — Spine companion)
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class ConceptNode(BaseModel):
@@ -252,11 +221,11 @@ class ConceptNode(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    id: str = ""  # short slug, e.g. "fourier_basis"
-    label: str = ""  # human-readable concept name
-    chapter_id: str = ""  # chapter that primarily covers this concept
-    description: str = ""  # 1-sentence description (optional)
-    weight: float = 1.0  # importance / centrality hint
+    id: str = ""
+    label: str = ""
+    chapter_id: str = ""
+    description: str = ""
+    weight: float = 1.0
 
 
 class ConceptEdge(BaseModel):
@@ -264,9 +233,9 @@ class ConceptEdge(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    src: str = ""  # ConceptNode.id
-    dst: str = ""  # ConceptNode.id
-    relation: str = "depends_on"  # 'depends_on' | 'extends' | 'related'
+    src: str = ""
+    dst: str = ""
+    relation: str = "depends_on"
     rationale: str = ""
 
 
@@ -286,11 +255,6 @@ class ConceptGraph(BaseModel):
 
     def has_edge(self, src: str, dst: str) -> bool:
         return any(e.src == src and e.dst == dst for e in self.edges)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Learning captures (Book reader annotations)
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class LearningCaptureStatus(str, Enum):
@@ -327,7 +291,7 @@ class LearningCapture(BaseModel):
     source_text: str = ""
     context_before: str = ""
     context_after: str = ""
-    source_locator: str = ""  # book/page/anchor for later traceability
+    source_locator: str = ""
     book_title: str = ""
     chapter_title: str = ""
     user_note: str = ""
@@ -348,7 +312,7 @@ class Spine(BaseModel):
     chapters: list[Chapter] = Field(default_factory=list)
     version: int = 1
     updated_at: float = Field(default_factory=_now)
-    # New (BookEngine v2): structural / source-grounding companions
+
     concept_graph: ConceptGraph = Field(default_factory=ConceptGraph)
     exploration_summary: str = ""
 
@@ -357,11 +321,6 @@ class Spine(BaseModel):
             if chapter.id == chapter_id:
                 return chapter
         return None
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Source exploration (Stage 2 prep — fed into SpineSynthesizer & compiler)
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class SourceChunk(BaseModel):
@@ -374,12 +333,12 @@ class SourceChunk(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     chunk_id: str = ""
-    kb_name: str = ""  # empty for non-KB sources (chat / notebook…)
-    source: str = ""  # 'kb' | 'notebook' | 'chat' | 'questions' | 'web'
-    ref: str = ""  # doc id / record id / message id …
+    kb_name: str = ""
+    source: str = ""
+    ref: str = ""
     text: str = ""
     score: float = 0.0
-    query: str = ""  # the query that surfaced this chunk
+    query: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -398,16 +357,11 @@ class ExplorationReport(BaseModel):
     book_id: str = ""
     queries: list[str] = Field(default_factory=list)
     chunks: list[SourceChunk] = Field(default_factory=list)
-    summary: str = ""  # short LLM summary of recurring themes
-    coverage: dict[str, int] = Field(default_factory=dict)  # source → chunk count
+    summary: str = ""
+    coverage: dict[str, int] = Field(default_factory=dict)
     candidate_concepts: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
     created_at: float = Field(default_factory=_now)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Blocks
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class Block(BaseModel):
@@ -419,22 +373,17 @@ class Block(BaseModel):
     type: BlockType
     status: BlockStatus = BlockStatus.PENDING
     title: str = ""
-    # Generator inputs (kept after generation for retry / regenerate)
+
     params: dict[str, Any] = Field(default_factory=dict)
-    # Generated payload (shape depends on `type`)
+
     payload: dict[str, Any] = Field(default_factory=dict)
-    # Source anchors that grounded the block
+
     source_anchors: list[SourceAnchor] = Field(default_factory=list)
-    # Free-form metadata (timing, model, retries…)
+
     metadata: dict[str, Any] = Field(default_factory=dict)
     error: str = ""
     created_at: float = Field(default_factory=_now)
     updated_at: float = Field(default_factory=_now)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Pages
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 class PageLink(BaseModel):
@@ -443,7 +392,7 @@ class PageLink(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     target_page_id: str
-    relation: str = "references"  # 'deepens' | 'prereq' | 'references'
+    relation: str = "references"
     label: str = ""
 
 
@@ -462,7 +411,7 @@ class Page(BaseModel):
     order: int = 0
     blocks: list[Block] = Field(default_factory=list)
     links: list[PageLink] = Field(default_factory=list)
-    parent_page_id: str = ""  # for deep_dive sub-pages
+    parent_page_id: str = ""
     error: str = ""
     created_at: float = Field(default_factory=_now)
     updated_at: float = Field(default_factory=_now)
@@ -474,11 +423,6 @@ class Page(BaseModel):
         return None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Stage 5: Progress
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class QuizAttempt(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -486,9 +430,8 @@ class QuizAttempt(BaseModel):
     page_id: str
     question_id: str = ""
     user_answer: str = ""
-    # ``None`` = revealed but ungraded. Written answers can only be graded by
-    # the reader, and folding "not graded" into "wrong" would both understate
-    # their score and mark the chapter weak on nothing but a reveal.
+
+
     is_correct: bool | None = None
     submission_id: str = ""
     timestamp: float = Field(default_factory=_now)
@@ -509,20 +452,14 @@ class Progress(BaseModel):
     updated_at: float = Field(default_factory=_now)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Aggregate manifest
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class Book(BaseModel):
     """Top-level book metadata persisted in ``manifest.json``."""
 
     model_config = ConfigDict(extra="allow")
 
     id: str = Field(default_factory=lambda: _new_id("bk"))
-    # Optimistic collaboration token. API mutations claim the next revision
-    # before touching a canonical shared book, so two editors cannot silently
-    # start from the same snapshot.
+
+
     revision: int = 1
     title: str = ""
     description: str = ""
@@ -536,14 +473,14 @@ class Book(BaseModel):
     created_at: float = Field(default_factory=_now)
     updated_at: float = Field(default_factory=_now)
     metadata: dict[str, Any] = Field(default_factory=dict)
-    # KB fingerprints captured at compile-time. Used to detect KB drift.
+
     kb_fingerprints: dict[str, str] = Field(default_factory=dict)
-    # Per-document content hashes captured with ``kb_fingerprints``. These let
-    # drift detection narrow stale pages to pages that cited the changed files.
+
+
     kb_document_fingerprints: dict[str, dict[str, str]] = Field(default_factory=dict)
-    # Pages whose KB content has changed since they were last compiled.
+
     stale_page_ids: list[str] = Field(default_factory=list)
-    # Epoch seconds when the current stale set was observed.
+
     stale_detected_at: float = 0.0
 
 

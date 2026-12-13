@@ -39,14 +39,14 @@ class TrafficController:
         self.rpm = requests_per_minute
         self.acquisition_timeout = acquisition_timeout
 
-        # Concurrency Gate
+
         self._semaphore = asyncio.Semaphore(max_concurrency)
 
-        # Rate Limiting (Token Bucket)
+
         self._tokens = float(requests_per_minute)
         self._last_refill = time.monotonic()
-        self._fill_rate = requests_per_minute / 60.0  # tokens per second
-        self._lock = asyncio.Lock()  # Protects token state
+        self._fill_rate = requests_per_minute / 60.0
+        self._lock = asyncio.Lock()
 
     async def _wait_for_token(self) -> None:
         """Consumes a rate limit token, waiting if necessary."""
@@ -54,25 +54,25 @@ class TrafficController:
             now = time.monotonic()
             elapsed = now - self._last_refill
 
-            # Refill tokens
+
             new_tokens = elapsed * self._fill_rate
             if new_tokens > 0:
                 self._tokens = min(float(self.rpm), self._tokens + new_tokens)
                 self._last_refill = now
 
-            # Consume token
+
             if self._tokens >= 1:
                 self._tokens -= 1.0
                 return
 
-            # Calculate wait time needed for 1 token
+
             wait_time = (1.0 - self._tokens) / self._fill_rate
 
-        # Wait outside lock to avoid blocking other tasks
+
         if wait_time > 0:
             logger.debug("[%s] Rate limit active, waiting %.2fs" % (self.provider_name, wait_time))
             await asyncio.sleep(wait_time)
-            # Recursively try again (simplest way to ensure thread safety after sleep)
+
             await self._wait_for_token()
 
     async def __aenter__(self) -> TrafficController:
@@ -82,9 +82,9 @@ class TrafficController:
         """
         start = time.monotonic()
 
-        # 1. Acquire Concurrency Slot
+
         try:
-            # wait_for adds a timeout to the semaphore acquisition
+
             await asyncio.wait_for(self._semaphore.acquire(), timeout=self.acquisition_timeout)
         except TimeoutError:
             logger.error(
@@ -93,15 +93,11 @@ class TrafficController:
             )
             raise
 
-        # 2. Acquire Rate Limit Token (if we passed concurrency check)
-        # Note: We do this AFTER semaphore to ensure we don't wait for tokens
-        # while holding a concurrency slot if we don't have to,
-        # BUT strictly speaking, holding the semaphore while waiting for rate limits
-        # prevents queue jumping.
+
         try:
             await self._wait_for_token()
         except Exception:
-            # If rate limiter fails/cancels, release semaphore
+
             self._semaphore.release()
             raise
 

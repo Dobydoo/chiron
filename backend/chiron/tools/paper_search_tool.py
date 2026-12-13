@@ -152,7 +152,7 @@ class ArxivSearchTool:
         if not paper["authors"]:
             return f"(Unknown, {paper['year']})"
 
-        first_author = paper["authors"][0].split()[-1]  # Extract surname
+        first_author = paper["authors"][0].split()[-1]
 
         if len(paper["authors"]) > 1:
             return f"({first_author} et al., {paper['year']})"
@@ -174,14 +174,11 @@ class ArxivSearchTool:
         return None
 
 
-# ========== Usage Example ==========
-
-
 async def main():
     """Test function"""
     tool = ArxivSearchTool()
 
-    # Test search
+
     print("Search: transformer attention mechanism")
     papers = await tool.search_papers(
         query="transformer attention mechanism", max_results=3, years_limit=3, sort_by="relevance"
@@ -203,5 +200,4 @@ if __name__ == "__main__":
     asyncio.run(main())
 
 
-# Backward compatibility for existing imports.
 PaperSearchTool = ArxivSearchTool

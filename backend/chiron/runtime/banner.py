@@ -26,7 +26,7 @@ LABELS: dict[str, dict[str, str]] = {
     "en": {
         "tagline": "Agent-Native Personalized Tutoring",
         "lab": "Data Intelligence Lab @ HKU",
-        # init
+
         "init.mode": "Workspace initializer",
         "init.workspace": "Workspace",
         "init.note_settings_dir": "Settings will be written under data/user/settings.",
@@ -92,7 +92,7 @@ LABELS: dict[str, dict[str, str]] = {
         "init.next_step": "Run `chiron start` to launch Chiron.",
         "init.choice": "Choice",
         "init.choice_invalid": "Invalid choice. Try again.",
-        # start (launcher)
+
         "start.mode": "Launching backend + frontend",
         "start.backend": "Backend",
         "start.browser_api": "Browser API",
@@ -258,7 +258,7 @@ LABELS: dict[str, dict[str, str]] = {
     "zh": {
         "tagline": "智能体原生的个性化辅导",
         "lab": "香港大学数据智能实验室",
-        # init
+
         "init.mode": "工作目录初始化",
         "init.workspace": "工作目录",
         "init.note_settings_dir": "配置文件将写入 data/user/settings 目录。",
@@ -324,7 +324,7 @@ LABELS: dict[str, dict[str, str]] = {
         "init.next_step": "运行 `chiron start` 启动 Chiron。",
         "init.choice": "请选择",
         "init.choice_invalid": "无效选项,请重新输入。",
-        # start (launcher)
+
         "start.mode": "启动后端 + 前端",
         "start.backend": "后端",
         "start.browser_api": "前端 API",

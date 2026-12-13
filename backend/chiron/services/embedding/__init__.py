@@ -14,8 +14,8 @@ _CLIENT_EXPORTS = {"EmbeddingClient", "get_embedding_client", "reset_embedding_c
 
 
 def __getattr__(name: str):
-    # Reading model metadata must not initialize every embedding SDK. Background
-    # KB catalog scans need configuration even when no embedding call will run.
+
+
     if name in _CLIENT_EXPORTS:
         value = getattr(import_module(".client", __name__), name)
     elif name in __all__:

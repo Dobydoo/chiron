@@ -60,9 +60,8 @@ MAX_DESIRED_RETENTION = 0.99
 _MIN_STABILITY_DAYS = 0.5
 _FAIL_QUALITY = 0.5
 _EPS = 1e-6
-# Short-interval practice is not another durable retrieval (#1541). The
-# threshold uses a fixed baseline interval, not the learner's configurable
-# recall target, so changing that target cannot alter replayed transitions.
+
+
 _SAME_SESSION_DAYS = 0.25
 _EVIDENCE_SOURCE_LABELS = {
     "deep_question": "Question Bank",
@@ -151,11 +150,11 @@ class SpacedRepetitionScheduler:
         desired_retention: float = DEFAULT_DESIRED_RETENTION,
         interval_sequences: Mapping[KnowledgeType, Sequence[float]] | None = None,
     ) -> None:
-        # When True, intervals are in seconds instead of days (for testing)
+
         self.DEBUG_MODE: bool = os.environ.get("LEARNING_DEBUG", "").lower() in ("1", "true", "yes")
         self.desired_retention = validate_desired_retention(desired_retention)
-        # Per-round intervals for each knowledge type. Defaults to the fixed
-        # baseline; a bound review strategy supplies its own snapshot.
+
+
         self._interval_sequences = _normalize_interval_sequences(interval_sequences)
 
     @property
@@ -289,8 +288,8 @@ class SpacedRepetitionScheduler:
     ) -> RepetitionState:
         self.hydrate(state, knowledge_type)
         event_moment = evidence.timestamp if now is None else now
-        # A delayed cross-surface write keeps its source timestamp for audit,
-        # but cannot move the learner's last review backwards in time.
+
+
         moment = (
             max(event_moment, state.last_review_at)
             if state.last_review_at is not None
@@ -300,10 +299,7 @@ class SpacedRepetitionScheduler:
         intervals = self._rounds(knowledge_type)
         max_index = len(intervals) - 1
 
-        # A successful delayed retrieval is stronger evidence than an
-        # immediate repetition. Measure the state before applying the review;
-        # replay uses the event timestamp and therefore follows this exact
-        # transition deterministically.
+
         previous_stability = max(state.stability, _EPS)
         previous_retrievability = self.retrievability(state, now=moment)
         elapsed_days = (
@@ -317,8 +313,8 @@ class SpacedRepetitionScheduler:
         )
         if state.last_review_at is not None and elapsed_days < same_session_days:
             if quality >= _FAIL_QUALITY:
-                # Repeated practice refreshes recall, but must not repeatedly
-                # multiply stability or postpone the original review deadline.
+
+
                 state.review_count += 1
                 state.last_review_at = moment
                 state.retrievability = 1.0
@@ -327,16 +323,15 @@ class SpacedRepetitionScheduler:
             if state.scheduled_after_failure and (
                 evidence.result == "partial" or evidence.assessment_type == "qualitative"
             ):
-                # Formative follow-ups within an active repair episode do not count
-                # as repeated independent lapses or compound stability loss (#1781).
+
+
                 state.review_count += 1
                 state.last_review_at = moment
                 state.retrievability = max(quality, 0.2)
                 return state
         spacing_ratio = min(elapsed_days / previous_stability, 4.0)
 
-        # Difficulty is an item/learner estimate, not the knowledge-type
-        # category. Surprising failures raise it; strong retrieval lowers it.
+
         outcome_error = (1.0 - quality) - state.difficulty
         surprise = previous_retrievability - quality
         state.difficulty = float(
@@ -347,9 +342,8 @@ class SpacedRepetitionScheduler:
             state.consecutive_wrong += 1
             state.consecutive_correct = 0
             state.lapse_count += 1
-            # Forgetting something that was predicted to be retrievable is a
-            # stronger negative update. A hard item also recovers less of its
-            # prior stability after a lapse.
+
+
             retention_factor = 0.55 - 0.25 * previous_retrievability
             difficulty_factor = 1.0 - 0.25 * state.difficulty
             state.stability = max(
@@ -459,8 +453,8 @@ class SpacedRepetitionScheduler:
         error_kps = _error_kp_ids(progress)
         latest_evidence: dict[str, LearningEvidence] = {}
         for event in progress.learning_evidence:
-            # The newest applied event is the last durable append, even if a
-            # cross-surface assessment carried an earlier source timestamp.
+
+
             latest_evidence[event.knowledge_point_id] = event
         tasks: list[ReviewTask] = []
         for kp_id, state in progress.repetition_states.items():
@@ -515,15 +509,15 @@ class SpacedRepetitionScheduler:
                 intervals = self._rounds(kp_type)
                 state.interval_index = _snap_interval_index(intervals, interval, len(intervals) - 1)
             elif state.last_review_at is not None:
-                # Pre-#1541 states have no schedule anchor. Preserve their
-                # existing interval until the next actual review establishes it.
+
+
                 ratio = -math.log(desired) / -math.log(old_desired)
                 state.next_review_at = (
                     state.last_review_at + (state.next_review_at - state.last_review_at) * ratio
                 )
             elif state.next_review_at > moment:
-                # Legacy snapshots may lack a review anchor; preserve their
-                # overdue position and only scale remaining future time.
+
+
                 ratio = -math.log(desired) / -math.log(old_desired)
                 state.next_review_at = moment + (state.next_review_at - moment) * ratio
         progress.desired_retention = desired
@@ -554,8 +548,8 @@ class SpacedRepetitionScheduler:
                     desired_retention=desired,
                 )
             else:
-                # Legacy imports can have review history without durable evidence.
-                # A settings edit must not turn those reviews into a fresh item.
+
+
                 state = self.hydrate(progress.repetition_states[kp_id], knowledge_type)
                 state.desired_retention = desired
                 anchor = state.last_scheduled_at
@@ -566,7 +560,7 @@ class SpacedRepetitionScheduler:
                     state.next_review_at = anchor + interval * self._seconds_per_unit()
                     rounds = self._rounds(knowledge_type)
                     state.interval_index = _snap_interval_index(rounds, interval, len(rounds) - 1)
-                # Without any historical anchor, retain the stored due time.
+
 
         progress.review_queue = self.build_review_queue(progress, now=moment)
 

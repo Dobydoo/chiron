@@ -32,8 +32,7 @@ from chiron.services.sandbox.spec import ResourceLimits
 RUNNER_URL_ENV = "CHIRON_SANDBOX_RUNNER_URL"
 ALLOW_SUBPROCESS_ENV = "CHIRON_SANDBOX_ALLOW_SUBPROCESS"
 
-# Per-user execution quotas (see quota.py). Conservative defaults; override
-# via the matching env vars.
+
 MAX_CONCURRENT_ENV = "CHIRON_SANDBOX_MAX_CONCURRENT"
 MAX_PER_MINUTE_ENV = "CHIRON_SANDBOX_MAX_PER_MINUTE"
 

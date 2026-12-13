@@ -26,8 +26,7 @@ from chiron.services.cron.repository import CronRepository, SQLiteCronRepository
 
 logger = logging.getLogger(__name__)
 
-# Re-check the schedule at least this often even when nothing is due —
-# cheap, and it picks up externally-edited stores within a minute.
+
 _MAX_SLEEP_SECONDS = 60.0
 _MAX_RUN_HISTORY = 10
 
@@ -40,28 +39,28 @@ def _now_ms() -> int:
 class CronSchedule:
     """When a job runs: one-shot, fixed interval, or cron expression."""
 
-    kind: str  # "at" | "every" | "cron"
-    at_ms: int | None = None  # "at": epoch ms
-    every_seconds: int | None = None  # "every": interval
-    expr: str | None = None  # "cron": e.g. "0 9 * * *"
-    tz: str | None = None  # "cron": IANA timezone
+    kind: str
+    at_ms: int | None = None
+    every_seconds: int | None = None
+    expr: str | None = None
+    tz: str | None = None
 
 
 @dataclass
 class CronOwner:
     """Who scheduled the job and where its output goes."""
 
-    kind: str  # "chat" | "partner"
-    user_id: str = ""  # chat: owning user
-    is_admin: bool = True  # chat: scope restore
-    session_id: str = ""  # chat: reply lands in this session
-    workspace_id: str = ""  # chat: the content workspace that stores the session
+    kind: str
+    user_id: str = ""
+    is_admin: bool = True
+    session_id: str = ""
+    workspace_id: str = ""
     language: str = "en"
-    partner_id: str = ""  # partner: owning partner
-    channel: str = ""  # partner: originating channel
-    chat_id: str = ""  # partner: originating chat
-    session_key: str = ""  # partner: conversation key
-    channel_meta: dict[str, Any] = field(default_factory=dict)  # partner: thread/reply metadata
+    partner_id: str = ""
+    channel: str = ""
+    chat_id: str = ""
+    session_key: str = ""
+    channel_meta: dict[str, Any] = field(default_factory=dict)
 
     @property
     def key(self) -> str:
@@ -73,7 +72,7 @@ class CronOwner:
 @dataclass
 class CronRunRecord:
     run_at_ms: int
-    status: str  # "ok" | "error" | "skipped"
+    status: str
     duration_ms: int = 0
     error: str | None = None
 
@@ -134,8 +133,7 @@ def compute_next_run(schedule: CronSchedule, now_ms: int) -> int | None:
 
             from croniter import croniter
 
-            # Without a tz, use naive server-local times. A fixed offset taken
-            # from "now" would put the first run after a DST change an hour off.
+
             tz = ZoneInfo(schedule.tz) if schedule.tz else None
             base = datetime.fromtimestamp(now_ms / 1000, tz=tz)
             next_dt = croniter(schedule.expr, base).get_next(datetime)
@@ -171,7 +169,7 @@ def validate_schedule(schedule: CronSchedule) -> None:
                 ZoneInfo(schedule.tz)
             except Exception:
                 raise ValueError(f"unknown timezone {schedule.tz!r}") from None
-        # Raises ValueError on bad/unsupported expressions.
+
         if compute_next_run(schedule, _now_ms()) is None:
             raise ValueError(f"cron expression {schedule.expr!r} never fires")
         return
@@ -206,7 +204,6 @@ class CronService:
         self._wake = asyncio.Event()
         self._running = False
 
-    # ── persistence ───────────────────────────────────────────────
 
     def _load(self, *, force: bool = False) -> None:
         revision = self.repository.revision()
@@ -230,7 +227,6 @@ class CronService:
         if self.change_notifier is not None:
             self.change_notifier()
 
-    # ── job management ────────────────────────────────────────────
 
     def add_job(
         self,
@@ -251,7 +247,7 @@ class CronService:
             message=message.strip(),
             schedule=schedule,
             owner=owner,
-            # One-shot jobs clean up after themselves unless told otherwise.
+
             delete_after_run=(
                 delete_after_run if delete_after_run is not None else schedule.kind == "at"
             ),
@@ -299,15 +295,13 @@ class CronService:
             self._changed()
         return removed
 
-    # ── scheduler ─────────────────────────────────────────────────
 
     async def start(self) -> None:
         if self._running:
             return
         self._load()
-        # Re-arm interval/cron jobs whose due time passed while the server
-        # was down: run once now (next_run in the past stays "due"); expired
-        # one-shots are dropped.
+
+
         now = _now_ms()
         changed = False
         for job in list(self._jobs.values()):

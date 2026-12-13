@@ -96,9 +96,6 @@ def memory_settings_dict() -> dict[str, Any]:
     return asdict(load_memory_settings())
 
 
-# ── Coercion + clamping ─────────────────────────────────────────────────
-
-
 _MIN_BUDGET = 1
 _MAX_BUDGET = 200
 _MIN_DEDUP_ITER = 1
@@ -131,7 +128,7 @@ def _from_dict(cls: type, raw: Any) -> Any:
         if isinstance(f.type, type) and is_dataclass(f.type):
             kwargs[f.name] = _from_dict(f.type, provided) if provided is not None else default
             continue
-        # nested dataclass detection through the actual default type
+
         if is_dataclass(default):
             kwargs[f.name] = (
                 _from_dict(type(default), provided) if provided is not None else default

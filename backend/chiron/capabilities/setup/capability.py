@@ -66,9 +66,8 @@ class SetupCapability:
             content = f"{content}\n\n## What this install is currently missing\n- Nothing."
 
         if reason == "intro":
-            # The user did not raise this subject, so the opening has to earn its
-            # place: name the one thing that is missing, offer to fix it, and
-            # drop it if they would rather do something else.
+
+
             content = (
                 f"{content}\n\n## This is the user's first conversation\n"
                 "They have not asked about configuration. Answer whatever they "
@@ -77,8 +76,8 @@ class SetupCapability:
                 "up. Do not list every gap, do not open with it, and do not "
                 "raise it again if they move on."
             )
-            # Spent only here: an explicit or intent-driven turn must not consume
-            # the one proactive offer an unconfigured install gets.
+
+
             mark_intro_shown()
         return PromptBlock(SETUP_CAPABILITY_NAME, content)
 
@@ -88,9 +87,8 @@ class SetupCapability:
         kwargs: dict[str, Any],
         context: UnifiedContext,
     ) -> dict[str, Any]:
-        # Nothing server-owned to inject: these tools address settings by key
-        # and resolve scope from the caller's own identity, so there is no
-        # turn-scoped handle the model could otherwise forge.
+
+
         _ = (tool_name, context)
         return kwargs
 

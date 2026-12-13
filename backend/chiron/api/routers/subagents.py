@@ -80,7 +80,7 @@ async def sync_backend(kind: str):
 
     backend = get_backend(kind)
     if backend is None or not getattr(backend, "local_cli", True):
-        # Only local CLIs have a model catalog to sync; partners run their own.
+
         raise HTTPException(status_code=400, detail=f"Unknown agent kind: {kind!r}")
     options = await sync_backend_options(kind)
     return options.to_dict()
@@ -177,7 +177,7 @@ async def delete_connection(name: str):
     except Exception as exc:  # pragma: no cover - defensive
         logger.error("Error disconnecting subagent: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    # Drop any remembered live-session ids for this connection.
+
     from chiron.services.subagent.sessions import forget_connection
 
     forget_connection(name)
@@ -248,7 +248,7 @@ async def message_connection(name: str, payload: SubagentMessageRequest):
                 await queue.put(("fail", str(exc)))
 
         task = asyncio.create_task(run())
-        # The user's own message heads the exchange.
+
         yield _ndjson({"channel": "user_question", "text": message})
         try:
             while True:
@@ -257,7 +257,7 @@ async def message_connection(name: str, payload: SubagentMessageRequest):
                     line = {"channel": item.kind, "text": item.text}
                     merge_id = (item.meta or {}).get("merge_id")
                     if merge_id:
-                        # Namespace away from the chat turn's consult merge ids.
+
                         line["merge_id"] = f"side:{merge_id}"
                     yield _ndjson(line)
                 elif kind_ == "done":
@@ -267,7 +267,7 @@ async def message_connection(name: str, payload: SubagentMessageRequest):
                         {"done": True, "success": item.success, "session_id": item.session_id or ""}
                     )
                     break
-                else:  # fail
+                else:
                     yield _ndjson({"channel": "error", "text": item})
                     yield _ndjson({"done": True, "success": False})
                     break
@@ -292,8 +292,8 @@ async def update_settings(payload: SubagentSettingsPayload):
     if payload.consult_budget is not None:
         merged["consult_budget"] = payload.consult_budget
     if payload.backends is not None:
-        # Merge per backend (and per field) so saving one backend's settings
-        # never clobbers the other's or any unsent field.
+
+
         backends = dict(merged.get("backends") or {})
         for kind, cfg in payload.backends.items():
             backends[str(kind)] = {**(backends.get(str(kind)) or {}), **(cfg or {})}

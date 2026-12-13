@@ -46,14 +46,10 @@ _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 PERSONA_FILE = "PERSONA.md"
 
-# Bundled default personas shipped inside the package (see
-# ``pyproject.toml`` package-data ``**/*.md``). Seeded into the admin workspace
-# on first run so fresh installs expose them as read-only presets (issue #659).
+
 PRESETS_DIR = Path(__file__).resolve().parent / "presets"
 
-# Product-seeded persona skills that predate the persona/skill split. Only
-# these well-known names are migrated automatically — arbitrary user skills
-# cannot be classified safely and stay where they are.
+
 LEGACY_PERSONA_SKILLS: tuple[str, ...] = ("peer", "teacher", "research-assistant")
 
 
@@ -61,7 +57,7 @@ LEGACY_PERSONA_SKILLS: tuple[str, ...] = ("peer", "teacher", "research-assistant
 class PersonaInfo:
     name: str
     description: str
-    source: str = "user"  # "user" | "admin"
+    source: str = "user"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,7 +107,6 @@ class PersonaService:
     def root(self) -> Path:
         return self._root
 
-    # ── path helpers ────────────────────────────────────────────────────
 
     def _validate_name(self, name: str) -> str:
         candidate = (name or "").strip().lower()
@@ -125,7 +120,6 @@ class PersonaService:
     def _persona_file(self, name: str) -> Path:
         return self._persona_dir(name) / PERSONA_FILE
 
-    # ── parsing ─────────────────────────────────────────────────────────
 
     @staticmethod
     def _parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
@@ -157,7 +151,6 @@ class PersonaService:
         header = self._render_frontmatter(name, description)
         return f"{header}\n\n{body.lstrip()}".rstrip() + "\n"
 
-    # ── public read API ─────────────────────────────────────────────────
 
     def list_personas(self) -> list[PersonaInfo]:
         if not self._root.exists():
@@ -210,12 +203,8 @@ class PersonaService:
         body = body.strip()
         if not body:
             return ""
-        # The scope sentence has to name capability playbooks, because they are
-        # what a persona actually competes with. Mastery Path's playbook runs
-        # 600 words and prescribes its own tone ("be warm and encouraging"),
-        # sits above this block, and is plainly not a "generic style default" —
-        # so a persona claiming only those was read as the weaker instruction
-        # and the tutor stayed a stock teacher no matter what was written (#793).
+
+
         return (
             "## Active Persona\n"
             "Embody the persona below for this entire conversation. It sets your "
@@ -224,7 +213,6 @@ class PersonaService:
             f"### Persona: {detail.name}\n\n{body}"
         )
 
-    # ── public write API ────────────────────────────────────────────────
 
     def create(self, name: str, description: str, content: str) -> PersonaInfo:
         slug = self._validate_name(name)
@@ -272,7 +260,6 @@ class PersonaService:
             raise PersonaNotFoundError(slug)
         shutil.rmtree(target_dir)
 
-    # ── default-preset seeding ──────────────────────────────────────────
 
     def seed_presets(self) -> list[str]:
         """Copy bundled default personas into this root for any missing name.
@@ -305,7 +292,6 @@ class PersonaService:
             seeded.append(name)
         return seeded
 
-    # ── legacy migration ────────────────────────────────────────────────
 
     def migrate_legacy_skills(self, skills_root: Path) -> list[str]:
         """Move product-seeded persona skills out of the skills workspace.

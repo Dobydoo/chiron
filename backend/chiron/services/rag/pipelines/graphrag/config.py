@@ -44,21 +44,15 @@ logger = logging.getLogger(__name__)
 
 SETTINGS_FILENAME = "settings.yaml"
 
-# GraphRAG's default model ids — naming our entries this way means every
-# workflow/search section resolves to them without us spelling each one out.
+
 COMPLETION_MODEL_ID = "default_completion_model"
 EMBEDDING_MODEL_ID = "default_embedding_model"
 
-# The four retrieval methods GraphRAG ships. ``local`` is the safest general
-# default (entity-centric, cheaper than global map-reduce).
+
 SUPPORTED_MODES = ("local", "global", "drift", "basic")
 DEFAULT_MODE = "local"
 
-# GraphRAG's stock LiteLLM embedding client uses an OpenAI-style transport and
-# appends the ``/embeddings`` operation path to ``api_base``. Chiron stores a
-# complete operation URL for these bindings, so only this explicitly compatible
-# set can be translated safely. Native Cohere, Ollama, DashScope, and Azure
-# transports require separate provider adapters and must not be guessed here.
+
 OPENAI_COMPATIBLE_EMBEDDING_BINDINGS = frozenset(
     {
         "custom",
@@ -149,9 +143,8 @@ def ensure_graphrag_embedding_transport(
     provider = canonical_embedding_provider_name(binding)
     if provider not in OPENAI_COMPATIBLE_EMBEDDING_BINDINGS:
         raise GraphRagEmbeddingProviderUnsupportedError()
-    # Gemini can use either Chiron's native ``batchEmbedContents`` adapter
-    # or its legacy OpenAI-compatible endpoint. GraphRAG only supports the
-    # latter; a provider name alone is no longer enough after Gemini 2 support.
+
+
     if provider == "gemini" and not urlsplit(str(endpoint or "")).path.rstrip("/").endswith(
         "/embeddings"
     ):
@@ -200,7 +193,7 @@ def _embedding_model_entry(
     if api_base:
         entry["api_base"] = api_base
     # GraphRAG validates that a key is present for ``auth_method: api_key``; local
-    # OpenAI-compatible servers accept a placeholder.
+
     entry["api_key"] = api_key or "sk-no-key-required"
     call_args: dict[str, Any] = {}
     if isinstance(extra_headers, dict) and extra_headers:
@@ -294,22 +287,17 @@ def build_settings(*, llm_cfg: Any = None, embedding_cfg: Any = None) -> dict[st
                 extra_headers=getattr(embedding_cfg, "extra_headers", None),
             ),
         },
-        # Plain-text input: Chiron's ingestion writes parsed ``.txt`` files
-        # into ``input/`` (see ``ingestion.py``) so GraphRAG never parses
-        # documents itself. The ``$`` is escaped as ``$$`` because GraphRAG's
-        # loader treats the whole config text as a ``string.Template`` and does
-        # env-var substitution on it before parsing the YAML; a bare ``$`` is
-        # an "Invalid placeholder" to that pass.
+
+
         "input": {"type": "text", "file_pattern": r".*\.txt$$"},
         "input_storage": {"type": "file", "base_dir": "input"},
         "output_storage": {"type": "file", "base_dir": "output"},
-        # "json" is GraphRAG's on-disk cache backend id (registered in
-        # graphrag_cache.CacheFactory); "file" is a *storage* type, not a cache
-        # type, and is rejected the first time the pipeline builds a cache.
+
+
         "cache": {"type": "json", "storage": {"type": "file", "base_dir": "cache"}},
         "reporting": {"type": "file", "base_dir": "logs"},
-        # GraphRAG/LanceDB defaults to 3072 dimensions; Chiron must stamp the
-        # active embedding dimension so Qwen-4096 and other non-default models work.
+
+
         "vector_store": {
             "type": "lancedb",
             "db_uri": "output/lancedb",

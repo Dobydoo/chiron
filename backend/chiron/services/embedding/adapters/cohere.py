@@ -15,8 +15,7 @@ logger = logging.getLogger(__name__)
 class CohereEmbeddingAdapter(BaseEmbeddingAdapter):
     """Adapter for Cohere Embed API (v1 and v2)."""
 
-    # Cohere requires input_type and already defaults to "search_document",
-    # so document vectors are unchanged and only queries gain the right role.
+
     SUPPORTS_INPUT_TYPE = True
 
     MODELS_INFO = {
@@ -61,9 +60,8 @@ class CohereEmbeddingAdapter(BaseEmbeddingAdapter):
 
         model_name = request.model or self.model
         model_info = self.MODELS_INFO.get(model_name, {})
-        # `api_version` is now purely a request-shape selector (v1 vs v2 payload).
-        # The URL itself is whatever the user configured. Resolution order:
-        #   explicit self.api_version (catalog/env override) → MODELS_INFO entry → "v2"
+
+
         api_version = self.api_version or model_info.get("api_version") or "v2"
         dimension = request.dimensions or self.dimensions
 
@@ -95,10 +93,8 @@ class CohereEmbeddingAdapter(BaseEmbeddingAdapter):
             }
 
             if request.contents:
-                # Cohere v2 multimodal: `inputs: [{content: [{type, text|image_url}]}]`
-                # We translate the simple [{text|image|video}] contract into v2's
-                # nested form. v2 cannot mix text+image in one input, so each
-                # content dict becomes its own input item.
+
+
                 inputs = []
                 for item in request.contents:
                     if not isinstance(item, dict):

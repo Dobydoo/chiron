@@ -34,9 +34,9 @@ _client = None
 _client_initialised = False
 _client_key = ""
 
-# Token validation cache: token -> (payload_dict, expires_at)
+
 _TOKEN_CACHE: dict[str, tuple[dict[str, Any], float]] = {}
-_TOKEN_CACHE_TTL: float = 60.0  # seconds
+_TOKEN_CACHE_TTL: float = 60.0
 
 
 def is_pocketbase_enabled() -> bool:
@@ -126,7 +126,7 @@ def validate_pb_token(token: str) -> dict[str, Any] | None:
 
     now = time.monotonic()
 
-    # Cache hit
+
     cached = _TOKEN_CACHE.get(token)
     if cached is not None:
         payload, expires_at = cached
@@ -134,7 +134,7 @@ def validate_pb_token(token: str) -> dict[str, Any] | None:
             return payload
         del _TOKEN_CACHE[token]
 
-    # Cache miss — call PocketBase
+
     try:
         from pocketbase import PocketBase  # type: ignore[import]
 

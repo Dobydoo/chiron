@@ -66,7 +66,7 @@ def dependency_closure(
             "courses",
         )
     ]
-    # Individual ordinary chats may cite a selected learning store or chat.
+
     prefs = {row["id"]: _preferences(row) for row in sessions}
     while True:
         previous = (selected.copy(), ids.copy())
@@ -197,8 +197,8 @@ def _forward_closure(
     scanned = set()
     while True:
         previous = (frozenset(selected), frozenset(ids))
-        # A feature store is copied as an aggregate; include all conversations
-        # that belong to it, plus tutor descendants and explicitly cited chats.
+
+
         ids.update(
             sid for sid, mode in modes.items() if mode in selected and (mode != "chat" or all_chats)
         )
@@ -354,7 +354,7 @@ def _question_sessions(paths, entry_ids=None) -> set[str]:
             return {
                 row[0]
                 for row in conn.execute(
-                    f"SELECT session_id FROM notebook_entries WHERE id IN ({placeholders})",  # nosec B608 - placeholders only
+                    f"SELECT session_id FROM notebook_entries WHERE id IN ({placeholders})",
                     list(entry_ids),
                 )
                 if row[0]
@@ -371,10 +371,8 @@ def _with_historical_references(
 ) -> list[dict]:
     """Old request snapshots retain references no longer selected by the last turn."""
     prefs = {row["id"]: _preferences(row) for row in sessions}
-    # A key the session already carries is the learner's current choice, even
-    # when the value is an empty list. Historical snapshots may only fill in
-    # references the session never recorded; otherwise a session can never be
-    # detached from a knowledge base (the old snapshot keeps resurrecting it).
+
+
     explicit = {sid: frozenset(value) for sid, value in prefs.items()}
     aliases = {
         "historyReferences": "history_references",

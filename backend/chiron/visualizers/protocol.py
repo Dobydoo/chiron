@@ -178,7 +178,7 @@ def manifest_public_dict(
     enabled: bool,
 ) -> dict[str, Any]:
     result = plugin.manifest.model_dump()
-    # Prompt rules are runtime implementation detail and can be very large.
+
     result.pop("prompt", None)
     result.update(
         {

@@ -23,14 +23,10 @@ from ._tool_result import ToolResultBuffer, ToolResultEntry
 
 console = Console()
 
-# Process-wide buffer that backs the ``/show`` REPL command. The buffer
-# lives at module scope so a single ``chiron chat`` session shares one
-# ring across turns; ``chiron run`` doesn't read it (single-shot mode),
-# but populating it is harmless.
+
 tool_results = ToolResultBuffer()
 
-# Content call_kinds whose ``call_status: running`` marker drives the
-# spinner instead of printing a progress line (one LLM round each).
+
 _LLM_ROUND_CALL_KINDS = frozenset({"agent_loop_round", "llm_final_response"})
 
 
@@ -190,9 +186,8 @@ async def stream_turn_as_json(*, app: ChironApp, turn_id: str) -> None:
     "(empty reply)" as the tool result and must proceed on its own.
     """
     async for item in app.stream_turn(turn_id):
-        # One event per line: rich wraps long lines at terminal width,
-        # interprets ``[...]`` as markup and ``:name:`` as emoji codes, all of
-        # which corrupt NDJSON.
+
+
         console.print(
             json.dumps(item, ensure_ascii=False),
             soft_wrap=True,
@@ -237,10 +232,8 @@ async def render_turn_stream(*, app: ChironApp, turn_id: str) -> str:
         if not interrupted:
             renderer.close()
             raise
-        # Our own SIGINT handler cancelled us; absorb the cancellation so
-        # the REPL survives, then cancel the turn server-side. Drain the
-        # whole cancel count — a hammered Ctrl-C must not leave a pending
-        # cancellation that detonates at the next await.
+
+
         if task is not None:
             while task.cancelling() > 0:
                 task.uncancel()
@@ -355,7 +348,6 @@ class TurnStreamRenderer:
         if handler is not None:
             await handler(item)
 
-    # ---- lifecycle -------------------------------------------------------
 
     def abort(self) -> None:
         """Settle whatever already streamed (the backend persists the same
@@ -385,13 +377,12 @@ class TurnStreamRenderer:
             parts.append(f"cost=${cost_usd:.4f}")
         return (" " + " ".join(parts)) if parts else ""
 
-    # ---- event handlers --------------------------------------------------
 
     async def _on_stage_start(self, item: dict[str, Any]) -> None:
         self._flush_pending()
         stage = str(item.get("stage", "") or "")
         if str(item.get("source", "")) == "chat" and stage == "responding":
-            # The chat loop is one wrapper stage; a banner adds nothing.
+
             return
         self._status_stop()
         console.print(f"\n[bold cyan]▶ {stage or 'working'}[/]", highlight=False)
@@ -404,12 +395,12 @@ class TurnStreamRenderer:
         call_id = str(metadata.get("call_id") or "")
         text = str(item.get("content", "") or "")
         if not call_id:
-            # Legacy capabilities emit coarse-grained thinking lines.
+
             if text.strip():
                 console.print(f"  [dim]{escape(text)}[/]", highlight=False)
             return
-        # Chat-loop reasoning streams chunk-by-chunk: collapse it to one
-        # indicator and stash the full text for ``/show`` at settle time.
+
+
         self._thinking_bufs[call_id] = self._thinking_bufs.get(call_id, "") + text
         if call_id not in self._thinking_indicated:
             self._thinking_indicated.add(call_id)
@@ -442,7 +433,7 @@ class TurnStreamRenderer:
                 console.print(f"  [dim]{escape(content)}[/]", highlight=False)
             return
         if metadata.get("call_kind") in _LLM_ROUND_CALL_KINDS:
-            # One LLM round starting — show liveness without a printed line.
+
             self._status_start(content.strip() or "working")
             return
         if content.strip():
@@ -464,8 +455,8 @@ class TurnStreamRenderer:
                 self._status.update("[dim]writing…[/]")
             return
         if trace_kind == "llm_output":
-            # Whole-text emission (terminator tool / section / fallback).
-            # Flush buffered chunks first so blocks keep the model's order.
+
+
             self._flush_pending()
             self._status_stop()
             console.print(Markdown(text))
@@ -520,7 +511,6 @@ class TurnStreamRenderer:
             raise TurnInterrupted
         bus.submit_input(raw)
 
-    # ---- ask_user --------------------------------------------------------
 
     async def _handle_ask_user(self, ask: dict[str, Any]) -> None:
         self._status_stop()
@@ -607,7 +597,6 @@ class TurnStreamRenderer:
             if self._sigint is not None:
                 self._sigint.resume()
 
-    # ---- rendering internals ---------------------------------------------
 
     def _settle_round(self, call_id: str, *, role: str) -> None:
         """Render a completed chat-loop round's buffered text.
@@ -736,9 +725,8 @@ def _render_tool_call(item: dict[str, Any]) -> None:
     tool_name = str(item.get("content", "") or "tool")
     metadata = item.get("metadata", {}) or {}
     args = metadata.get("args", {})
-    # Budget the args summary so the whole header — "  ● <name>(<args>)" —
-    # fits the current terminal width on one line. We pick a soft floor so
-    # very narrow terminals still get something useful.
+
+
     overhead = len(f"  ● {tool_name}()")
     budget = max(20, (console.width or 100) - overhead)
     summary = _summarize_call_args(args, max_len=budget)
@@ -758,7 +746,7 @@ def _render_tool_result(item: dict[str, Any]) -> None:
     entry = tool_results.remember(label, body)
     head, hidden = tool_results.truncate(body)
 
-    # Empty result still gets a marker so the user can see the call closed.
+
     if not head.strip() and not hidden:
         console.print(
             f"  [green]└[/] [dim]#{entry.index} {label} → (empty result)[/]", highlight=False
@@ -863,7 +851,7 @@ def maybe_run(coro):  # noqa: ANN001
         try:
             return await coro
         finally:
-            # Release turns, subprocesses and module leases on the owning loop.
+
             await close_application_container()
 
     try:

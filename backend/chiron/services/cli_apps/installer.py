@@ -66,16 +66,13 @@ from chiron.services.cli_apps.state import (
 
 logger = logging.getLogger(__name__)
 
-#: A pip install that compiles a wheel can legitimately take minutes.
+
 INSTALL_TIMEOUT_S = int(os.environ.get("CHIRON_CLI_APP_INSTALL_TIMEOUT_S", "900"))
 
-#: Tail of the install output kept for the admin to read back.
+
 _LOG_TAIL_CHARS = 20_000
 
-#: One in-flight install per app, per process. A multi-process deployment can
-#: still race two installs of the same app; the loser's build lands in a
-#: directory the winner is rewriting, and the outcome is an install failure
-#: rather than a corrupt state file (the state write itself is atomic).
+
 _locks: dict[str, asyncio.Lock] = {}
 
 
@@ -85,11 +82,11 @@ class InstallOutcome:
 
     ok: bool
     app_id: str
-    #: Machine-readable reason on failure (``cli.install_failed`` and friends).
+
     code: str = ""
     message: str = ""
     #: Tail of the install output. Present on success too — a warning-riddled
-    #: successful install is worth reading.
+
     log: str = ""
     app: InstalledApp | None = None
 
@@ -136,13 +133,8 @@ def _install_blocking(entry: CliAppEntry) -> InstallOutcome:
     backup = env_dir.with_name(f"{env_dir.name}.old")
 
     if backup.exists():
-        # A backup that survived means a previous installation left
-        # unresolved backup material: an unfinished rollback is one cause,
-        # a backup cleanup after a successful update that could not fully
-        # remove it is another. Which directory — if either — holds the
-        # working environment is not ours to guess, and overwriting the
-        # backup or building over a partial environment could destroy
-        # recovery material — refuse and let the admin recover.
+
+
         return InstallOutcome(
             ok=False,
             app_id=entry.id,
@@ -160,8 +152,8 @@ def _install_blocking(entry: CliAppEntry) -> InstallOutcome:
         try:
             os.replace(env_dir, backup)
         except OSError as exc:
-            # Nothing was built yet, so there is nothing to roll back: leave
-            # the working environment and the recorded state untouched.
+
+
             return InstallOutcome(
                 ok=False,
                 app_id=entry.id,
@@ -232,8 +224,8 @@ def _restore_after_failure(env_dir: Path, backup: Path, had_previous: bool, reas
                 f"removed, so the previous environment was kept at {backup} "
                 "for recovery; resolve both directories before installing again."
             )
-        # Put the working install back at exactly the path its console
-        # scripts' shebangs name.
+
+
         os.replace(backup, env_dir)
     except OSError as restore_error:
         return (
@@ -284,8 +276,8 @@ def _steps(entry: CliAppEntry, env_dir) -> list[tuple[list[str], dict[str, str]]
         ]
     if plan.runtime is AppRuntime.NODE:
         env = _clean_env()
-        # Refuse install scripts: a postinstall hook is arbitrary code shipped
-        # alongside — but not described by — the package being installed.
+
+
         env["npm_config_ignore_scripts"] = "1"
         env["npm_config_fund"] = "false"
         env["npm_config_audit"] = "false"
@@ -308,8 +300,8 @@ def _clean_env() -> dict[str, str]:
     keep = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR")
     env = {key: os.environ[key] for key in keep if key in os.environ}
     env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
-    # Proxy settings are deployment infrastructure, not app state: an install
-    # behind a corporate proxy needs them or it cannot reach the index at all.
+
+
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy"):
         if key in os.environ:
             env[key] = os.environ[key]

@@ -8,12 +8,12 @@ import time
 from typing import Any
 
 #: Hard ceilings for awaiting a CodeBuddy SDK auth flow. The SDK can report
-#: ``result=success`` while handing back a flow that never resolves, so an
-#: unbounded ``await flow`` would hang the caller forever. ``_LOGIN_TIMEOUT``
+
+
 #: matches the 300 s the SDK passes to ``authenticate``.
 _PROBE_TIMEOUT = 45.0
 _LOGIN_TIMEOUT = 300.0
-#: Status poll probe timeout and backoff to prevent repeated SDK spawns
+
 _STATUS_PROBE_WAIT_S = 20.0
 _STATUS_PROBE_BACKOFF_S = 120.0
 
@@ -66,7 +66,7 @@ class CodeBuddyAuthService:
             await asyncio.wait_for(asyncio.shield(probe_task), timeout=_STATUS_PROBE_WAIT_S)
         except TimeoutError:
             # A short HTTP poll deadline is not an authentication failure.
-            # The independently bounded probe will publish its result later.
+
             pass
         async with self._lock:
             return self.public_status()
@@ -194,11 +194,7 @@ class CodeBuddyAuthService:
         if flow is not None:
             await _cancel_flow(flow)
 
-        # Chiron does not own this credential: it is the session the IDE
-        # plugin and the `codebuddy` CLI share on this host. Ending it from a
-        # web endpoint would sign the operator out of their editor too — and on
-        # a shared host, out of whoever else is on that login. Drop our cached
-        # clients and report where the session actually lives.
+
         from chiron.runtime.agentic.client import reset_agentic_client_pool
         from chiron.services.codebuddy_credentials import load_credentials
 
@@ -347,8 +343,8 @@ async def _await_flow(
     finally:
         if not task.done():
             task.cancel()
-        # A cancellation-resistant SDK task stays owned by the service until
-        # completion; retrieve late exceptions even after the caller has left.
+
+
         task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
 
 

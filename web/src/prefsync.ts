@@ -1,26 +1,5 @@
-// Server sync for the display (appearance) preferences.
-//
-// Storage model: localStorage stays the fast cache — main.tsx applies
-// it before first paint so there is no theme flash — and the server
-// copy (per-user preferences.json, see api.ts getServerAppearance) is
-// the durable home that follows the account across devices. This
-// module is the bridge between the two:
-//
-// - Once the shell knows the username, initAppearanceSync() fetches
-//   the server copy and reconciles: server values win and are applied
-//   through the normal apply* helpers (which refresh the local cache
-//   and notify every hook). An account with no server copy yet adopts
-//   this device's current settings (one migration push), so the first
-//   device a user sets up becomes their account default.
-// - Every later change is pushed back, debounced. All write paths
-//   already funnel through applyTheme / applyUiPrefs / applyLang,
-//   which dispatch 'chiron-theme' / 'chiron-ui' / 'chiron-lang' window
-//   events after updating the cache — listening to those events means
-//   no call site had to change, and slider drags collapse into one
-//   PUT via the debounce + an identical-payload check.
-//
-// Failures are silent on purpose: with the backend unreachable the
-// local cache keeps the app fully usable, exactly like before.
+
+
 import { applyTheme, applyUiPrefs, parseUiPrefs, storedTheme, storedUiPrefs } from './ui'
 import { applyLang, storedLang } from './i18n'
 import { getServerAppearance, putServerAppearance, type ServerAppearance } from './api'
@@ -44,7 +23,7 @@ async function flushPush(): Promise<void> {
   try {
     await putServerAppearance(snap)
     if (currentUser === user) lastSentJson = j
-  } catch { /* backend unreachable: the next change retries */ }
+  } catch {  }
 }
 
 function schedulePush(): void {
@@ -61,7 +40,6 @@ function attachListeners(): void {
   window.addEventListener('chiron-lang', schedulePush)
 }
 
-/** Reconcile the local cache with the server copy for `username`. */
 export async function initAppearanceSync(username: string): Promise<void> {
   if (!username) return
   const switchingUser = currentUser !== username
@@ -73,23 +51,17 @@ export async function initAppearanceSync(username: string): Promise<void> {
   try {
     remote = await getServerAppearance()
   } catch {
-    return // offline / backend restarting: local cache rules for now
+    return
   }
-  if (currentUser !== username) return // a newer init superseded this one
-  // The user managed to change something while the fetch was in
-  // flight: their fresh local change wins and is pushed instead of
-  // being overwritten by the (older) server copy.
+  if (currentUser !== username) return
+
   if (JSON.stringify(snapshot(username)) !== before) {
     lastSentJson = ''
     void flushPush()
     return
   }
   if (remote && (remote.theme || remote.lang || remote.ui)) {
-    // The server copy may predate the 100%-cap opacity scale: run it
-    // through the same migration as the local cache, so a stored 1.0
-    // keeps looking 85% opaque instead of turning solid on every load.
-    // Only the opacity is healed — the rest of the server copy is
-    // applied verbatim.
+
     const healedOpacity = remote.ui
       ? parseUiPrefs(JSON.stringify(remote.ui)).uiOpacity
       : null
@@ -110,16 +82,14 @@ export async function initAppearanceSync(username: string): Promise<void> {
       applyingRemote = false
     }
     if (opacityChanged) {
-      // Push the healed value back so the next load reads the new
-      // scale directly instead of migrating again.
+
       lastSentJson = ''
       void flushPush()
     } else {
       lastSentJson = JSON.stringify(snapshot(username))
     }
   } else {
-    // No server copy yet: adopt this device's current settings as
-    // the account's, so other devices pick them up from here.
+
     lastSentJson = ''
     await flushPush()
   }

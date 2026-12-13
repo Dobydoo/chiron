@@ -96,7 +96,6 @@ def convert_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[str
     return system_prompt, input_items
 
 
-# GPT-5.6 introduced explicit cache breakpoints in the Responses API.
 _EXPLICIT_CACHE_MODEL = re.compile(r"^gpt-(\d+)(?:\.(\d+))?")
 
 
@@ -111,10 +110,6 @@ def supports_explicit_prompt_cache(model: str | None) -> bool:
     return (major, minor) >= (5, 6)
 
 
-# Responses allows four cache writes per request. A sliding window of the
-# last four durable user messages keeps the previous turn's newest breakpoint
-# present in the next request, so the lookup can match the cache entry it just
-# wrote instead of only the newest (still uncached) boundary.
 _EXPLICIT_CACHE_BREAKPOINTS = 4
 
 
@@ -215,9 +210,8 @@ def convert_tools(
             "description": fn.get("description") or "",
             "parameters": params if isinstance(params, dict) else {},
         }
-        # Preserve Chat Completions' optional-parameter semantics. Responses
-        # may normalize an omitted strict flag and require every field, conflicting
-        # with tools whose optional arguments must genuinely be absent.
+
+
         strict = fn.get("strict")
         item["strict"] = strict if isinstance(strict, bool) else False
         converted.append(item)

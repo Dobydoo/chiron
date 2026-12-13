@@ -143,12 +143,7 @@ EMBEDDING_PROVIDERS_REQUIRING_EMBEDDINGS_PATH = {
     "siliconflow",
 }
 
-# DashScope (Aliyun) serves text and multimodal embeddings from DIFFERENT native
-# endpoints, and the `dashscope` SDK derives the URL from the model id. A text
-# model (text-embedding-v1..v4) sent to the multimodal endpoint fails with HTTP
-# 400 "url error" (issue #660). These constants + predicate are the single
-# source of truth for which DashScope endpoint a given model uses, shared by the
-# runtime resolver (endpoint display) and the DashScope adapter (SDK routing).
+
 DASHSCOPE_MULTIMODAL_EMBEDDING_ENDPOINT = EMBEDDING_PROVIDER_DEFAULT_ENDPOINTS["aliyun"]
 DASHSCOPE_TEXT_EMBEDDING_ENDPOINT = (
     "https://dashscope.aliyuncs.com/api/v1/services/embeddings/text-embedding/text-embedding"
@@ -218,8 +213,8 @@ def normalize_embedding_endpoint_for_display(
         if path.endswith("/v1"):
             return _append_endpoint_path(trimmed, parsed, "/embeddings")
         if path.endswith(":batchEmbedContents"):
-            # The native URL embeds the model id in its path. Synchronize that
-            # segment while retaining custom gateway prefixes and query params.
+
+
             if model:
                 return _gemini_endpoint_with_model(trimmed, model)
             return trimmed

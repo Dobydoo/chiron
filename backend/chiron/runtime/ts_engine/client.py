@@ -66,11 +66,11 @@ class EngineClient:
                 str(entry),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                # stdout is private protocol; do not expose child diagnostics.
+
                 stderr=asyncio.subprocess.DEVNULL,
                 limit=_MAX_FRAME,
-                # The worker receives per-turn credentials through its pipe,
-                # never through NODE_OPTIONS or arbitrary startup hooks.
+
+
                 env={
                     key: os.environ[key]
                     for key in ("PATH", "SYSTEMROOT", "SystemRoot", "WINDIR")
@@ -97,8 +97,8 @@ class EngineClient:
             if process.returncode is None:
                 with suppress(ProcessLookupError):
                     process.terminate()
-            # A caller may start another turn as soon as it receives failure.
-            # Reap first so _ensure_started cannot reuse the exiting worker.
+
+
             await process.wait()
             for queue in tuple(self._runs.values()):
                 with suppress(asyncio.QueueFull):
@@ -131,8 +131,8 @@ class EngineClient:
         try:
             await self._send({"kind": "run", "runId": run_id, "config": config})
             while True:
-                # Scheduler decisions are local and bounded. Provider/tool/user
-                # waits happen in host.invoke below and have their own policy.
+
+
                 frame = await asyncio.wait_for(queue.get(), timeout=15)
                 if isinstance(frame, Exception):
                     raise frame
@@ -152,8 +152,8 @@ class EngineClient:
                     result = await self._invoke_host(host, frame)
                     reply.update(ok=True, result=result)
                 except Exception as exc:
-                    # Keep the original typed exception in-process. Node only
-                    # needs to know whether salvage is safe after visible output.
+
+
                     from chiron.core.capability_protocol import CapabilityPrerequisiteError
 
                     failures[call_id] = exc
@@ -210,8 +210,8 @@ class EngineClient:
         try:
             await self._send({"kind": kind, "runId": run_id, "input": payload})
             while True:
-                # Node owns provider idle deadlines; a user/tool wait may be
-                # intentionally long. Reader EOF always wakes this queue.
+
+
                 incoming = asyncio.create_task(queue.get())
                 assert self._reader is not None
                 try:
@@ -246,8 +246,8 @@ class EngineClient:
         except Exception as exc:
             if getattr(exc, "retryable", None) is False:
                 raise
-            # A failed native turn may already have visible text or committed
-            # tool effects. Never let a partner backup model replay that turn.
+
+
             from chiron.services.llm.exceptions import LLMProviderTransportError
 
             raise LLMProviderTransportError(str(exc), partial_response=True) from exc
@@ -283,9 +283,9 @@ class EngineClient:
                 await self._stop_process()
 
     async def _invoke_host(self, host: Host, frame: dict[str, Any]) -> Any:
-        # Spawn from the turn task, never from the shared reader: create_task
+
         # copies the authenticated/model/workspace context here. Racing the
-        # reader also cancels an ask_user/provider wait if the worker dies.
+
         operation = asyncio.create_task(
             host.invoke(frame["operation"], frame["input"], frame["state"])
         )
@@ -329,7 +329,7 @@ class EngineClient:
 
 def get_engine_client() -> EngineClient:
     loop = asyncio.get_running_loop()
-    # Short-lived Python SDK event loops must not leave Node children behind.
+
     for old, client in list(_clients.items()):
         if old.is_closed():
             process = client._process

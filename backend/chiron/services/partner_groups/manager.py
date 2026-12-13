@@ -180,8 +180,8 @@ class PartnerGroupManager:
     ) -> PartnerGroupConfig:
         members = self._validate_members(member_ids)
         discussion_mode_registry.get(discussion_mode)
-        # Type validation must not construct storage against a non-group path;
-        # otherwise an implementation with eager I/O can pollute every group.
+
+
         shared_memory_registry.validate(shared_memory)
         base = slugify_partner_id(name) or "group"
         group_id = base
@@ -650,8 +650,8 @@ class PartnerGroupManager:
         now = utc_now()
         invocation = invocations.transition(
             pending.invocation_id,
-            # ``approved`` is accepted for recovery after a process restart:
-            # the live task is in memory, while the durable approval is not.
+
+
             allowed={"pending", "approved"},
             status="approved",
             updated_at=now,
@@ -748,8 +748,8 @@ class PartnerGroupManager:
                 group_members=[dict(member) for member in member_snapshot.members],
                 public_context=public_context,
                 actor=get_current_user(),
-                # A follow-up may propose another exchange; every hop still
-                # requires its own explicit user approval.
+
+
                 allow_invoke_other=True,
                 on_event=forward_trace,
             )
@@ -901,7 +901,7 @@ class PartnerGroupManager:
                     }
                 )
                 raise
-            except Exception as exc:  # preserve a stable public failure frame
+            except Exception as exc:
                 await live.emit({"type": "error", "content": str(exc)[:500]})
 
         live.task = asyncio.create_task(run(), name=f"partner-group:{group_id}:{session_key}")
@@ -1175,8 +1175,8 @@ class PartnerGroupManager:
         def archive(_task: asyncio.Task) -> None:
             if self._live_turns.get(key) is not live:
                 return
-            # Cancellation can win before the coroutine executes its handler.
-            # Record a terminal frame synchronously so subscribers never hang.
+
+
             if _task.cancelled() and not live.done:
                 live._record(
                     {
@@ -1230,8 +1230,8 @@ class PartnerGroupManager:
                     snapshot.aliases[value] for value in raw_mentions if value in snapshot.aliases
                 )
             )
-            # A typo should not discard the message. When nothing resolves, the
-            # established no-mention behavior (@all) is the safest fallback.
+
+
             if not targets:
                 targets = tuple(group.member_ids)
         return MentionResolution(targets, unknown)
@@ -1322,7 +1322,7 @@ class PartnerGroupManager:
             )
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # one panel member must not cancel the rest
+        except Exception as exc:
             return GroupMessage(
                 event_id=event_id or uuid4().hex,
                 turn_id=turn_id,
@@ -1616,9 +1616,6 @@ class PartnerGroupManager:
         return color.lower() if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#6366f1"
 
 
-# This singleton owns only process-local scheduling/replay state. Durable data
-# always resolves through the request's user-scoped PathService; every live key
-# includes owner id, and every public operation revalidates group ownership.
 _manager = PartnerGroupManager()
 
 

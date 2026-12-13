@@ -29,10 +29,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from chiron.services.config import load_auth_settings
 
-# SameSite=None lets the cookie work when the browser accesses the frontend via
-# 127.0.0.1 and the backend via localhost (different origins on the same machine).
-# Browsers require Secure=True for SameSite=None, but that needs HTTPS — so in
-# local dev we fall back to SameSite=Lax and tell users to use localhost:// URLs.
+
 _SECURE = bool(load_auth_settings()["cookie_secure"])
 _SAMESITE = "none" if _SECURE else "lax"
 
@@ -109,10 +106,6 @@ PRIVATE_LOGIN_HOSTS = frozenset(
 )
 
 
-# Only a frontend proxy on an explicitly trusted peer may assert the browser
-# host. Never derive this identity from Host or X-Forwarded-* on a direct API call.
-# The frontend's incoming Host is meaningful only when its public ingress
-# rejects forged private hosts and direct access to its raw listener.
 def _trusted_proxy_ips() -> frozenset[str]:
     raw = os.environ.get("AUTH_TRUSTED_FRONTEND_PROXY_IPS", "127.0.0.1,::1")
     trusted: set[str] = set()
@@ -181,11 +174,6 @@ def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
-
-
 class LoginRequest(BaseModel):
     """Payload for the POST /login endpoint."""
 
@@ -209,10 +197,8 @@ class DeviceCredentialCreateRequest(BaseModel):
     daily_limit_minutes: int = Field(ge=5, le=1440)
 
 
-# Chiron account standard, enforced identically for registration,
-# admin-created accounts, and renames: usernames are stored lowercase
 # and may only contain letters, numbers, and underscores; passwords
-# need at least 8 characters with both letters and numbers.
+
 _USERNAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,23}$")
 
 
@@ -305,9 +291,8 @@ class SetRoleRequest(BaseModel):
     @field_validator("role")
     @classmethod
     def role_valid(cls, v: str) -> str:
-        # Validate against the same whitelist the identity store enforces so
-        # the API layer and the storage layer share a single source of truth;
-        # a hardcoded subset here would 422 roles the store itself accepts.
+
+
         from chiron.multi_user.models import VALID_ROLES
 
         if v not in VALID_ROLES:
@@ -347,8 +332,8 @@ class RenameUserRequest(BaseModel):
     @field_validator("new_username")
     @classmethod
     def new_username_valid(cls, v: str) -> str:
-        # Identical rules to registration, so an account can never be
-        # renamed into a shape registration itself would have rejected.
+
+
         return RegisterRequest.username_valid(v)
 
 
@@ -425,14 +410,9 @@ class LearnerProfileRequest(BaseModel):
     explanation_style: str | None = Field(default=None, max_length=80)
 
 
-# Markers settable through PUT /profile. Image markers ("img:<version>") are
-# managed exclusively by the upload endpoint so users cannot point their
-# avatar at a file that was never validated.
 _ICON_MARKER_RE = re.compile(r"^icon:[a-z0-9-]{1,32}:[a-z0-9-]{1,32}$")
 
-# User ids are generated as "u_<uuid hex>" (plus the "local-admin" /
-# "env-admin" sentinels); reject anything else before it reaches the
-# filesystem layer.
+
 _USER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -448,11 +428,6 @@ class UpdateProfileRequest(BaseModel):
         if v and not _ICON_MARKER_RE.match(v):
             raise ValueError("Avatar must be empty or 'icon:<name>:<color>'")
         return v
-
-
-# ---------------------------------------------------------------------------
-# Shared helper — extract token from cookie or Bearer header
-# ---------------------------------------------------------------------------
 
 
 def _bearer_token_from_header(authorization: str | None) -> str | None:
@@ -477,9 +452,7 @@ def _extract_token(authorization: str | None, dt_token: str | None) -> str | Non
     return _bearer_token_from_header(authorization) or dt_token
 
 
-# ---------------------------------------------------------------------------
 # Dependencies — reusable auth guards for other routers
-# ---------------------------------------------------------------------------
 
 
 def _install_current_user(payload: TokenPayload | None) -> _CtxToken:
@@ -609,14 +582,10 @@ def _install_request_workspace(request) -> None:
             and getattr(request, "method", "GET") not in {"GET", "HEAD", "OPTIONS"}
         ):
             raise WorkspaceError("Restore this workspace before changing its data.")
-        # Management/migration requests acquire their own exclusive lease.
+
         task_board_request = path == "/api/task-board" or path.startswith("/api/task-board/")
-        # A progress stream can outlive the work it reports: a queued indexing
-        # task that never starts keeps the SSE open indefinitely. Holding the
-        # request's shared lease for the stream's whole lifetime then answers
-        # "Workspace data is busy" to every exclusive workspace operation
-        # (move, registration update, migration) until the tab is closed, so
-        # this read-only observer opts out.
+
+
         progress_stream = path.startswith("/api/knowledge-bases/tasks/") and path.endswith(
             "/stream"
         )
@@ -735,19 +704,16 @@ _PERSONAL_PAGE_ROUTES = frozenset(
 
 _LEARNER_SETTINGS_WRITE_ROUTES = frozenset(
     {
-        # UI preferences resolve through the per-user path service into the
-        # caller's OWN workspace (interface.json) — saving theme/language is
-        # safe for learning accounts.
+
+
         ("PUT", "/api/settings/ui"),
         *_PERSONAL_PAGE_ROUTES,
-        # Per-user settings draft document. Applying a draft to the runtime
-        # catalog stays admin-gated in the endpoint itself.
+
+
         ("PUT", "/api/settings/draft"),
         ("DELETE", "/api/settings/draft"),
-        # Workspace self-management: the caller's own registrations inside
-        # their own scope directory. Data migration/export/root-migration
-        # routes under the same prefix stay denied — they move data across
-        # scopes and carry no internal admin gate.
+
+
         ("PUT", "/api/settings/workspace"),
         ("POST", "/api/settings/workspace/validate"),
         ("POST", "/api/settings/workspace/registrations"),
@@ -758,7 +724,7 @@ _LEARNER_SETTINGS_WRITE_ROUTES = frozenset(
 
 _LEARNER_VOICE_ROUTES = frozenset(
     {
-        # Chat composer: record a message, then read an answer aloud.
+
         ("POST", "/api/voice/stt"),
         ("POST", "/api/voice/tts"),
     }
@@ -781,40 +747,35 @@ def _learning_surface_for_path(
         ("/api/question", "chat"),
         ("/api/question-notebook", "chat"),
         ("/api/sessions", "chat"),
-        # Task cards are private to the learner's current content workspace.
+
         ("/api/task-board", "chat"),
         ("/api/calendar", "chat"),
-        # Mastery Path progress/topics are the learner's own per-user data;
-        # the router already scopes every record to the current account, so
-        # all methods (including progress PATCH/POST) belong to "chat".
+
+
         ("/api/mastery-paths", "chat"),
     ):
         if normalized == root or normalized.startswith(f"{root}/"):
             return surface
-    # Match the resolved route template, not just the URL prefix: this keeps
-    # admin diagnostics and engine configuration GETs out of the learner shell.
+
+
     if (
         method.upper() == "GET"
         and (normalized == "/api/knowledge-bases" or normalized.startswith("/api/knowledge-bases/"))
         and route_path in _LEARNER_KB_READ_ROUTES
     ):
         return "reading"
-    # Learner-safe settings/workspace writes, matched on the resolved route
-    # template like the KB reads above: the same URL prefixes also host
-    # admin-grade operations (catalog apply, data migration), so a plain
-    # prefix match would open too much.
+
+
     if route_path and (method.upper(), route_path) in _LEARNER_SETTINGS_WRITE_ROUTES:
         return "chat"
-    # Recording a question and reading an answer aloud run through the shared
+
     # voice router, whose module contract is "any authenticated user may call
-    # it". Both endpoints belong to the chat composer, so map them to "chat" on
-    # the resolved route template like the settings writes above: matching the
-    # /api/voice prefix would also admit the admin voice-catalog routes (#2437).
+
+
     if route_path and (method.upper(), route_path) in _LEARNER_VOICE_ROUTES:
         return "chat"
-    # Choosing the model for a chat turn is part of chat. The handler is
-    # already grant-filtered. Match this exact path only: a prefix of
-    # /api/settings would also open catalog writes on the same router (#1222).
+
+
     if method.upper() == "GET" and normalized == "/api/settings/llm-options":
         return "chat"
     return ""
@@ -822,9 +783,8 @@ def _learning_surface_for_path(
 
 def _resolved_route_path(request: Request) -> str | None:
     """Keep include-time prefixes across FastAPI's flat and lazy routers."""
-    # Lazy router inclusion retains the original route in scope["route"].
-    # Its path omits include_router prefixes; the effective context owns the
-    # full matched template. Direct routes and older releases use the route.
+
+
     fastapi_scope = request.scope.get("fastapi")
     if isinstance(fastapi_scope, dict):
         context = fastapi_scope.get("effective_route_context")
@@ -847,11 +807,11 @@ async def require_learning_surface(
 
     route_path = _resolved_route_path(request)
     # Personal presentation does not grant a learning surface. Any authenticated
-    # learner may read typography and customize these pages, including reading-only accounts.
+
     if (request.method, route_path) in _PERSONAL_PAGE_ROUTES:
         return
-    # The landing page combines independent learning surfaces (#1987). Admit
-    # any granted surface; the handler filters its readers with the same policy.
+
+
     if (
         request.method == "GET"
         and request.url.path == "/api/dashboard/learning-index"
@@ -860,8 +820,7 @@ async def require_learning_surface(
     ):
         return
 
-    # This aggregate filters each source by the current policy itself. Exact
-    # GET only: it must never open the rest of the dashboard to learners.
+
     if request.method == "GET" and request.url.path == "/api/dashboard/learning-index":
         return
 
@@ -894,9 +853,7 @@ def _local_admin_token_payload() -> TokenPayload:
     )
 
 
-# ---------------------------------------------------------------------------
 # Public endpoints (no auth required)
-# ---------------------------------------------------------------------------
 
 
 @router.get("/openai-codex/callback")
@@ -965,9 +922,8 @@ async def auth_status(
             payload.user_id,
             is_admin=payload.role == "admin",
         )
-        # Guardians may attach a policy to a standard or custom account. That
-        # policy, not the stored label, is what the runtime must enforce and
-        # what clients need to render the scoped experience.
+
+
         if learning_policy is not None and preset != "learner":
             preset = "learner"
     return AuthStatusResponse(
@@ -993,8 +949,8 @@ async def login(body: LoginRequest, request: Request, response: Response) -> dic
     _no_store(response)
 
     if POCKETBASE_ENABLED:
-        # PocketBase mode: email = username field for backwards-compat with the
-        # existing LoginRequest schema; users can pass their email as "username".
+
+
         pb_result = authenticate_pb(body.username, body.password)
         if not pb_result:
             raise HTTPException(
@@ -1012,7 +968,7 @@ async def login(body: LoginRequest, request: Request, response: Response) -> dic
             "is_admin": payload.role == "admin",
         }
 
-    # Standard JWT + bcrypt mode
+
     result = authenticate(body.username, body.password)
     if not result:
         raise HTTPException(
@@ -1106,8 +1062,8 @@ async def create_session_handoff(
         ticket_claims: dict[str, object] = {
             "nonce": secrets.token_urlsafe(24),
             "host": target_host,
-            # Rotated at code exchange; this initial upper bound cannot expire
-            # before a valid pairing code is presented.
+
+
             "exp": now + CODE_LIFETIME_SECONDS + TICKET_LIFETIME_SECONDS,
         }
         if POCKETBASE_ENABLED:
@@ -1316,8 +1272,8 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
     _no_store(response)
 
     if POCKETBASE_ENABLED:
-        # PocketBase deployments are documented as single-user. Keep registration
-        # closed and require admins to provision users in the PocketBase admin UI.
+
+
         if not is_first_user():
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1345,7 +1301,7 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
             "is_admin": False,
         }
 
-    # Standard mode — only allowed before the first admin exists.
+
     if not is_first_user():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1367,7 +1323,7 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
             user_id = str(item.get("id") or "")
             role = str(item.get("role") or "user")
             break
-    # Chiron: the first admin needs a 'library' KB too (see _create_admin_user).
+
     try:
         from chiron.api.routers.chiron_library import ensure_library_kb
 
@@ -1397,9 +1353,8 @@ async def check_is_first_user() -> dict:
     return {"is_first_user": is_first_user() if AUTH_ENABLED else False}
 
 
-# ---------------------------------------------------------------------------
 # Profile endpoints (any authenticated user, self-service)
-# ---------------------------------------------------------------------------
+
 
 _AVATAR_MAX_BYTES = 1 * 1024 * 1024
 _AVATAR_MEDIA_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
@@ -1440,8 +1395,8 @@ async def get_profile(
     current = _require_profile_identity(payload)
     info = get_user_info(current.username)
     if info is None:
-        # PocketBase-backed identities have no local record; fall back to the
-        # token claims so the profile page still renders.
+
+
         return UserInfo(
             id=current.user_id,
             username=current.username,
@@ -1464,7 +1419,7 @@ async def update_profile(
     current = _require_profile_identity(payload)
     if not set_avatar(current.username, body.avatar):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    # The marker no longer references an uploaded image, so drop the file.
+
     from chiron.multi_user.identity import delete_avatar_file
 
     if current.user_id and _USER_ID_RE.match(current.user_id):
@@ -1513,7 +1468,7 @@ async def upload_avatar(
 
     from chiron.multi_user.identity import save_avatar_file
 
-    # Bump the version embedded in the marker so clients cache-bust the URL.
+
     previous = str(info.get("avatar") or "")
     version = 1
     if previous.startswith("img:"):
@@ -1562,17 +1517,12 @@ async def get_avatar_image(
 
     media_type = _AVATAR_MEDIA_TYPES.get(target.suffix.lstrip("."), "application/octet-stream")
     headers = {
-        # Private user content; the marker version in the URL handles busting.
+
         "Cache-Control": "private, max-age=86400",
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "inline",
     }
     return FileResponse(path=str(target), media_type=media_type, headers=headers)
-
-
-# ---------------------------------------------------------------------------
-# Admin-only endpoints
-# ---------------------------------------------------------------------------
 
 
 def _require_local_password_auth() -> None:
@@ -1897,8 +1847,7 @@ def _create_admin_user(
                 detail="The learner preset could not be initialized.",
             ) from exc
 
-    # Chiron: every account needs its 'library' KB or Chat fails with
-    # "Knowledge base 'library' not found" (chat always queries it).
+
     try:
         from chiron.api.routers.chiron_library import ensure_library_kb
 
@@ -1987,7 +1936,7 @@ async def admin_import_users(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="CSV header must be exactly: username,password,preset",
         )
-    # DictReader keeps the original header spelling as dictionary keys.
+
     reader.fieldnames = expected
 
     parsed: list[tuple[int, AdminCreateUserRequest, str]] = []
@@ -2073,7 +2022,7 @@ def _delete_admin_user(username: str, current: TokenPayload | None) -> tuple[int
     if current and username == current.username:
         return 400, "You cannot delete your own account"
 
-    # Capture the id before the record disappears so the avatar file can go too.
+
     info = get_user_info(username)
 
     removed = delete_user(username)
@@ -2180,11 +2129,6 @@ async def admin_reset_password(
     return {"ok": True, "username": username}
 
 
-# ---------------------------------------------------------------------------
-# Username changes (Chiron fork addition)
-# ---------------------------------------------------------------------------
-
-
 def _rename_user_or_raise(old_username: str, new_username: str) -> dict:
     """Rename one local account, translating store outcomes into HTTP errors.
 
@@ -2216,7 +2160,7 @@ def _rename_user_or_raise(old_username: str, new_username: str) -> dict:
         ) from exc
     if record is None:
         if get_user_info(old_username) is not None and get_user(old_username) is None:
-            # Visible in the user list but absent from the store file: the
+
             # auth.json bootstrap admin, whose name is configuration, not data.
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -2269,8 +2213,8 @@ async def admin_rename_user(
     """
     info = _rename_user_or_raise(username, body.new_username)
     if current and username == current.username and body.new_username != username:
-        # Renaming yourself: refresh your own cookie so the admin
-        # self-guards (which compare against the token username) stay exact.
+
+
         _refresh_session_cookie(response, current, body.new_username)
     log_admin_action(
         "user_rename",
@@ -2313,11 +2257,6 @@ async def rename_own_username(
     )
     logger.info("User '%s' renamed themselves to '%s'", current.username, body.new_username)
     return UserInfo(**info)
-
-
-# ---------------------------------------------------------------------------
-# Display names (Chiron fork addition)
-# ---------------------------------------------------------------------------
 
 
 def _set_display_name_or_raise(username: str, display_name: str) -> dict:

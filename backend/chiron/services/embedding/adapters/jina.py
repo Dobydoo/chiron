@@ -14,9 +14,8 @@ logger = logging.getLogger(__name__)
 
 
 class JinaEmbeddingAdapter(BaseEmbeddingAdapter):
-    # Jina ignores `input_type` unless explicitly opted in. Enabling it changes
-    # vectors for both documents and queries, so the embedding signature must
-    # distinguish pre-role Jina indexes.
+
+
     SUPPORTS_INPUT_TYPE = True
 
     MODELS_INFO = {
@@ -70,9 +69,7 @@ class JinaEmbeddingAdapter(BaseEmbeddingAdapter):
         }
         headers.update({str(k): str(v) for k, v in self.extra_headers.items()})
 
-        # Jina v4 accepts mixed `["text", "https://image.url", "data:..."]`
-        # arrays in `input`; v3 is text-only. Treat `contents` as advisory:
-        # if set, flatten each {"text"|"image"|"video": value} to its value.
+
         if request.contents:
             if not self._supports_multimodal(request.model or self.model):
                 raise ValueError(
@@ -90,10 +87,7 @@ class JinaEmbeddingAdapter(BaseEmbeddingAdapter):
             "model": request.model or self.model,
         }
 
-        # `dimensions` opt-in: tri-state send_dimensions wins; otherwise only
-        # send when the configured model is in MODELS_INFO and exposes a
-        # supported list (Matryoshka). Avoids HTTP 400 on models that reject
-        # the param.
+
         dim_value = request.dimensions or self.dimensions
         if dim_value and self._should_send_dimensions(request.model or self.model, dim_value):
             payload["dimensions"] = dim_value

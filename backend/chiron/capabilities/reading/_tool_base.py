@@ -15,7 +15,7 @@ from chiron.tools.prompting import load_prompt_hints
 
 logger = logging.getLogger(__name__)
 
-# Private, server-injected kwarg carrying the open material.
+
 MATERIAL_KWARG = "_material_id"
 WORKSPACE_KWARG = "_reading_workspace_id"
 BINDING_KWARG = "_reading_binding"
@@ -41,9 +41,8 @@ class _ReadingToolBase(BaseTool):
 
     @staticmethod
     def _store():
-        # Imported inside the call: ``reading.store`` reaches the path service,
-        # which reaches the runtime and the tool registry — importing it at
-        # module scope would close that cycle through the builtin registry.
+
+
         from chiron.reading import ReadingStore
 
         return ReadingStore()

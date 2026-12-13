@@ -418,12 +418,8 @@ def _build_options(
     env_kwargs = {"env": {_CODEBUDDY_API_KEY_ENV: api_key}} if api_key else {}
     reasoning_kwargs = _reasoning_options(reasoning_effort)
     tool_kwargs = _build_tool_options(sdk, tools)
-    # The turn limit and the permission mode ARE the sandbox — they keep the
-    # agent from acting on its own beyond the single turn we asked for. The SDK
-    # spells them snake_case or camelCase depending on version, so both are
-    # tried; but a build that accepts neither is a build whose restrictions we
-    # cannot express, and running unrestricted is not the safe fallback. Every
-    # candidate therefore carries them, and exhausting the list raises.
+
+
     candidates: list[dict[str, Any]] = []
     for guard in (
         {"max_turns": 1, "permission_mode": "plan"},
@@ -601,12 +597,8 @@ async def fetch_codebuddy_models(api_key: str | None = None) -> list[str]:
     ]
     process_kwargs: dict[str, Any] = {}
     if os.name == "nt":
-        # Windows launches a .cmd shim through cmd.exe on its own. Wrapping the
-        # line in "cmd.exe /d /s /c" quoted it twice, so a CLI path with a space
-        # (C:\Users\John Smith\AppData\Roaming\npm\codebuddy.cmd) reached cmd.exe
-        # as \"...\" and was "not recognized as an internal or external command".
-        # Windows-only constants; the stubs omit them off-Windows, and mypy
-        # cannot narrow on os.name the way it narrows on sys.platform.
+
+
         process_kwargs["creationflags"] = (
             subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
             | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]

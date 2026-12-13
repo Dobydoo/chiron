@@ -131,7 +131,6 @@ class AsyncTaskVideogenAdapter(BaseVideogenAdapter):
                 await self._notify(progress, f"Still rendering video… (status: {status or '…'})")
             await asyncio.sleep(config.poll_interval)
 
-    # --- provider-specific shaping -------------------------------------------
 
     @staticmethod
     def _submit_path() -> str:

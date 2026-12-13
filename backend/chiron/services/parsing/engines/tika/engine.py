@@ -27,14 +27,13 @@ class TikaParser:
         return resolve_tika_config()
 
     def supported_formats(self) -> frozenset[str]:
-        # Tika content-sniffs more than a thousand formats and deployments may
-        # add custom parsers. Empty means “delegate support detection to the
-        # engine” in the Parser protocol, avoiding a stale Chiron whitelist.
+
+
         return frozenset()
 
     def signature(self, config: TikaConfig) -> ParserSignature:
-        # Include the server compatibility floor so caches created by the old
-        # plain-text Tika path are not reused after the Tika 4 Markdown switch.
+
+
         return ParserSignature.build("tika", f"remote-{MIN_TIKA_VERSION}:{config.server_url}", {})
 
     def is_ready(self, config: TikaConfig) -> ReadinessReport:

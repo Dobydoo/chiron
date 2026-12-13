@@ -307,8 +307,8 @@ class CalendarStore:
                             **changes,
                         },
                     )
-                    # Existing exceptions stay attached to their original instances when
-                    # only descriptive fields change. A reschedule intentionally resets them.
+
+
                     reset = any(k in changes for k in ("start", "all_day", "tzid", "rrule"))
                     later = [
                         r
@@ -330,7 +330,7 @@ class CalendarStore:
                     master.exdates = [x for x in master.exdates if x < key]
                     self._patch(db, master, {"rrule": truncate_before(rule, key)})
                 else:
-                    # Dragging an occurrence shifts the series in its own wall clock.
+
                     if key and ("start" in changes or "end" in changes):
                         instance = rule.instance(rule.at_key(key), zone(master.tzid))
                         changes.setdefault("start", instance.start)
@@ -355,7 +355,7 @@ class CalendarStore:
                             target = parse_instant(changes["start"]).astimezone(tz)
                             origin = parse_instant(key).astimezone(tz)
                             delta = target.replace(tzinfo=None) - origin.replace(tzinfo=None)
-                            # timedelta.days floors negative sub-day shifts to -1.
+
                             day_delta = (target.date() - origin.date()).days
                             duration = parse_instant(
                                 changes.get("end", master.end)

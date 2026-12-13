@@ -38,9 +38,7 @@ PROVIDER = "lightrag"
 ADAPTER_SCHEMA = 2
 PUBLISHED_STATE = "published"
 
-# Glob patterns LightRAG writes once it has actually built chunk/vector data.
-# A graphml file alone is not enough: LightRAG creates an empty graph at startup
-# before any document is successfully processed.
+
 _OUTPUT_GLOBS = ("vdb_*.json", "kv_store_text_chunks.json")
 _DOC_STATUS_FILENAME = "kv_store_doc_status.json"
 _SUCCESS_STATUSES = {"processed", "completed", "done", "success", "indexed"}

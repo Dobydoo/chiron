@@ -27,8 +27,7 @@ from chiron.agents.loop.pipeline import (
     _read_int,
 )
 
-#: Chat's optional-tool whitelist. Every loop shares it: a mode never silently
-#: removes a tool the user turned on for themselves.
+
 CHAT_OPTIONAL_TOOLS = LOOP_OPTIONAL_TOOLS
 CHAT_EXCLUDED_TOOLS = LOOP_EXCLUDED_TOOLS
 

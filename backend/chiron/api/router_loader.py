@@ -51,7 +51,7 @@ class DeferredRouter(BaseRoute):
                 route = WebSocketRoute(path, _unreachable, name=pattern["name"])
             else:
                 route = Route(path, _unreachable, methods=pattern["methods"], name=pattern["name"])
-                # Starlette implicitly adds HEAD; FastAPI APIRoute does not.
+
                 route.methods = set(pattern["methods"])
             self.patterns.append(route)
 
@@ -60,8 +60,8 @@ class DeferredRouter(BaseRoute):
             module, attribute = self.reference.split(":", 1)
             router = APIRouter(redirect_slashes=False, dependency_overrides_provider=self.app)
             router.include_router(getattr(import_module(module), attribute), **self.options)
-            # Publish only a fully constructed router. There is no await during
-            # initialization, so concurrent requests cannot observe half a load.
+
+
             self.loaded = router
         return self.loaded
 

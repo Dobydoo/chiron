@@ -19,7 +19,7 @@ from ..base import BaseSearchProvider
 from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
-# Narrow the corpus; `research` and `pdf` are the useful ones for study material.
+
 _CATEGORIES = ("github", "research", "pdf", "developer")
 
 
@@ -68,8 +68,8 @@ class FirecrawlProvider(BaseSearchProvider):
             "query": query,
             "limit": max(1, min(int(max_results), 100)),
             "sources": [{"type": "web"}],
-            # The API's own timeout is milliseconds and bounded at 300s; keep it
-            # just under the transport timeout so it fails on their side first.
+
+
             "timeout": max(1000, min(int(timeout) * 1000 - 1000, 300000)),
         }
         if categories:

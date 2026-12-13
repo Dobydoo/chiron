@@ -29,7 +29,7 @@ import httpx
 from chiron.services.web_source.markdown import strip_leading_snapshot_provenance
 from chiron.services.web_source.robots import CrawlAccess
 
-# Reuse the SSRF guard and HTML extraction from web_fetch
+
 from chiron.tools.web_fetch import (
     DEFAULT_MAX_CHARS,
     DEFAULT_TIMEOUT_S,
@@ -69,17 +69,15 @@ class CrawlResult:
 
     pages: list[CrawledPage] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
-    # Site-wide navigation extracted from sidebar elements.
+
     navigation_links: list[dict] = field(default_factory=list)
-    # How navigation was obtained: "original", "inferred", or "" (none).
+
     navigation_kind: str = ""
 
     @property
     def ok(self) -> bool:
         return len(self.pages) > 0
 
-
-# ── link extraction ──────────────────────────────────────────────────
 
 _HREF_RE = re.compile(
     r'<a\s+[^>]*href=["\']([^"\']+)["\']',
@@ -104,7 +102,7 @@ def _normalise_link(base: str, href: str) -> str | None:
     lower = href.lower()
     if lower.startswith(("javascript:", "mailto:", "tel:", "data:", "blob:")):
         return None
-    # Defragment
+
     href, _frag = urldefrag(href)
     if not href:
         return None
@@ -122,7 +120,7 @@ def _is_internal(url: str, base_host: str, base_path_prefix: str) -> bool:
         return False
     path = parsed.path.rstrip("/") or "/"
     prefix = base_path_prefix.rstrip("/") or "/"
-    # Root prefix: every path on the host is internal.
+
     if prefix == "/":
         return True
     return path == prefix or path.startswith(prefix + "/")
@@ -146,9 +144,8 @@ def _to_filename(url: str, base_path_prefix: str) -> str:
     if not path:
         filename = "index"
     else:
-        # Decode one URL component at a time, then quote it back into one
-        # filesystem-safe component. Encoded slashes and dot segments must
-        # never turn into traversal below the KB's ``raw/`` directory.
+
+
         segments: list[str] = []
         for raw_segment in path.split("/"):
             if not raw_segment:
@@ -160,8 +157,7 @@ def _to_filename(url: str, base_path_prefix: str) -> str:
             segments.append(safe or "segment")
         filename = "/".join(segments) or "index"
 
-    # Query-backed documentation routes may share a path while rendering
-    # different pages. Keep them distinct without exposing raw query data.
+
     if parsed.query:
         filename += f"-q-{hashlib.sha256(parsed.query.encode()).hexdigest()[:10]}"
     return filename + ".md"
@@ -185,7 +181,6 @@ def _contained_path(root: Path, relative: str) -> Path | None:
     return candidate
 
 
-# Status codes worth retrying (transient server/infrastructure issues).
 _RETRY_STATUS = {429, 500, 502, 503, 504}
 _MAX_RETRIES = 2
 
@@ -210,9 +205,8 @@ async def _fetch_page(
         if parsed.scheme.lower() not in ("http", "https") or not host:
             logger.warning("Crawl: redirect to invalid URL %s blocked", current_url)
             return None
-        # Validate every redirect hop before sending its request. Automatic
-        # redirects followed by a final-host check have already contacted a
-        # private target by the time they can be rejected.
+
+
         if _is_disallowed_host(host):
             logger.warning("Crawl: request to disallowed host %s blocked", host)
             return None
@@ -315,7 +309,7 @@ async def _process_page(
         title, body = _extract_readable(html)
     content_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
 
-    # Extract sidebar navigation from shallow pages (cheap, most complete there).
+
     nav = extract_navigation(html, final_url) if depth <= 1 else []
 
     page_headings = extract_headings(body)
@@ -362,7 +356,7 @@ async def crawl_docs_site(
     """
     result = CrawlResult()
 
-    # Validate base URL
+
     try:
         max_depth = int(max_depth)
         max_pages = int(max_pages)
@@ -387,14 +381,10 @@ async def crawl_docs_site(
         result.errors.append(f"Disallowed host: {base_host}")
         return result
 
-    # Scope the crawl to the seed's directory so sibling pages count as
-    # internal: /intro/home seeds /intro/*, a root URL seeds the whole host.
-    # Pure URL-path rules (not pathlib) — Path("/intro/").parent is "/", which
-    # would silently widen a section seed to the entire host, and WindowsPath
-    # renders separators as "\", breaking the prefix entirely.
+
     raw_path = parsed.path or "/"
     if raw_path.endswith("/"):
-        # Directory index (or root): the directory itself is the scope.
+
         base_path_prefix = raw_path
     else:
         base_path_prefix = raw_path.rsplit("/", 1)[0] or "/"
@@ -422,7 +412,7 @@ async def crawl_docs_site(
             result.errors.append("robots.txt disallows the configured URL")
             return result
         while queue and len(visited) < max_pages:
-            # Dequeue a batch of URLs to process concurrently.
+
             batch: list[tuple[str, int]] = []
             while queue and len(batch) < concurrency and len(visited) < max_pages:
                 url, depth = queue.popleft()
@@ -433,7 +423,7 @@ async def crawl_docs_site(
             if not batch:
                 continue
 
-            # Fetch and process all pages in the batch concurrently.
+
             tasks = [
                 _process_page(
                     url,
@@ -453,26 +443,25 @@ async def crawl_docs_site(
                 if isinstance(outcome, BaseException) or outcome is None:
                     continue
 
-                # Track redirect target in visited set.
+
                 final_url = outcome["final_url"]
                 if final_url:
                     visited.add(final_url)
 
                 result.pages.append(outcome["page"])
 
-                # Update navigation (keep the result with the most links).
+
                 nav = outcome.get("nav", [])
                 if nav and len(nav) > len(result.navigation_links):
                     result.navigation_links = nav
                     result.navigation_kind = "original"
 
-                # Enqueue discovered links.
+
                 for link in outcome["links"]:
                     if link not in visited:
                         queue.append((link, outcome["depth"] + 1))
 
-    # If no sidebar navigation was found, infer a simple hierarchy from
-    # the URL paths of all crawled pages.
+
     if not result.navigation_links and result.pages:
         result.navigation_links = _infer_navigation(result.pages, base_url)
         result.navigation_kind = "inferred" if result.navigation_links else ""
@@ -510,7 +499,7 @@ def _infer_navigation(pages: list[CrawledPage], base_url: str) -> list[dict]:
         seen.add(path)
 
         segments = [s for s in path.split("/") if s]
-        # Depth: index page = 0, /docs/ = 1, /docs/intro = 2, etc.
+
         depth = len(segments)
 
         title = page.title or segments[-1] if segments else "Home"
@@ -524,9 +513,6 @@ def _infer_navigation(pages: list[CrawledPage], base_url: str) -> list[dict]:
         )
 
     return result
-
-
-# ── shared crawl-diff-write pipeline ─────────────────────────────────
 
 
 @dataclass
@@ -588,7 +574,7 @@ async def crawl_and_diff(
     old_hashes: dict[str, str] = source.get("page_hashes", {})
     base_path_prefix = urlparse(url).path or "/"
 
-    # 1. Crawl
+
     try:
         result = await crawl_docs_site(url, max_depth=depth, max_pages=pages)
     except Exception as exc:
@@ -601,7 +587,7 @@ async def crawl_and_diff(
             msg += ": " + "; ".join(result.errors)
         return CrawlDiff(ok=False, error=msg, url=url)
 
-    # 2. Build current page set
+
     current: dict[str, str] = {}
     page_contents: dict[str, str] = {}
     page_urls: dict[str, str] = {}
@@ -614,7 +600,7 @@ async def crawl_and_diff(
         page_urls[fname] = page.url
         page_files.append(fname)
 
-    # 3. Compute changes
+
     added: list[str] = []
     updated: list[str] = []
     unchanged: list[str] = []
@@ -631,15 +617,15 @@ async def crawl_and_diff(
             if target is not None and target.is_file():
                 unchanged.append(fname)
             else:
-                # Metadata can outlive a manually removed/corrupt raw file.
-                # Re-stage it even though the remote content hash is stable.
+
+
                 updated.append(fname)
 
     for fname in old_hashes:
         if fname not in current:
             removed.append(fname)
 
-    # 4. Write new/changed pages
+
     changed_paths: list[str] = []
     for fname in added + updated:
         content = page_contents.get(fname, "")
@@ -651,15 +637,14 @@ async def crawl_and_diff(
         dest.write_text(full_content, encoding="utf-8")
         changed_paths.append(str(dest))
 
-    # 5. Build navigation manifest. Deletions are deliberately left to the
-    # caller, which must purge both the raw file and the retrieval index.
+
     nav_manifest = build_navigation_manifest(
         result.navigation_links,
         result.navigation_kind,
         page_urls,
     )
 
-    # 6. Detect bilingual page pairings across discovered pages
+
     from chiron.services.web_source.bilingual import detect_bilingual_pairings
 
     page_file_map = {page.url: fname for page, fname in zip(result.pages, page_files)}

@@ -43,8 +43,8 @@ _VALID_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
 _ACTIVE_TURN_STATUSES = frozenset({"queued", "running", "waiting_input"})
 _TERMINAL_TURN_STATUSES = frozenset({"completed", "failed", "cancelled"})
 _ALL_TURN_STATUSES = _ACTIVE_TURN_STATUSES | _TERMINAL_TURN_STATUSES
-# The deployed PocketBase messages collection has no parent column. Keep the
-# link inside its JSON metadata until the collection schema can be upgraded.
+
+
 _PARENT_MESSAGE_METADATA_KEY = "_parent_message_id"
 _SUMMARY_CURSOR_PREFERENCE_KEY = "_summary_message_id"
 
@@ -174,13 +174,8 @@ class PocketBaseSessionStore:
     def __init__(self) -> None:
         self._closed = False
         self.store_scope: StoreScope | None = None
-        # Preference writes are read-merge-write over one JSON field. PB has no
-        # compare-and-set, so serialize them inside this process (per
-        # user+session). The lock is a threading lock held inside the worker
-        # thread: unlike asyncio.Lock it also serializes two event loops that
-        # share this store, which is how concurrent backfill/turn/detach used
-        # to lose one another's JSON document. Multi-instance deployments
-        # still need a single writer for the legacy backfill.
+
+
         self._prefs_locks: dict[tuple[str, str], threading.Lock] = {}
         self._prefs_locks_guard = threading.Lock()
         from chiron.services.workspace.context import get_workspace_scope
@@ -201,9 +196,6 @@ class PocketBaseSessionStore:
         """Prevent lifecycle owners from retaining an already-closed store."""
         self._closed = True
 
-    # ------------------------------------------------------------------
-    # Sessions
-    # ------------------------------------------------------------------
 
     @_captured_store_context
     async def migrate_workspace_preferences(self) -> int:
@@ -353,9 +345,8 @@ class PocketBaseSessionStore:
             "compressed_summary": getattr(record, "compressed_summary", "") or "",
             "summary_up_to_msg_id": summary_cursor
             or int(getattr(record, "summary_up_to_msg_id", 0) or 0),
-            # PocketBase has no local schema-upgrade hook. Normalize at the
-            # repository boundary so old remote rows immediately satisfy the
-            # same API contract; their next preference write persists it.
+
+
             "preferences": upgrade_workspace_preferences(preferences),
             "capability": getattr(record, "capability", "") or "",
             "status": getattr(record, "status", "idle") or "idle",
@@ -479,7 +470,7 @@ class PocketBaseSessionStore:
             record = _find_session_record(_pb(), sid, uid)
             if record is None:
                 return False
-            # These collections use logical session IDs, not cascading relations.
+
             for name in ("turn_events", "turns", "messages"):
                 collection = _pb().collection(name)
                 for child in collection.get_full_list(
@@ -627,13 +618,8 @@ class PocketBaseSessionStore:
 
         try:
             result = await asyncio.to_thread(_list)
-            # Reading conversations are listed like any other: the sidebar
-            # groups them under their collection and a click returns to the
-            # reader. See the note on ``_WHERE_NATIVE`` in the SQLite store.
-            #
-            # The filter above excludes soft-deleted rows on real PocketBase
-            # servers; this is a defensive re-check for servers/mocks where
-            # boolean filter comparisons behave unexpectedly.
+
+
             return [
                 self._session_record_to_dict(r)
                 for r in result
@@ -811,8 +797,8 @@ class PocketBaseSessionStore:
                 return False
             preferences = _json_loads(getattr(record, "preferences_json", None), {})
             preferences = dict(preferences) if isinstance(preferences, dict) else {}
-            # The existing server field is numeric. Keep native record IDs in
-            # its JSON preferences field, hidden at the repository boundary.
+
+
             if isinstance(up_to_msg_id, str):
                 preferences[_SUMMARY_CURSOR_PREFERENCE_KEY] = up_to_msg_id
             else:
@@ -844,8 +830,8 @@ class PocketBaseSessionStore:
         lock = self._prefs_lock(sid, uid)
 
         def _write() -> bool:
-            # The lock spans the read and the write, and lives in this worker
-            # thread, so it serializes callers from different event loops too.
+
+
             with lock:
                 return self._merge_session_preferences_sync(sid, preferences, uid=uid, touch=touch)
 
@@ -918,16 +904,6 @@ class PocketBaseSessionStore:
         session["active_turns"] = await self.list_active_turns(session_id)
         return session
 
-    # ------------------------------------------------------------------
-    # Messages
-    # ------------------------------------------------------------------
-    # Messages/turns/turn_events are keyed by ``session_id`` and are reached
-    # from the API only through a session lookup that is already user-scoped
-    # (``get_session_with_messages`` returns ``None`` for another user's
-    # session before any message is fetched, and ``create_turn`` rejects a
-    # session the caller doesn't own). Internal callers always operate on the
-    # current user's own session, so these rows don't carry a separate
-    # ``user_id`` filter — the session boundary above is the access gate.
 
     @_captured_store_context
     async def add_message(
@@ -965,17 +941,14 @@ class PocketBaseSessionStore:
             session_record = _find_session_record(_pb(), sid, uid)
             if session_record is not None:
                 _pb().collection("sessions").update(session_record.id, {"session_updated_at": now})
-            # Title generation is owned by the turn runtime (LLM-driven
-            # after the first user+assistant pair). Until that runs the
-            # session keeps the ``New conversation`` sentinel.
+
+
             return record
 
         try:
             record = await asyncio.to_thread(_add)
-            # Return the real PocketBase record id — the same id
-            # ``get_messages`` serves — so callers (e.g. the DONE-event
-            # reconcile metadata) hand the frontend ids that match what a
-            # later session fetch would return.
+
+
             return str(getattr(record, "id", "") or "")
         except Exception as exc:
             logger.warning(f"add_message failed: {exc}")
@@ -993,10 +966,8 @@ class PocketBaseSessionStore:
             if not sid or sid == session_id:
                 continue
             with self._prefs_lock(sid, uid):
-                # Re-read under the same lock used by preference writes; a
-                # thread moved while the list was loading must keep its anchor.
-                # Recycled threads can be restored later and need the same
-                # detach as active threads when their source is removed.
+
+
                 current = _find_session_record(_pb(), sid, uid)
                 if current is None:
                     continue
@@ -1024,8 +995,8 @@ class PocketBaseSessionStore:
             row = _pb().collection("messages").get_one(_validate_id(str(message_id)))
             if _find_session_record(_pb(), str(row.session_id), _current_user_id()) is None:
                 return False
-            # Detach before deletion: failed preference writes must not leave
-            # a deleted message as the only way to reach its tutor threads.
+
+
             self._detach_message_threads_sync(
                 str(row.session_id), str(message_id), _current_user_id()
             )
@@ -1073,7 +1044,7 @@ class PocketBaseSessionStore:
             filter_str += f' && role="{role}"'
 
         def _get():
-            # get_full_list fetches every page, even with perPage=1.
+
             page = (
                 _pb()
                 .collection("messages")
@@ -1135,11 +1106,8 @@ class PocketBaseSessionStore:
         preview, omitted = compact_trace_preview(events)
         total = self._page_total(page)
         last_seq = int(getattr(rows[-1], "seq", 0) or 0) if rows else 0
-        # The preview is the *tail* of the stream, so its first row is not
-        # where the turn began. One extra single-row read gets the real start,
-        # without which a turn that thought for a while and then answered in
-        # one burst reports a span of zero. See ``_trace_bounds`` in the
-        # SQLite store for the same reasoning.
+
+
         started_at = ended_at = None
         if rows:
             ended_at = _to_float(getattr(rows[-1], "event_timestamp", None))
@@ -1169,7 +1137,7 @@ class PocketBaseSessionStore:
     async def usage_records(self, start_at: float, end_at: float) -> list[dict[str, Any]]:
         from .usage_statistics import summaries_from_events
 
-        # PB uses an admin client: derive every message/turn scope from owned sessions.
+
         owner = _current_user_id()
 
         def read() -> list[dict[str, Any]]:
@@ -1331,8 +1299,8 @@ class PocketBaseSessionStore:
     async def get_messages_for_context(
         self, session_id: str, leaf_message_id: int | None = None
     ) -> list[dict[str, Any]]:
-        # leaf_message_id (branch-aware context) is not supported on PocketBase
-        # yet; fall back to the linear, append-only view.
+
+
         _ = leaf_message_id
         messages = await self.get_messages(session_id)
         return [
@@ -1366,9 +1334,6 @@ class PocketBaseSessionStore:
             message["parent_message_id"] = parent_message_id
         return message
 
-    # ------------------------------------------------------------------
-    # Turns
-    # ------------------------------------------------------------------
 
     @_captured_store_context
     async def begin_turn(
@@ -1388,10 +1353,10 @@ class PocketBaseSessionStore:
         )
 
         def _create():
-            # Guard: ensure the session exists AND belongs to the current user.
+
             if _find_session_record(_pb(), sid, uid) is None:
                 raise ValueError(f"Session not found: {sid}")
-            # Guard: no duplicate active turns
+
             session_turns = (
                 _pb()
                 .collection("turns")
@@ -1754,9 +1719,6 @@ class PocketBaseSessionStore:
 
         return await asyncio.to_thread(_get)
 
-    # ------------------------------------------------------------------
-    # Turn events — synchronously durable before terminal transition
-    # ------------------------------------------------------------------
 
     @_captured_store_context
     async def append_turn_event(self, turn_id: str, event: dict[str, Any]) -> dict[str, Any]:

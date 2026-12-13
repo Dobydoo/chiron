@@ -106,15 +106,10 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "deep_research"
 
-# Per-block research uses the same shared composition policy as chat
-# (``compose_enabled_tools``), then narrows the result to tools that can
-# produce evidence for a block-level research summary.
+
 RESEARCH_OPTIONAL_TOOLS: list[str] = default_optional_tools()
 
-# Read-only Obsidian tools a research block may use when the selected KB is a
-# connected Obsidian vault. Write tools stay out of research blocks — the
-# block loop only retrieves evidence, never mutates the vault. The vault root
-# is injected server-side as ``_vault_path`` (see ``_augment_tool_kwargs``).
+
 RESEARCH_OBSIDIAN_READ_TOOLS: tuple[str, ...] = (
     "obsidian_search",
     "obsidian_read",
@@ -137,9 +132,7 @@ RESEARCH_BLOCK_TOOL_ALLOWLIST: frozenset[str] = frozenset(
     }
 )
 
-# ---------------------------------------------------------------------------
-# Label vocabulary
-# ---------------------------------------------------------------------------
+
 LABEL_THINK = "THINK"
 LABEL_TOOL = "TOOL"
 LABEL_APPEND = "APPEND"
@@ -149,8 +142,7 @@ LABEL_INTRO = "INTRO"
 LABEL_SECTION = "SECTION"
 LABEL_CONCLUSION = "CONCLUSION"
 
-# Rephrase loop: agent talks to the user through ``ask_user`` and then
-# FINISHes with a refined topic statement.
+
 _PROTOCOL_REPHRASE = LabelProtocol(
     allowed=(LABEL_THINK, LABEL_TOOL, LABEL_FINISH),
     terminal=frozenset({LABEL_FINISH}),
@@ -159,7 +151,7 @@ _PROTOCOL_REPHRASE = LabelProtocol(
     tool_label=LABEL_TOOL,
 )
 
-# Decompose: one-shot ``OUTLINE`` payload (JSON list of sub-topics).
+
 _PROTOCOL_DECOMPOSE = LabelProtocol(
     allowed=(LABEL_OUTLINE,),
     terminal=frozenset({LABEL_OUTLINE}),
@@ -168,9 +160,7 @@ _PROTOCOL_DECOMPOSE = LabelProtocol(
     tool_label=None,
 )
 
-# Per-block research: the headline agentic loop. ``APPEND`` is the
-# intermediate label that extends the dynamic queue (handled by the
-# host's ``on_intermediate`` hook).
+
 _PROTOCOL_BLOCK = LabelProtocol(
     allowed=(LABEL_THINK, LABEL_TOOL, LABEL_APPEND, LABEL_FINISH),
     terminal=frozenset({LABEL_FINISH}),
@@ -179,9 +169,7 @@ _PROTOCOL_BLOCK = LabelProtocol(
     tool_label=LABEL_TOOL,
 )
 
-# Reporting sub-phases — each is one labeled step with one terminal
-# label. Distinct names so the LLM and the trace UI both recognise
-# which phase the call belongs to.
+
 _PROTOCOL_REPORT_OUTLINE = LabelProtocol(
     allowed=(LABEL_OUTLINE,),
     terminal=frozenset({LABEL_OUTLINE}),
@@ -218,8 +206,7 @@ _PROTOCOL_ANSWER_NOW = LabelProtocol(
     tool_label=None,
 )
 
-# Note Agent — single ``FINISH`` labeled step that compresses a raw tool
-# result into a short dense summary for the citation sidecar.
+
 _PROTOCOL_NOTE = LabelProtocol(
     allowed=(LABEL_FINISH,),
     terminal=frozenset({LABEL_FINISH}),
@@ -228,9 +215,7 @@ _PROTOCOL_NOTE = LabelProtocol(
     tool_label=None,
 )
 
-# Tools whose results get summarised + recorded in the citation manager.
-# Any tool whose results carry source documents / external evidence
-# should be added here.
+
 CITABLE_TOOLS: frozenset[str] = frozenset(
     {
         "rag",
@@ -246,32 +231,21 @@ def _is_citable_tool(name: str) -> bool:
     return name in CITABLE_TOOLS or name.startswith(("pageindex_cloud_", "pageindex_oss_"))
 
 
-# Token budget for the note summarization sidecar.
-# How much of the raw tool output we feed into the note summarizer.
 NOTE_RAW_INPUT_TRUNCATE_CHARS = 8000
 
-# ---------------------------------------------------------------------------
-# Defaults — preserved from the legacy presets so refactor is config-stable.
-# ---------------------------------------------------------------------------
+
 DEFAULT_REPHRASE_MAX_ITERATIONS = (
-    8  # Inner loop iter cap; ask_user round cap is enforced separately.
+    8
 )
 DEFAULT_REPHRASE_MAX_ROUNDS = 3
 DEFAULT_REPHRASE_MAX_QUESTIONS_PER_ROUND = 3
-# Per-stage token budgets moved to agents.yaml — see
-# ``DEFAULT_RESEARCH_PARAMS`` in services.config.loader. agents.yaml owns
-# every LLM budget; this module keeps only runtime behaviour (iteration
-# caps, tool policy), which is main.yaml's half of the split.
+
+
 DEFAULT_BLOCK_MAX_ITERATIONS = 5
 DEFAULT_REPORT_STEP_MAX_ATTEMPTS = 3
 DEFAULT_INITIAL_SUBTOPICS = 5
 DEFAULT_MAX_PARALLEL_TOPICS = 3
 DEFAULT_QUEUE_MAX_LENGTH = 8
-
-
-# ---------------------------------------------------------------------------
-# Data shapes
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -287,7 +261,7 @@ class ResearchedBlock:
     """A finished topic block ready for reporting."""
 
     block: TopicBlock
-    knowledge: str  # accumulated FINISH text from the block's agentic loop
+    knowledge: str
 
 
 @dataclass(frozen=True)
@@ -296,8 +270,8 @@ class ReportSectionPlan:
 
     id: str
     title: str
-    intent: str  # what this section should cover
-    block_ids: tuple[str, ...]  # which TopicBlocks supply evidence
+    intent: str
+    block_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -308,11 +282,6 @@ class ReportOutline:
 
 class IncompleteReportError(RuntimeError):
     """A report stopped after some parts may already have reached the reader."""
-
-
-# ---------------------------------------------------------------------------
-# ResearchPipeline
-# ---------------------------------------------------------------------------
 
 
 def _outline_payload_is_usable(payload: Any) -> bool:
@@ -360,10 +329,7 @@ class ResearchPipeline:
         self.enabled_tools = list(enabled_tools or [])
         self.runtime_config: dict[str, Any] = dict(runtime_config or {})
 
-        # Resolve whether the attached KB is a connected Obsidian vault. The
-        # metadata comes from the access-controlled resolver (never the model),
-        # and the resolution is a pure read with no RAG usage audit. Unresolvable
-        # references / ordinary KBs behave exactly as before (``rag``-style KB).
+
         self._is_obsidian_kb = False
         self._vault_path: str | None = None
         if self.kb_name:
@@ -383,10 +349,7 @@ class ResearchPipeline:
                     self.kb_name,
                 )
 
-        # Read structured policy sub-dicts produced by
-        # :func:`build_research_runtime_config`. All keys are best-effort —
-        # missing values fall back to module-level defaults so the pipeline
-        # also runs against a minimal direct-instantiation in unit tests.
+
         researching = (
             self.runtime_config.get("researching")
             if isinstance(self.runtime_config.get("researching"), dict)
@@ -431,15 +394,8 @@ class ResearchPipeline:
             key="max_iterations",
             default=DEFAULT_BLOCK_MAX_ITERATIONS,
         )
-        # A ceiling on a stalled provider, not a service-level objective. A
-        # research tool is not quick by nature: one ``rag`` call against a
-        # LightRAG or GraphRAG index makes its own LLM calls before it returns
-        # anything, and a search-then-fetch chain waits on someone else's site.
-        # 60s would have cancelled work that was going to succeed, and each
-        # retry then pays the full timeout again. 240s matches the ceiling
-        # ``geogebra_analysis`` uses for the same reason, and retries are off by
-        # default: only a caller who knows its tools are flaky (rather than
-        # slow) should pay for a second attempt.
+
+
         self._budgets = get_capability_params("research")
         self.tool_timeout = max(
             1,
@@ -472,15 +428,7 @@ class ResearchPipeline:
             queue_cfg, key="max_length", default=DEFAULT_QUEUE_MAX_LENGTH
         )
 
-        # Block-loop tool composition runs through the same shared policy
-        # chat uses (``compose_enabled_tools``) — see :meth:`_block_tool_names`.
-        # There is no per-source enable_* gating here: the per-block loop
-        # sees exactly the user-toggled tools plus auto-mounts (``rag``
-        # when a KB is attached). Citations, ``ask_user`` is excluded by
-        # the block prompt itself.
 
-        # LLM client setup mirrors solve's pattern so the same engine
-        # primitives behave identically across capabilities.
         self.llm_config = get_llm_config()
         self.binding = getattr(self.llm_config, "binding", None) or "openai"
         self.model = getattr(self.llm_config, "model", None)
@@ -504,8 +452,7 @@ class ResearchPipeline:
         self.registry = get_tool_registry()
         self.usage = UsageTracker(model=self.model)
 
-        # Default sampling temperature — slightly higher than solve so
-        # the research loop can take initiative on APPEND decisions.
+
         self._temperature = 0.3
 
         try:
@@ -521,9 +468,7 @@ class ResearchPipeline:
             logger.warning("Failed to load research pipeline prompts: %s", exc)
             self._prompts = {}
 
-    # ------------------------------------------------------------------
-    # Public entry points
-    # ------------------------------------------------------------------
+
     async def run(
         self,
         *,
@@ -582,9 +527,7 @@ class ResearchPipeline:
             self.max_parallel_topics,
         )
 
-        # ----- Phase 1 + Phase 2 (planning) — skipped when an outline is
-        # already confirmed so the user isn't asked clarifying questions a
-        # second time on the same logical research task.
+
         if confirmed_outline is None:
             async with stream.stage("rephrasing", source=SOURCE):
                 refined_topic = (
@@ -612,16 +555,7 @@ class ResearchPipeline:
                     client=client,
                 )
 
-            # Flat top-level keys: ``stream.result(data)`` merges ``data``
-            # into the event's ``metadata`` field, and the frontend reads
-            # ``event.metadata.outline_preview`` (not ``…metadata.metadata.…``).
-            #
-            # No ``stream.result`` here — the capability emits a single
-            # result event after augmenting this payload with
-            # ``research_config`` (which the frontend needs to send back
-            # on confirm). Emitting here too would land first and the
-            # frontend's ``find(type="result")`` would pick this one,
-            # leaving ``research_config`` undefined.
+
             preview_payload: dict[str, Any] = {
                 "response": "",
                 "output_dir": "",
@@ -631,7 +565,7 @@ class ResearchPipeline:
             }
             return preview_payload
 
-        # ----- Phase 3 (research blocks) -----
+
         refined_topic = topic.strip()
         queue = DynamicTopicQueue(
             f"research_{context.session_id or 'adhoc'}",
@@ -657,12 +591,9 @@ class ResearchPipeline:
                 client=client,
             )
 
-        # A planned block that didn't reach COMPLETED (raised, or exhausted its
-        # iteration budget without a FINISH) is backfilled with empty knowledge
-        # so the surviving blocks can still produce a useful report. But the run
-        # must not then look like a clean success — surface the shortfall both
+
         # visibly (a warning notice) and in the result envelope so callers can
-        # tell the report is partial (issue #595).
+
         incomplete = [rb for rb in researched if rb.block.status != TopicStatus.COMPLETED]
         failed_block_titles = [rb.block.sub_topic for rb in incomplete]
         if incomplete:
@@ -687,7 +618,7 @@ class ResearchPipeline:
                 metadata={"trace_kind": "warning"},
             )
 
-        # ----- Phase 4 (iterative reporting) -----
+
         async with stream.stage(
             "reporting",
             source=SOURCE,
@@ -760,9 +691,7 @@ class ResearchPipeline:
             metadata=merge_trace_metadata(meta, {"trace_kind": "llm_output"}),
         )
 
-    # ------------------------------------------------------------------
-    # Phase 1: rephrase
-    # ------------------------------------------------------------------
+
     async def _rephrase(
         self,
         *,
@@ -826,17 +755,11 @@ class ResearchPipeline:
                 max_iterations=self.rephrase_max_iterations,
                 host=host,
                 usage=self.usage,
-                # FINISH text is the model's brief user-facing confirmation
-                # of what it's about to research — stream it live to the
-                # chat bubble body so the user sees the summary forming
-                # before the outline editor appears. It also doubles as
-                # the refined topic input for the decompose phase.
+
+
                 stream_body_live=True,
-                # Lazy sub-trace open so the FINISH iteration (which
-                # streams to the chat body, not into a reasoning card)
-                # doesn't leave a near-empty "Reasoning" card behind.
-                # THINK iters still get a card the moment their first
-                # thinking chunk arrives.
+
+
                 eager_sub_trace=False,
             )
         except Exception as exc:
@@ -846,9 +769,7 @@ class ResearchPipeline:
         refined = (outcome.final_text or "").strip()
         return refined or topic.strip()
 
-    # ------------------------------------------------------------------
-    # Phase 2: decompose
-    # ------------------------------------------------------------------
+
     async def _decompose(
         self,
         *,
@@ -900,10 +821,7 @@ class ResearchPipeline:
             )
             return step.text
 
-        # Decompose asks for the whole outline in one shot, so a reasoning
-        # model that spends the budget thinking returns nothing to parse and
-        # the topic silently degrades to a single sub-topic — research's
-        # version of the one-chapter book (#1316).
+
         data = await payload_with_reasoning_retry(
             _attempt, is_usable=_outline_payload_is_usable, logger_instance=logger
         )
@@ -935,9 +853,7 @@ class ResearchPipeline:
             items = [SubTopicItem(title=topic, overview="")]
         return items
 
-    # ------------------------------------------------------------------
-    # Phase 3: research one block
-    # ------------------------------------------------------------------
+
     async def _research_block(
         self,
         *,
@@ -1100,9 +1016,7 @@ class ResearchPipeline:
             messages.append({"role": "user", "content": self._t("protocol.force_finish_repair")})
         return self._t("protocol.fallback_final"), False, calls
 
-    # ------------------------------------------------------------------
-    # Per-block rendering helpers
-    # ------------------------------------------------------------------
+
     def _render_sibling_topics(self, queue: DynamicTopicQueue, current_block: TopicBlock) -> str:
         """Compact list of other topics in the queue so APPEND can dedup
         against them at prompt-time (in addition to the runtime check)."""
@@ -1158,13 +1072,7 @@ class ResearchPipeline:
     def _fallback_empty_tool_list(self) -> str:
         return self._t("empty.no_tools", default="- none")
 
-    # ------------------------------------------------------------------
-    # Phase 4: reporting
-    # ------------------------------------------------------------------
-    # ------------------------------------------------------------------
-    # Queue scheduler — drains the dynamic topic queue. Series vs.
-    # parallel selected from ``researching.execution_mode``.
-    # ------------------------------------------------------------------
+
     async def _drive_queue(
         self,
         *,
@@ -1221,7 +1129,7 @@ class ResearchPipeline:
                 )
                 break
 
-        # Preserve queue order so parents come before APPENDed children.
+
         ordered: list[ResearchedBlock] = []
         for block in queue.blocks:
             ordered.append(
@@ -1229,9 +1137,7 @@ class ResearchPipeline:
             )
         return ordered
 
-    # ------------------------------------------------------------------
-    # Note-agent sidecar — summarise + record citation for one tool call.
-    # ------------------------------------------------------------------
+
     async def _summarise_tool_result(
         self,
         *,
@@ -1274,15 +1180,7 @@ class ResearchPipeline:
             logger.warning("Note summarisation failed (%s): %s", tool_name, exc)
             return cleaned[:600]
 
-    # ------------------------------------------------------------------
-    # Phase 4: iterative reporting
-    #
-    # Each sub-phase is one labeled step:
-    #   _gen_report_outline → _write_intro → for sec: _write_section →
-    #   _write_conclusion. Bodies stream live (``stream_body_live``)
-    #   chunk-by-chunk for the section-level steps so the user sees the
-    #   report assemble in real time.
-    # ------------------------------------------------------------------
+
     async def _write_report(
         self,
         *,
@@ -1300,11 +1198,7 @@ class ResearchPipeline:
             client=client,
         )
 
-        # Global numbering: introduction is 1, sub-topic sections are 2..N+1,
-        # conclusion is N+2 (where N == len(outline.sections)). Both the
-        # rendered ``##`` heading and any ``### N.x`` subsection prefixes the
-        # LLM emits reference these numbers, so we resolve them here and pass
-        # them into every report-writing step.
+
         section_count = len(outline.sections)
         conclusion_number = section_count + 2
         report_parts = [
@@ -1327,10 +1221,7 @@ class ResearchPipeline:
 
         section_texts: list[str] = []
 
-        # Emit the report's H1 title before the introduction so the rendered
-        # markdown opens with the report name, then the numbered ``## 1.``
-        # Introduction heading. The LLM is not asked to write the title — we
-        # already have it on the outline.
+
         title_block = self._render_report_title_block(outline.title)
         if title_block:
             await stream.content(
@@ -1341,10 +1232,7 @@ class ResearchPipeline:
             )
             section_texts.append(title_block)
 
-        # The separator must be on the wire before ``_write_intro`` emits its
-        # first heading. Emitting it afterwards produced the literal live
-        # stream ``# Report title## 1. Introduction`` even though the final
-        # assembled response was normalized correctly.
+
         if section_texts:
             await self._stream_report_separator(stream)
         try:
@@ -1609,8 +1497,7 @@ class ResearchPipeline:
             )
             return step.text
 
-        # Same one-shot payload, same starvation: an empty outline here costs
-        # the reader the whole report structure.
+
         data = await payload_with_reasoning_retry(
             _attempt, is_usable=_report_outline_payload_is_usable, logger_instance=logger
         )
@@ -1662,7 +1549,7 @@ class ResearchPipeline:
                 )
             )
         if not sections:
-            # Fallback: one section per researched block in queue order.
+
             for rb in blocks:
                 sections.append(
                     ReportSectionPlan(
@@ -1829,10 +1716,8 @@ class ResearchPipeline:
         stream: StreamBus,
         client: Any,
     ) -> str:
-        # Recap: first paragraph of each rendered sub-topic section so the
-        # conclusion writer can land the answer without re-reading the full
-        # raw evidence. ``section_bodies`` contains only the middle sections
-        # (title block and intro are intentionally excluded).
+
+
         recap_chunks: list[str] = []
         for sec, body in zip(outline.sections, section_bodies, strict=False):
             snippet = (body or "").strip().split("\n\n", 1)[0]
@@ -1919,13 +1804,11 @@ class ResearchPipeline:
                     stage="reporting",
                     iter_meta=iter_meta,
                     max_tokens=max_tokens,
-                    # Report prose is the reader-facing body; thinking on a
-                    # reasoning model comes out of the same max_tokens budget
-                    # and is the usual cause of first-attempt truncation.
+
+
                     reasoning_effort="none",
-                    # Buffer body text until validation succeeds. Passing
-                    # ``final_meta`` here would stream a failed attempt and
-                    # make a clean retry impossible without duplicated prose.
+
+
                     final_meta=None,
                 )
                 resolved_label, body = _recover_report_step_reply(
@@ -2061,9 +1944,7 @@ class ResearchPipeline:
                 break
         return "\n\n".join(chunks) or "(no evidence available)"
 
-    # ------------------------------------------------------------------
-    # Tool composition for the block loop
-    # ------------------------------------------------------------------
+
     async def _prepare_pageindex_tools(self) -> None:
         from chiron.modules.catalog import require_module
 
@@ -2213,8 +2094,8 @@ class ResearchPipeline:
                 kwargs.setdefault("kb_name", self.kb_name)
         elif tool_name in RESEARCH_OBSIDIAN_READ_TOOLS:
             if self._vault_path:
-                # Server-owned: overwrite any model-supplied value so the path
-                # can't be forged to read outside the connected vault.
+
+
                 kwargs["_vault_path"] = self._vault_path
         elif tool_name == "web_search":
             kwargs.setdefault("query", context.user_message)
@@ -2250,9 +2131,7 @@ class ResearchPipeline:
         except Exception:
             return False
 
-    # ------------------------------------------------------------------
-    # LLM call helpers
-    # ------------------------------------------------------------------
+
     def _build_client(self) -> Any:
         return build_openai_client(self.client_config)
 
@@ -2264,9 +2143,8 @@ class ResearchPipeline:
             model=self.model,
             max_tokens=max_tokens,
             binding=self.binding,
-            # A step may turn thinking down for one call (a retry after the
-            # model spent the whole budget on it); otherwise the configured
-            # level stands.
+
+
             reasoning_effort=reasoning_effort or self.reasoning_effort,
         )
 
@@ -2307,9 +2185,7 @@ class ResearchPipeline:
             eager_sub_trace=eager_sub_trace,
         )
 
-    # ------------------------------------------------------------------
-    # Message + trace assembly
-    # ------------------------------------------------------------------
+
     def _build_system_user_messages(
         self,
         system_prompt: str,
@@ -2351,9 +2227,7 @@ class ResearchPipeline:
             **extra,
         )
 
-    # ------------------------------------------------------------------
-    # YAML lookup
-    # ------------------------------------------------------------------
+
     def _t(self, key: str, default: str = "", **kwargs: Any) -> str:
         value: Any = self._prompts
         for part in key.split("."):
@@ -2369,10 +2243,6 @@ class ResearchPipeline:
                 return value
         return value
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 _REPORT_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _REPORT_SECTION_HEADING_RE = re.compile(r"\A##\s+(\d+)\.\s*\S")
@@ -2681,11 +2551,6 @@ def _read_int(cfg: Any, *, key: str, default: int) -> int:
         return default
 
 
-# ---------------------------------------------------------------------------
-# _BlockLoopHost — per-block research loop callbacks
-# ---------------------------------------------------------------------------
-
-
 class _BlockLoopHost:
     """Binds a ``ResearchPipeline`` + one ``TopicBlock`` + queue + citation
     store so the generic agentic loop can call back for per-block side
@@ -2730,7 +2595,7 @@ class _BlockLoopHost:
         self._tool_rounds_used = 0
 
     async def guard_context_window(self, messages: list[dict[str, Any]]) -> None:
-        # Per-block budgets keep messages bounded; no trimming for v1.
+
         return None
 
     def build_iteration_trace_meta(self, iteration: int) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -2898,18 +2763,16 @@ class _BlockLoopHost:
                 )
 
     async def resolve_pause(self, dispatch: DispatchOutcome) -> bool:
-        # Per-block research never surfaces ask_user; clarification only
-        # happens in the rephrase phase.
+
+
         return False
 
     async def emit_terminator(self, payload: dict[str, Any] | None) -> None:
         return None
 
     async def emit_final(self, text: str, final_meta: dict[str, Any]) -> None:
-        # Block FINISH text is consumed by the reporting phase, not
-        # streamed live as user-facing content — streaming it here would
-        # dump raw per-block findings into the chat bubble before the
-        # actual report begins.
+
+
         return None
 
     def protocol_retry_notice(self) -> str:
@@ -2949,9 +2812,8 @@ class _BlockLoopHost:
         if label != LABEL_APPEND:
             return None
         first_line, _, rest = (text or "").strip().partition("\n")
-        # Strip leading markdown heading markers (``#``, ``##``, …) so the
-        # queue stores a clean title even if the LLM rendered the new
-        # sub-topic as a markdown header.
+
+
         title = first_line.strip().lstrip("#").strip()
         overview = rest.strip()
         if not title:
@@ -3048,11 +2910,6 @@ class _BlockLoopHost:
         )
 
 
-# ---------------------------------------------------------------------------
-# _RephraseLoopHost — ask_user-only mini loop
-# ---------------------------------------------------------------------------
-
-
 class _RephraseLoopHost:
     """Drives the rephrase mini-loop. Only ``ask_user`` is allowed as a
     tool; the round cap (``rephrase_max_rounds``) is enforced here. When
@@ -3075,11 +2932,8 @@ class _RephraseLoopHost:
         self._client = client
         self._max_rounds = max(0, int(max_rounds))
         self._rounds_used = 0
-        # Reuse one call_id across all rephrase iterations so the FE
-        # groups every THINK trace from before *and* after ``ask_user``
-        # into a single "Rephrasing" reasoning card. Without this each
-        # iter would get its own card and the post-answer reasoning
-        # would appear as a brand-new box below the user's reply.
+
+
         self._shared_iter_call_id = new_call_id("research-rephrase-iter")
 
     async def guard_context_window(self, messages: list[dict[str, Any]]) -> None:
@@ -3228,7 +3082,7 @@ class _RephraseLoopHost:
         return None
 
     async def emit_final(self, text: str, final_meta: dict[str, Any]) -> None:
-        # The refined topic is internal; not streamed as user content.
+
         return None
 
     def protocol_retry_notice(self) -> str:
@@ -3249,14 +3103,11 @@ class _RephraseLoopHost:
         messages: list[dict[str, Any]],
         start_iteration: int,
     ) -> tuple[str, bool, int]:
-        # Rephrase exhaustion falls back to the raw topic (handled by
-        # the caller); we report no extra calls and "not completed" so
-        # the loop returns with an empty final_text.
+
+
         return ("", False, 0)
 
 
-# Re-export ``Awaitable`` so host implementations can type their
-# coroutine return values without an extra import (mirrors solve).
 _ = Awaitable  # type: ignore[assignment]
 
 

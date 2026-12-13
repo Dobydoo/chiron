@@ -129,8 +129,8 @@ def _render_sync(data: bytes, suffix: str, cache_dir: Path, key: str, soffice: s
         try:
             process.communicate(timeout=CONVERSION_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired as exc:
-            # `soffice` may launch soffice.bin; kill the whole process group,
-            # rather than leaving a converter running after the request ends.
+
+
             try:
                 if os.name == "posix" and hasattr(os, "killpg"):
                     os.killpg(process.pid, signal.SIGKILL)
@@ -153,7 +153,7 @@ def _render_sync(data: bytes, suffix: str, cache_dir: Path, key: str, soffice: s
         if not pdf.startswith(b"%PDF-"):
             raise OfficePreviewConversionFailed("LibreOffice produced an invalid PDF")
 
-    # A failed cache write must not prevent an otherwise valid preview.
+
     if cache_available:
         temporary: Path | None = None
         try:
@@ -194,5 +194,5 @@ def _prune_cache(cache_dir: Path) -> None:
             else:
                 retained_bytes += stat.st_size
     except OSError:
-        # Cache hygiene is best effort; a bad entry should not block preview.
+
         pass

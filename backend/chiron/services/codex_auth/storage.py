@@ -62,8 +62,8 @@ def _locked_file(path: Path) -> Iterator[BinaryIO]:
             handle.write(b"\0")
             handle.flush()
         handle.seek(0)
-        # ``sys.platform`` rather than ``os.name``: the checker narrows on it,
-        # so the Windows-only ``msvcrt`` branch type-checks off Windows too.
+
+
         if sys.platform == "win32":
             import msvcrt
 
@@ -189,7 +189,7 @@ class CodexCredentialStore:
         with self._locked():
             state = self._read_state_unlocked()
             if state["generation"] != generation:
-                return  # an old request must never invalidate a newly signed-in session
+                return
             _atomic_write_json(self.state_path, {**state, "rejected_generation": generation})
 
     def authentication_rejected(self, generation: int) -> bool:

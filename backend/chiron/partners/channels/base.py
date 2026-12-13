@@ -11,11 +11,7 @@ from typing import Any
 from chiron.partners.bus.events import InboundMessage, OutboundMessage
 from chiron.partners.bus.queue import MessageBus
 
-#: Owning Partner of the channel currently being constructed. Channels that
-#: resolve paths in ``__init__`` need the id *then*, but ``ChannelManager``
-#: builds the instance before it can assign an attribute — and threading the
-#: id through every subclass signature would break external plugins, which
-#: are constructed the same way.
+
 _constructing_for: ContextVar[str] = ContextVar("partner_channel_owner", default="")
 
 
@@ -46,8 +42,8 @@ class BaseChannel(ABC):
     name: str = "base"
     display_name: str = "Base"
     transcription_api_key: str = ""
-    # Effective delivery flags for this channel instance; the manager resolves
-    # them from the channel's own config at init time.
+
+
     send_progress: bool = True
     send_tool_hints: bool = True
     partner_id: str = ""
@@ -64,10 +60,10 @@ class BaseChannel(ABC):
         self.bus = bus
         self._running = False
         self.partner_id = _constructing_for.get()
-        # User-actionable setup/runtime output belongs in the WebUI. Channels
+
         # may publish a small, deliberately non-secret status payload here
-        # instead of printing QR codes, login URLs or setup instructions to
-        # the backend terminal.
+
+
         self._setup_state: dict[str, str] = {}
         self._setup_revision = 0
 
@@ -102,8 +98,8 @@ class BaseChannel(ABC):
 
         if self.partner_id:
             return get_partner_media_dir(self.partner_id, channel or self.name)
-        # Plugin/tests may construct a channel outside PartnerManager. Preserve
-        # the legacy location in that standalone case.
+
+
         return get_media_dir(channel or self.name)
 
     def state_dir(self) -> Path:
@@ -118,7 +114,7 @@ class BaseChannel(ABC):
 
         if self.partner_id:
             return get_partner_channel_dir(self.partner_id, self.name)
-        # Standalone construction (plugins/tests): keep the legacy location.
+
         return get_runtime_subdir(self.name)
 
     async def transcribe_audio(self, file_path: str | Path) -> str:
@@ -233,9 +229,8 @@ class BaseChannel(ABC):
 
         meta = metadata or {}
         if self.supports_streaming and self.send_progress:
-            # The runner streams reply text live only when asked to. Streaming
-            # requires send_progress: narration rounds stream as they happen,
-            # so with progress muted we fall back to buffered delivery.
+
+
             meta = {**meta, "_wants_stream": True}
 
         msg = InboundMessage(
@@ -267,8 +262,8 @@ async def deliver_outbound(channel: BaseChannel, msg: OutboundMessage) -> None:
     if metadata.get("_stream_delta") or metadata.get("_stream_end"):
         await channel.send_delta(msg.chat_id, msg.content, metadata)
     elif metadata.get("_streamed"):
-        # A channel can confirm that its streamed final actually reached the
-        # user. If it could not, give the ordinary final its own send attempt.
+
+
         consume = getattr(channel, "consume_stream_delivery", None)
         if callable(consume) and not consume(metadata):
             await channel.send(msg)

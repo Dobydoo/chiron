@@ -46,9 +46,8 @@ def apply_learning_policy(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         **payload,
         "persona": str(policy.get("locked_persona") or ""),
-        # Learners never inherit a broad tool surface from a stale session or a
-        # crafted payload. Reading's context tools are mounted server-side from
-        # the open material and remain available to the reading capability.
+
+
         "tools": [],
         "enabled_tools": [],
         "knowledge_bases": [],

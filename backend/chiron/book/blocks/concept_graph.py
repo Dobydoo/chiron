@@ -105,7 +105,7 @@ class ConceptGraphGenerator(BlockGenerator):
 
         mermaid_src = render_mermaid(graph)
 
-        # Build a node→chapter lookup for the interactive sidebar.
+
         node_to_chapter: dict[str, str] = {}
         for n in graph.nodes:
             if n.chapter_id:

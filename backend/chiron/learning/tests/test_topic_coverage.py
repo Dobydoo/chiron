@@ -53,9 +53,6 @@ def _region(name: str, materials: list[str] | None = None) -> dict:
     return region
 
 
-# ── how many regions the material justifies ──────────────────────────────────
-
-
 def test_a_goal_only_topic_keeps_the_default_region_cap() -> None:
     assert module_limit_for([]) == DEFAULT_MODULE_LIMIT
 
@@ -74,12 +71,9 @@ def test_the_same_document_in_two_sources_is_counted_once() -> None:
     assert module_limit_for([_kb_source(shared)]) == DEFAULT_MODULE_LIMIT
 
 
-# ── the cap no longer truncates in silence ───────────────────────────────────
-
-
 def test_a_strict_route_over_the_cap_is_rejected_rather_than_trimmed() -> None:
-    # Saving used to return success having dropped every region past the
-    # eighth — the one thing `strict` exists to prevent.
+
+
     raw = [_region(f"Region {index}") for index in range(9)]
 
     with pytest.raises(TopicGenerationError, match="at most 8 regions"):
@@ -118,9 +112,6 @@ def test_a_forgiving_draft_still_reports_what_the_cap_dropped() -> None:
     assert [item["reason"] for item in discarded] == ["module limit exceeded"] * 2
 
 
-# ── the model sees the inventory, not only passages ──────────────────────────
-
-
 @pytest.mark.asyncio
 async def test_the_libraries_file_list_reaches_the_prompt(
     monkeypatch: pytest.MonkeyPatch,
@@ -156,8 +147,8 @@ async def test_the_libraries_file_list_reaches_the_prompt(
     )
 
     prompt = complete.await_args.kwargs["prompt"]
-    # Retrieval cannot answer "what is in this library?", so the names travel
-    # separately — this is what stops a route from covering two files of ten.
+
+
     assert "week07.pdf" in prompt
     assert result["module_limit"] == 11
     assert result["sources"][0]["metadata"]["documents"][0] == "week00.pdf"
@@ -167,8 +158,8 @@ async def test_the_libraries_file_list_reaches_the_prompt(
 async def test_a_library_with_no_enumerable_documents_still_generates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A connected external resource has no listable document set; grounding by
-    # retrieval alone is the correct outcome, not an error.
+
+
     monkeypatch.setattr(
         "chiron.multi_user.knowledge_access.resolve_kb_manifest",
         lambda *args, **kwargs: KbManifest(name="remote", unavailable="missing"),
@@ -191,9 +182,6 @@ async def test_a_library_with_no_enumerable_documents_still_generates(
     assert result["sources"][0]["available"] is True
     assert "documents" not in result["sources"][0]["metadata"]
     assert result["module_limit"] == DEFAULT_MODULE_LIMIT
-
-
-# ── one document, selected on its own ────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -228,8 +216,7 @@ async def test_a_single_selected_file_is_read_rather_than_retrieved(
         language="en",
     )
 
-    # Similarity search across the whole library cannot express "this one
-    # lesson", so a picked file is read directly.
+
     rag_search.assert_not_awaited()
     assert "Type I and Type II error" in complete.await_args.kwargs["prompt"]
     assert result["sources"][0]["available"] is True
@@ -269,9 +256,6 @@ async def test_a_file_outside_its_knowledge_base_is_marked_unavailable(
     assert result["sources"][0]["metadata"]["unavailable_during_generation"] is True
 
 
-# ── what the route left out ──────────────────────────────────────────────────
-
-
 @pytest.mark.asyncio
 async def test_uncovered_documents_are_reported_back(
     monkeypatch: pytest.MonkeyPatch,
@@ -297,7 +281,7 @@ async def test_uncovered_documents_are_reported_back(
     )
     monkeypatch.setattr(
         "chiron.learning.topic_generation.complete",
-        # "b.pdf" for a document listed as "slides/b.pdf" is a match, not a miss.
+
         AsyncMock(return_value=_draft_response([_region("Start", ["a.pdf", "b.pdf"])])),
     )
 
@@ -340,8 +324,7 @@ async def test_a_model_that_names_nothing_reports_no_coverage_at_all(
         name="Course", goal="Pass it", sources=[_kb_source()], language="en"
     )
 
-    # Reporting both documents as missed would send the learner regenerating a
-    # route that may well already cover them.
+
     assert result["coverage"]["reported"] is False
     assert result["coverage"]["missing"] == []
 

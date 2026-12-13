@@ -32,8 +32,6 @@ class WorkspaceResources(BaseModel):
         return list(dict.fromkeys(value.strip() for value in values))
 
 
-#: What the running turn picked, as ``{kind: [id, ...]}``. Empty means the
-#: conversation picked nothing and inherits the workspace selection.
 _turn_selection: ContextVar[dict[str, list[str]]] = ContextVar(
     "turn_resource_selection", default={}
 )
@@ -69,8 +67,8 @@ def _narrow_to_turn(resources: WorkspaceResources) -> WorkspaceResources:
     data = resources.model_dump()
     for kind, picked in selection.items():
         allowed = data.get(kind)
-        # ``None`` in the workspace row means "everything"; otherwise it is the
-        # ceiling this turn's pick is clipped to.
+
+
         data[kind] = picked if allowed is None else [v for v in picked if v in set(allowed)]
     return WorkspaceResources.model_validate(data)
 
@@ -85,7 +83,7 @@ def current_resources() -> WorkspaceResources:
     service = get_content_workspace_service()
     workspace_id = scope.workspace_id or service._builtin_id("general")
     row = next((r for r in service._catalog() if r["workspace_id"] == workspace_id), None)
-    # Old/default stores need no registration or migration to keep working.
+
     if row is None:
         if scope.workspace_id:
             raise WorkspaceError("Workspace not found.")
@@ -100,8 +98,8 @@ def validate_resources(value, *, previous=None, workspace_id="") -> dict:
         if selected is None:
             continue
         known = {item["id"] for item in catalog[kind]}
-        # Preserve stale references when editing unrelated settings. A missing
-        # resource stays missing; its name must never bind to another origin.
+
+
         known.update((previous or {}).get(kind) or [])
         if set(selected) - known:
             raise WorkspaceError(f"Unknown or inaccessible {kind} resource.")

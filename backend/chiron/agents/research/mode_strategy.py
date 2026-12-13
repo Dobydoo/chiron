@@ -26,7 +26,7 @@ class ModeStrategy:
     name: ResearchMode
     style: str
     rephrase_enabled: bool
-    decompose_mode: str  # "auto" | "manual"
+    decompose_mode: str
     single_pass_threshold: int
     min_section_length: int
     enable_citation_list: bool = True

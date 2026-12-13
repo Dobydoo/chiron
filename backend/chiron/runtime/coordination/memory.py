@@ -48,7 +48,7 @@ class MemoryCoordinator:
         self._background_command_ids: OrderedDict[str, None] = OrderedDict()
         self._background_seq = 0
         self._background_cursor = "0-0"
-        # Released turns, oldest first, with when their tail may be dropped.
+
         self._retired: OrderedDict[str, float] = OrderedDict()
         self._leader: LeaderLease | None = None
         self._closed = False
@@ -75,7 +75,7 @@ class MemoryCoordinator:
                 break
             self._retired.popitem(last=False)
             if turn_id in self._turn_leases:
-                continue  # taken again since — still live
+                continue
             self._events.pop(turn_id, None)
             for _, command in self._commands.pop(turn_id, []):
                 self._command_ids.pop(command.command_id, None)
@@ -152,8 +152,8 @@ class MemoryCoordinator:
             if self._active(lease):
                 return
             self._known_turns.discard(turn_id)
-            # Recovery has verified the durable terminal row. Keeping these
-            # payloads forever leaks every completed conversation (#1971).
+
+
             self._events.pop(turn_id, None)
             for _, command in self._commands.pop(turn_id, []):
                 self._command_ids.pop(command.command_id, None)
@@ -174,8 +174,8 @@ class MemoryCoordinator:
             payload["turn_id"] = payload.get("turn_id") or turn_id
             payload["seq"] = seq
             if rows and seq <= _seq(rows[-1]):
-                # A re-publish: rows are in seq order, so find it directly
-                # rather than scanning a long turn's whole tail every time.
+
+
                 index = bisect_left(rows, seq, key=_seq)
                 existing = rows[index] if index < len(rows) else None
                 if existing is not None and _seq(existing) == seq and existing == payload:
@@ -187,8 +187,8 @@ class MemoryCoordinator:
             return dict(payload)
 
     def _wake_event_waiters(self, turn_id: str) -> None:
-        # Called under _lock. Futures carry notifications, never event bodies;
-        # the journal/ordered tail remains the source of truth for replay.
+
+
         for waiter in self._event_waiters.pop(turn_id, ()):
             if not waiter.done():
                 waiter.set_result(None)
@@ -204,7 +204,7 @@ class MemoryCoordinator:
         try:
             await asyncio.wait_for(waiter, timeout=timeout)
         except TimeoutError:
-            pass  # Periodic durable-state/lease checks still detect recovery.
+            pass
         finally:
             async with self._lock:
                 waiters = self._event_waiters.get(turn_id)
@@ -303,7 +303,7 @@ class MemoryCoordinator:
                 ):
                     return False
             self._background_cursor = stream_id
-            # Nothing at or before the cursor is ever read again.
+
             try:
                 done = int(stream_id.split("-", 1)[0])
             except (TypeError, ValueError):

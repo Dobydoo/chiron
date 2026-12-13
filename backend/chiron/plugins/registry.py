@@ -595,10 +595,8 @@ def _now() -> str:
 
 
 def _manifest_files(dist: Distribution) -> list[tuple[Path, Any, str]]:
-    # Most distributions contain no Chiron plugin. Materializing dist.files
-    # parses every RECORD row into a PackagePath/hash/size object (~176k files
-    # in a typical dev environment). A negative text check is sufficient to
-    # skip those packages without importing them or caching approval state.
+
+
     # Positive matches and legacy distributions retain the authoritative path.
     reader = getattr(dist, "read_text", None)
     if callable(reader):
@@ -651,7 +649,7 @@ __all__ = [
 
 def _distribution_identity(dist) -> str:
     digest = hashlib.sha256(str(dist.metadata.get("Version", "")).encode())
-    # RECORD pins installed wheel contents without importing its modules.
+
     reader = getattr(dist, "read_text", None)
     if callable(reader):
         digest.update((reader("RECORD") or "").encode())

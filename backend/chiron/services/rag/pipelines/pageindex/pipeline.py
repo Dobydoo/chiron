@@ -28,9 +28,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_KB_BASE_DIR = str(get_runtime_data_root() / "knowledge_bases")
 
-# Mirrors what PageIndex ``POST /doc/`` accepts (ZIP is handled upstream as a
-# container: members are extracted and validated individually). Other formats
-# are rejected upstream and skipped defensively here.
+
 SUPPORTED_EXTENSIONS = {
     ".pdf",
     ".md",
@@ -104,7 +102,6 @@ class PageIndexPipeline:
             mode = ""
         return mode if mode in {"flash", "standard"} else None
 
-    # ----- indexing -------------------------------------------------------
 
     async def initialize(self, kb_name: str, file_paths: List[str], **kwargs) -> bool:
         progress_callback = kwargs.get("progress_callback")
@@ -131,8 +128,8 @@ class PageIndexPipeline:
             storage.write_manifest(storage_dir, manifest)
             storage.write_meta(storage_dir, provider=self.provider)
             if indexed_file_callback := kwargs.get("indexed_file_callback"):
-                # submit_document waits for processing, and the published
-                # manifest retains only the last file for each basename.
+
+
                 indexed_file_callback(sorted(submitted_by_name.values()))
             self.logger.info("KB '%s' initialized with PageIndex (%d docs)", kb_name, count)
             return True
@@ -206,7 +203,6 @@ class PageIndexPipeline:
                 progress_callback(idx, total)
         return total
 
-    # ----- retrieval ------------------------------------------------------
 
     async def search(self, query: str, kb_name: str, **_kwargs) -> Dict[str, Any]:
         """Fail closed: PageIndex answering must happen inside an agent loop."""
@@ -238,13 +234,12 @@ class PageIndexPipeline:
             if isinstance(entry, dict) and entry.get("doc_id")
         }
 
-    # ----- lifecycle ------------------------------------------------------
 
     async def delete(self, kb_name: str, **_kwargs) -> bool:
         import shutil
 
         kb_dir = resolve_kb_dir(self.kb_base_dir, kb_name)
-        # Preserve the existing Cloud behavior. OSS data is already inside kb_dir.
+
         if self.provider == storage.CLOUD_PROVIDER:
             try:
                 storage_dir = resolve_storage_dir_for_read(kb_dir, None)

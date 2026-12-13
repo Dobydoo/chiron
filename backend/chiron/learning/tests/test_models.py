@@ -17,8 +17,6 @@ from chiron.learning.models import (
     ReviewTask,
 )
 
-# ── Enums ────────────────────────────────────────────────────────────────
-
 
 class TestKnowledgeType:
     def test_values(self):
@@ -65,9 +63,8 @@ class TestLearningStage:
         assert isinstance(LearningStage.DIAGNOSTIC, str)
 
     def test_exact_membership(self):
-        # The simplified Mastery Path graph has exactly these seven stages;
-        # the removed members (phases, pretest, plan, module_test, ...) must
-        # no longer exist as enum members.
+
+
         assert {s.value for s in LearningStage} == {
             "diagnostic",
             "explain",
@@ -89,8 +86,8 @@ class TestLearningStage:
             assert not hasattr(LearningStage, removed)
 
     def test_legacy_string_values_load(self):
-        # Progress persisted by the older engine still deserializes by mapping
-        # retired stage strings onto the nearest surviving stage.
+
+
         assert LearningStage("diagnostic_phase1") is LearningStage.DIAGNOSTIC
         assert LearningStage("diagnostic_phase2") is LearningStage.DIAGNOSTIC
         assert LearningStage("metacognitive_intro") is LearningStage.EXPLAIN
@@ -98,9 +95,6 @@ class TestLearningStage:
         assert LearningStage("pretest") is LearningStage.EXPLAIN
         assert LearningStage("practice_quiz") is LearningStage.PRACTICE
         assert LearningStage("module_test") is LearningStage.REVIEW
-
-
-# ── Models ───────────────────────────────────────────────────────────────
 
 
 class TestKnowledgePoint:
@@ -137,8 +131,8 @@ class TestDiagnosticResult:
         assert dr.correct_count == 0
 
     def test_no_legacy_phase2_field(self):
-        # phase2_results was removed with the multi-phase diagnostic; extra keys
-        # are ignored rather than retained.
+
+
         dr = DiagnosticResult(total_questions=5, correct_count=3, phase2_results={"x": 1})
         assert dr.total_questions == 5
         assert dr.correct_count == 3
@@ -263,7 +257,7 @@ class TestLearningProgress:
         assert isinstance(lp.created_at, float)
 
     def test_no_removed_fields(self):
-        # module_stage and learning_mode were removed; supplying them is ignored.
+
         lp = LearningProgress(book_id="b1", learning_mode="mastery", module_stage="pretest")
         assert not hasattr(lp, "learning_mode")
         assert not hasattr(lp, "module_stage")
@@ -273,9 +267,6 @@ class TestLearningProgress:
         lp = LearningProgress(book_id="b1", custom_field="hello")
         assert not hasattr(lp, "custom_field")
         assert lp.book_id == "b1"
-
-
-# ── Serialization roundtrip ─────────────────────────────────────────────
 
 
 class TestSerializationRoundtrip:
@@ -333,14 +324,14 @@ class TestSerializationRoundtrip:
 
         assert restored.pending_question is not None
         assert restored.pending_question.question_id == "question-1"
-        # Registered in the flat ``"A: body"`` shape older versions wrote, and
-        # read back split — the migration runs on the way in, once.
+
+
         assert restored.pending_question.choice_map == {"A": "first", "B": "second"}
         assert restored.pending_question.expected_answer == "B"
 
     def test_legacy_progress_roundtrip(self):
-        # A payload persisted by the old engine (retired stage + dropped fields)
-        # must still deserialize, mapping the stage and ignoring removed keys.
+
+
         data = {
             "book_id": "b1",
             "current_stage": "pretest",

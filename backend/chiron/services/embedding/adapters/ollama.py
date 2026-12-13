@@ -23,13 +23,13 @@ class OllamaEmbeddingAdapter(BaseEmbeddingAdapter):
     }
 
     def _should_send_dimensions(self) -> bool:
-        # Ollama models historically ignore the param, so default to NOT
-        # sending unless the user explicitly opts in.
+
+
         return self.send_dimensions is True
 
     def _tags_url(self) -> str:
-        # Probe `/api/tags` on the same host as the configured embed URL,
-        # regardless of which embed path the user chose.
+
+
         parsed = urlparse(self.base_url)
         if parsed.scheme and parsed.netloc:
             return urljoin(f"{parsed.scheme}://{parsed.netloc}", "/api/tags")

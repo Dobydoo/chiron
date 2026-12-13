@@ -74,8 +74,8 @@ def test_each_book_chapter_becomes_its_own_readable_source(two_chapter_book: Non
     assert sorted(index) == ["bk-bk_1-ch_a", "bk-bk_1-ch_b"]
     assert index["bk-bk_1-ch_a"] == "CONTENT p1"
     assert index["bk-bk_1-ch_b"] == "CONTENT p2,p3"
-    # The chapter's own summary is what lets the tutor pick a chapter without
-    # reading all of them first.
+
+
     assert "Why static RAG fails." in manifest
     assert "1. Beyond the Linear Pipeline" in manifest
 
@@ -140,7 +140,7 @@ def test_unavailable_material_is_named_rather_than_dropped() -> None:
     assert index == {}
     assert "unavailable" in manifest
     assert "Missing book" in manifest
-    # The instruction that actually prevents the hallucination.
+
     assert "Never describe or quote their contents" in manifest
 
 
@@ -183,7 +183,7 @@ def test_one_failing_material_never_takes_the_turn_down(
     manifest, index = render_topic_manifest(materials)
 
     assert materials.warnings == ["notebook:nb_1"]
-    # The healthy book still arrived.
+
     assert sorted(index) == ["bk-bk_1-ch_a", "bk-bk_1-ch_b"]
     assert "could not be loaded" in manifest
 
@@ -208,9 +208,6 @@ def test_notebook_becomes_one_source_carrying_its_records(
     assert "Study log (2 records)" in manifest
 
 
-# ── the working-history sources added with the mastery goal rework ──────────
-
-
 def test_a_hand_picked_knowledge_base_file_is_searchable_not_a_dead_end(monkeypatch):
     """Picking one document out of a library used to produce a material the
     tutor was told it could never read — so the careful selection was silently
@@ -231,8 +228,8 @@ def test_a_hand_picked_knowledge_base_file_is_searchable_not_a_dead_end(monkeypa
     assert "search with rag" in row.note
 
     manifest, index = render_topic_manifest(materials)
-    # The header explains what an `unavailable` row means; this row must not be
-    # one, so check the row itself rather than the whole block.
+
+
     file_row = next(line for line in manifest.splitlines() if "attention.pdf" in line)
     assert "unavailable" not in file_row
     assert index == {}

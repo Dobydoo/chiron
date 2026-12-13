@@ -71,9 +71,8 @@ def assistant_message_with_tool_calls(
                 "arguments": tool_call.get("arguments") or "{}",
             },
         }
-        # Gemini's OpenAI-compatible endpoint requires the exact opaque
-        # thought signature from each function call to be sent back on the
-        # next round (#1181). Other providers simply omit this extension.
+
+
         extra_content = tool_call.get("extra_content")
         if isinstance(extra_content, dict) and extra_content:
             serialized["extra_content"] = extra_content
@@ -130,8 +129,8 @@ def with_transient_model_messages(
         request_messages.append(message)
         if message.get("role") == "tool":
             pending.extend(anchored.pop(str(message.get("tool_call_id") or ""), []))
-            # Providers require all replies to one assistant tool-call batch
-            # before another user message. Inject images after the batch.
+
+
             if index + 1 == len(messages) or messages[index + 1].get("role") != "tool":
                 request_messages.extend(pending)
                 pending.clear()

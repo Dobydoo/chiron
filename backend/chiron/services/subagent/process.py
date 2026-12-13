@@ -52,8 +52,6 @@ def resolve_cli_command(cmd: Sequence[str], *, path: str | None = None) -> list[
     return list(cmd)
 
 
-# (channel, text) where channel is "stdout", "stderr", or "exit" (the final
-# item, whose text is the integer return code as a string).
 ProcessLine = tuple[str, str]
 
 _TERMINATE_GRACE_SECONDS = 5.0
@@ -91,8 +89,8 @@ async def stream_process_lines(
         try:
             pending = bytearray()
             while True:
-                # JSONL backends can emit whole answers or tool results in one
-                # frame, exceeding StreamReader.readline's default 64 KiB limit.
+
+
                 raw = await stream.read(65536)
                 if not raw:
                     break
@@ -106,7 +104,7 @@ async def stream_process_lines(
         except Exception:  # pragma: no cover - defensive: a broken pipe must not hang the queue
             logger.debug("subagent %s pump failed", channel, exc_info=True)
         finally:
-            await queue.put(None)  # sentinel: this channel is drained
+            await queue.put(None)
 
     readers = [
         asyncio.create_task(_pump(process.stdout, "stdout")),
@@ -189,8 +187,6 @@ async def probe_version(cmd: Sequence[str], *, timeout: float = 8.0) -> tuple[bo
     return process.returncode == 0, text
 
 
-#: How much of one event field reaches the trace. Four CLI backends render
-#: the same kind of line, so they bound it the same way.
 MAX_FIELD_CHARS = 4000
 
 

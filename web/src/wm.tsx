@@ -28,9 +28,6 @@ export interface ShellApi {
 export const ShellCtx = createContext<ShellApi>({ openApp: () => undefined })
 export const useShell = () => useContext(ShellCtx)
 
-// Session timestamps arrive as epoch-seconds floats from the store
-// (ISO strings tolerated). Interpreting them as millisecond Dates was
-// why every row used to render a January-1970 date.
 function tsMs(ts: string | number): number {
   if (typeof ts === 'number') return ts > 1e12 ? ts : ts * 1000
   const n = Number(ts)
@@ -51,13 +48,6 @@ export function relTime(ts: string | number, lang: Lang): string {
   return new Date(t).toLocaleDateString(locale, { day: 'numeric', month: 'short' })
 }
 
-// Page bar, split in two (28 Nov): the DATE sits at the CENTER of the
-// bar and is a button opening the Notification Center; the TIME stays
-// at the right end. Both are Intl-formatted with the active UI locale
-// and the browser's own timezone. The time honors the per-user clock
-// format preference (24h, or 12h with an AM/PM marker); on narrow
-// widths the date shortens and the seconds hide (see index.css), so
-// neither ever squeezes the window chips.
 function PageTime({ username }: { username: string }) {
   const { lang } = useT()
   const [ui] = useUiPrefs(username)
@@ -70,11 +60,7 @@ function PageTime({ username }: { username: string }) {
   const parts = new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: ui.clockFormat === '12',
   }).formatToParts(now)
-  // Assemble from the locale's own parts (id-ID separates with dots,
-  // en-US with colons): main "hh<sep>mm", the seconds in their own span
-  // (hidden on narrow widths), then the tail (separator + AM/PM). Some
-  // locales emit no dayPeriod part even with hour12; fall back to a
-  // computed AM/PM so 12h always shows its marker.
+
   const secIdx = parts.findIndex((p) => p.type === 'second')
   const main = parts.slice(0, secIdx - 1).map((p) => p.value).join('')
   const secSep = secIdx > 0 ? parts[secIdx - 1].value : ''
@@ -102,10 +88,6 @@ function PageBarCenter({ username, onOpenCalendar }: { username: string; onOpenC
   const btnRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
-  // Calendar half of the panel: a mini month calendar (left) plus the
-  // selected day's events and a quick-add line (right). Data comes from
-  // the same occurrences endpoint the Calendar window and the reminder
-  // engine use, fetched for the displayed month's full grid range.
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   const todayKey = ncDayKey(now)
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
@@ -173,8 +155,7 @@ function PageBarCenter({ username, onOpenCalendar }: { username: string; onOpenC
   const short = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short',
   }).format(now)
-  // Mobile (<=700px) merges date + time into this one pill; the time
-  // honors the per-user 12/24h preference like the desktop clock.
+
   const timeHM = new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', hour12: ui.clockFormat === '12',
   }).format(now)
@@ -182,7 +163,6 @@ function PageBarCenter({ username, onOpenCalendar }: { username: string; onOpenC
     : kind === 'success' ? 'check'
     : kind === 'warning' || kind === 'error' ? 'alert-circle' : 'info')
 
-  // --- mini calendar derivations ---
   const firstOfMonth = new Date(view.y, view.m, 1)
   const gridStart = new Date(view.y, view.m, 1 - ((firstOfMonth.getDay() + 6) % 7))
   const cells = Array.from({ length: 42 }, (_, i) =>
@@ -385,42 +365,16 @@ function loadLayout(user: string): WinState[] {
   try {
     const raw = localStorage.getItem(`chiron-layout3:${user}`)
     if (raw) return JSON.parse(raw) as WinState[]
-  } catch { /* ignore */ }
+  } catch {  }
   return []
 }
 
-/**
- * Chiron shell: a Chiron-style app frame (left sidebar navigation, slim
- * page bar) with Odysseus-style windows. Windows float freely across the
- * whole app surface; docking happens inside the workspace (the content
- * area next to the sidebar): drag a window to the workspace's left or
- * right edge to dock it to that half, or to its top edge to maximize. On
- * narrow screens the sidebar becomes a drawer and windows fill the
- * workspace.
- */
-// Apps whose windows are wrapped in a privacy PIN gate, by scope.
 const APP_PRIVACY_SCOPE: Record<string, PrivacyScope> = {
   email: 'email', notes: 'notes', library: 'library', gallery: 'gallery',
 }
 
-// Apps pinned to the mobile floating nav (<=700px), in bar order:
-// only the essentials — everything else stays one tap away in the
-// sidebar drawer.
 const MOBILE_NAV_APPS = ['chat', 'library', 'notes', 'calendar']
 
-// Chat history (12 Dec, revised same night): the sidebar Chat item
-// expands an inline accordion under itself — in the sidebar flow,
-// pushing the menus below down, never a floating panel (the first
-// dropdown was wider than the sidebar and got clipped). The Chat
-// window title keeps a dropdown panel, sized to stay inside the
-// viewport. Both show the same list the sidebar Conversations
-// group shows (same convs state, same openConversation path, no
-// second data route). The chevron lives inside the Chat item
-// itself; clicking the item opens the app and toggles the
-// accordion (user correction, 12 Dec night). The sidebar list
-// has no head or New button and sits indented under Chat with a
-// guide line, so it reads as part of Chat; the title panel
-// keeps its head and New conversation button.
 function ChatHistoryMenu({ variant, label, icon, navActive, openDot, convs, archived, activeConv, lang, onOpenApp, onPick, onNew, onPin, onArchive, onUnarchive, onDelete }: {
   variant: 'nav' | 'title'
   label: string
@@ -443,8 +397,7 @@ function ChatHistoryMenu({ variant, label, icon, navActive, openDot, convs, arch
   const [open, setOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
-  // Only the floating title panel closes on outside pointer-down;
-  // the sidebar accordion stays put until its chevron folds it.
+
   useEffect(() => {
     if (!open || variant !== 'title') return
     const onDown = (e: PointerEvent) => {
@@ -458,10 +411,7 @@ function ChatHistoryMenu({ variant, label, icon, navActive, openDot, convs, arch
       document.removeEventListener('keydown', onKey)
     }
   }, [open, variant])
-  // One row, same shape as the sidebar Conversations group: title
-  // button plus the hover action strip (pin / archive / delete)
-  // that expands in-flow on hover or focus, always expanded on
-  // touch. Archived rows swap archive for unarchive.
+
   const row = (s: SessionSummary, tabbable: boolean, isArchived: boolean) => {
     const pinned = sessionPinned(s)
     return (
@@ -571,14 +521,6 @@ function ChatHistoryMenu({ variant, label, icon, navActive, openDot, convs, arch
   )
 }
 
-// Sidebar group "Reminder - Weekly" (item 10, 28 Nov): the next
-// seven days of the user's own Chiron calendar — the same occurrence
-// feed the Calendar window reads — closest first. Rows jump the
-// Calendar window to that day (the __chironCalGoto + event pattern).
-// Refreshes on calendar changes (chiron-calendar-changed, broadcast
-// by the Calendar window and the Notification Center quick-add), on
-// window focus, and every minute. In rail mode the group collapses
-// to a bell with a count badge; the drawer shows the full list.
 function WeeklyReminders({ lang, clock, onOpenDate }: { lang: Lang; clock: '12' | '24'; onOpenDate: (key: string) => void }) {
   const { t } = useT()
   const [occs, setOccs] = useState<CalOccurrence[]>([])
@@ -595,7 +537,7 @@ function WeeklyReminders({ lang, clock, onOpenDate }: { lang: Lang; clock: '12' 
         return s >= now && s < end
       }).sort((a, b) => occInstant(a).getTime() - occInstant(b).getTime())
       setOccs(items)
-    } catch { /* keep the last good list */ }
+    } catch {  }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
@@ -619,9 +561,7 @@ function WeeklyReminders({ lang, clock, onOpenDate }: { lang: Lang; clock: '12' 
     const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate())
     return Math.round((dayStart.getTime() - startToday.getTime()) / 86_400_000)
   }
-  // Row layout (12 Dec 2026): row 1 is the title with a short
-  // relative label at the right ("in 2d", "in 1w", "in 1h"); row 2
-  // is the event time at the left with the exact date at the right.
+
   const relLabel = (o: CalOccurrence): string => {
     const diffDays = diffOf(o)
     if (diffDays <= 0) {
@@ -642,9 +582,7 @@ function WeeklyReminders({ lang, clock, onOpenDate }: { lang: Lang; clock: '12' 
     return `${f(o.start)} \u2013 ${f(o.end)}`
   }
   const keyOf = (o: CalOccurrence): string => (o.all_day ? o.start : dateKeyOf(occInstant(o)))
-  // Compact calendar date shown at the right of the relative label
-  // ("in 2 days" ... "14 Dec"), so the exact day is readable without
-  // opening the event.
+
   const dateLabel = (o: CalOccurrence): string =>
     occInstant(o).toLocaleDateString(locale, { day: 'numeric', month: 'short' })
 
@@ -697,40 +635,27 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   const { t, lang } = useT(username)
   const [wins, setWins] = useState<WinState[]>(() => loadLayout(username))
   const [drawerOpen, setDrawerOpen] = useState(false)
-  // Desktop sidebar has two states — 'open' (icons + labels, width
-  // user-resizable) and 'rail' (icon-only strip, ±58px) — toggled by
-  // the panel button in the page bar and by dragging the sidebar's
-  // right edge. There is deliberately NO fully-hidden state on
-  // desktop: the rail is the floor. (A legacy stored 'hidden' is
-  // mapped to 'rail' by parseUiPrefs.) Mode + custom width live in
-  // the per-user UiPrefs (they used to be a device localStorage key,
-  // which parseUiPrefs migrates). On narrow screens the sidebar is a
-  // drawer instead (hidden entirely until opened).
+
   const [ui, setUi] = useUiPrefs(username)
   const sidebarMode = ui.sidebarMode
-  // Brand artwork follows the accent theme (bundled original until
-  // the themed variant loads; identical artwork for terracotta).
+
   const iconUrl = useLogoVariant(ui.accentTheme, 'icon', chironIcon)
   const [convs, setConvs] = useState<SessionSummary[]>([])
   const [activeConv, setActiveConv] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<SessionSummary | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
-  // Bulk-select mode for the conversation list: checked sessions are
-  // soft-deleted together (same Trash-bound path as single delete).
+
   const [selectMode, setSelectMode] = useState(false)
   const [selectedConvs, setSelectedConvs] = useState<string[]>([])
   const [confirmBulk, setConfirmBulk] = useState(false)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [theme, setTheme] = useTheme()
-  // The footer pill shows the human display name ("Nama") when one is
-  // set; the username stays the login name (and the layout key above).
+
   const [myDisplayName, setMyDisplayName] = useState('')
   useEffect(() => {
     getProfile().then((p) => setMyDisplayName(p.display_name ?? '')).catch(() => undefined)
   }, [])
-  // Display preferences: the local cache was applied at boot; now
-  // that the session is known, reconcile with the per-user server
-  // copy and keep it updated on every later change (prefsync.ts).
+
   useEffect(() => { void initAppearanceSync(username) }, [username])
   const [wsGeom, setWsGeom] = useState<Geom>({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight })
   const layerRef = useRef<HTMLDivElement>(null)
@@ -741,7 +666,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   const ghostRef = useRef<HTMLDivElement>(null)
   const zTop = useRef(wins.reduce((m, w) => Math.max(m, w.z), 0))
   const idSeq = useRef(wins.reduce((m, w) => Math.max(m, w.id), 0))
-  // Cascade step for freshly opened windows (see centeredGeom).
+
   const cascadeSeq = useRef(0)
   const dragRef = useRef<{
     id: number; mode: 'move' | 'resize'
@@ -750,7 +675,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   } | null>(null)
   const openedDefault = useRef(false)
 
-  // Measure the workspace rect relative to the window layer.
   const measure = useCallback(() => {
     const layer = layerRef.current?.getBoundingClientRect()
     const ws = workspaceRef.current?.getBoundingClientRect()
@@ -766,17 +690,11 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   }, [measure])
 
   useEffect(() => {
-    try { localStorage.setItem(`chiron-layout3:${username}`, JSON.stringify(wins)) } catch { /* ignore */ }
+    try { localStorage.setItem(`chiron-layout3:${username}`, JSON.stringify(wins)) } catch {  }
   }, [wins, username])
 
-  // Switching the sidebar between open / rail (or changing
-  // its custom width) resizes the workspace without a window resize
-  // event. The width slide runs ±280ms, so re-measure on every
-  // animation frame while it runs: maximized windows and docking
-  // geometry then glide with the sidebar instead of snapping to the
-  // final rect at the end. (Persistence itself is the UiPrefs write.)
   useEffect(() => {
-    try { localStorage.removeItem('chiron-sidebar-hidden') } catch { /* ignore */ }
+    try { localStorage.removeItem('chiron-sidebar-hidden') } catch {  }
     measure()
     let raf = 0
     const start = performance.now()
@@ -793,12 +711,8 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     else setUi({ ...ui, sidebarMode: ui.sidebarMode === 'open' ? 'rail' : 'open' })
   }, [ui, setUi])
 
-  // Privacy auto-lock engine (idle heartbeat / tab-hide lock).
   useEffect(() => { startPrivacyAutoLock() }, [])
 
-  // Mobile floating nav: hide it while the touch keyboard is open (the
-  // visual viewport shrinks far more than any URL-bar collapse) so it
-  // never collides with the composer.
   const [kbOpen, setKbOpen] = useState(false)
   useEffect(() => {
     const vv = window.visualViewport
@@ -809,14 +723,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     return () => vv.removeEventListener('resize', onVv)
   }, [])
 
-  // Drag-resize for the desktop sidebar: the width follows the
-  // pointer live (the workspace is re-measured per move, so windows
-  // glide along), never narrower than the icon rail, and on release
-  // it snaps — >=180px stays open with the dragged width (clamped
-  // 200..360), anything narrower becomes the icon rail. The rail is
-  // the floor: desktop has no fully-hidden sidebar state. Snapping
-  // animates through the normal width transition; reduced-motion
-  // users get the global instant-transition override.
   const onSidebarResizeDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (window.innerWidth <= 900) return
     const aside = sidebarRef.current
@@ -827,8 +733,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     let lastW = startW
     aside.classList.add('dragging')
     const onMove = (ev: PointerEvent) => {
-      // Live floor = the rail width (58px at UI scale 1): dragging
-      // left stops at the rail instead of collapsing to nothing.
+
       lastW = Math.min(380, Math.max(58, startW + (ev.clientX - startX)))
       aside.style.width = `${lastW}px`
       aside.style.flexBasis = `${lastW}px`
@@ -856,9 +761,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     setWins((ws) => ws.map((w) => (w.id === id ? { ...w, z, minimized: false } : w)))
   }, [])
 
-  // Closing animation: a window flagged as closing renders .win-closing
-  // (fade + slight scale) and is only removed from state ~160ms later.
-  // Reopening the same app inside that window cancels the close.
   const [closing, setClosing] = useState<number[]>([])
   const closeTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   useEffect(() => () => { closeTimers.current.forEach((t) => clearTimeout(t)) }, [])
@@ -871,8 +773,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   }, [])
   const closeWin = useCallback((id: number) => {
     if (closeTimers.current.has(id)) return
-    // Auto-lock "Segera": closing a gated app's window revokes that
-    // app's grant, so reopening it asks for the PIN again.
+
     const scope = APP_PRIVACY_SCOPE[winsRef.current.find((w) => w.id === id)?.appId ?? '']
     if (scope) {
       void (async () => {
@@ -889,11 +790,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     closeTimers.current.set(id, t)
   }, [])
 
-  // Default geometry for a window with no saved position: centered in
-  // the workspace area (the canvas right of the sidebar, wsGeom), sized
-  // from the window's own default size, with a small cascade offset per
-  // new window in this session so several fresh windows do not stack
-  // exactly on top of each other. Always clamped inside the workspace.
   const centeredGeom = useCallback((w: number, h: number, cascadeStep: number): Geom => {
     const cw = Math.min(w, Math.max(200, wsGeom.w - 8))
     const ch = Math.min(h, Math.max(160, wsGeom.h - 8))
@@ -945,14 +841,12 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     })
   }, [wsGeom, cancelClose, centeredGeom])
 
-  // First run (no saved layout): land on Chat, stuck to the workspace
-  // (maximized), like Chiron's home. A saved layout is left untouched.
   useEffect(() => {
     if (openedDefault.current) return
     openedDefault.current = true
     if (wins.length === 0) {
       let hadSaved = false
-      try { hadSaved = localStorage.getItem(`chiron-layout3:${username}`) != null } catch { /* ignore */ }
+      try { hadSaved = localStorage.getItem(`chiron-layout3:${username}`) != null } catch {  }
       openApp('chat')
       if (!hadSaved) {
         setWins((ws) => ws.map((w) => (w.appId === 'chat' ? { ...w, maximized: true, prev: undefined } : w)))
@@ -963,15 +857,13 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
 
   // Returning from an email OAuth consent flow: the backend callback
   // redirects to /?oauth=ok|error&provider=... — stash the outcome for
-  // the Settings Email panel, jump straight to that section, and let an
-  // open Email window re-read its status. The query is cleaned so a
-  // reload does not replay it.
+
   const oauthHandled = useRef(false)
   useEffect(() => {
     if (oauthHandled.current) return
     oauthHandled.current = true
     let params: URLSearchParams | null = null
-    try { params = new URLSearchParams(window.location.search) } catch { /* ignore */ }
+    try { params = new URLSearchParams(window.location.search) } catch {  }
     const status = params?.get('oauth')
     if (status !== 'ok' && status !== 'error') return
     const w = window as unknown as {
@@ -980,16 +872,12 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     }
     w.__chironOauthResult = { status, provider: params?.get('provider') || '' }
     w.__chironPendingSettingsSection = 'email'
-    try { window.history.replaceState(null, '', window.location.pathname) } catch { /* ignore */ }
+    try { window.history.replaceState(null, '', window.location.pathname) } catch {  }
     openApp('settings')
     window.dispatchEvent(new CustomEvent('chiron-settings-goto', { detail: 'email' }))
     window.dispatchEvent(new CustomEvent('chiron-email-changed'))
   }, [openApp])
 
-  // Conversation history for the sidebar (GET /api/sessions).
-  // Provisional titles (first user message) shown until the
-  // generated title lands; a reload of the list must not revert a
-  // named row back to the "New conversation" sentinel.
   const provisionalTitles = useRef(new Map<string, string>())
   const loadConvs = useCallback(async () => {
     try {
@@ -1003,7 +891,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
         }
         return { ...r, title: prov }
       }))
-    } catch { /* sidebar stays as-is */ }
+    } catch {  }
   }, [])
 
   useEffect(() => {
@@ -1020,7 +908,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
         if (prev.some((r) => r.id === d.id)) {
           return prev.map((r) => (r.id === d.id ? { ...r, title } : r))
         }
-        // Brand-new conversation not in the list yet: pull it in.
+
         void loadConvs()
         return prev
       })
@@ -1049,19 +937,13 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
         .map((m) => ({
           role: m.role as 'user' | 'assistant',
           text: typeof m.content === 'string' ? m.content : '',
-          // The store rows carry their id and creation time; both ride
-          // along so history bubbles can show real timestamps (and the
-          // last answer stays addressable for regenerate).
+
           ...(typeof m.id === 'number' ? { serverId: m.id } : {}),
           ...(m.created_at != null && tsMs(m.created_at) > 0 ? { ts: tsMs(m.created_at) } : {}),
-          // The store's trace preview (tool + approval-card events and
-          // the turn's time bounds) rides along so Chat can rebuild the
-          // activity timeline and any resolved host-exec approval card
-          // after a reload, instead of losing them with the live stream.
+
           ...((m.events ?? []).length ? { events: m.events } : {}),
           ...(m.trace ? { trace: m.trace } : {}),
-          // Generated images ride along as attachments (assistant rows
-          // carry the Library file URL) so history bubbles show them.
+
           ...((m.attachments ?? []).length ? {
             attachments: (m.attachments ?? []).map((a) => ({
               filename: a.filename ?? 'image',
@@ -1078,14 +960,14 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
       setDrawerOpen(false)
       ;(window as unknown as { __chironPendingLoad?: unknown }).__chironPendingLoad = detail
       window.dispatchEvent(new CustomEvent('chiron-load-session', { detail }))
-    } catch { /* leave the current chat untouched */ }
+    } catch {  }
   }, [openApp])
 
   const togglePinConv = useCallback(async (s: SessionSummary) => {
     try {
       await patchSessionOrganization(s.id, { pinned: !sessionPinned(s) })
       await loadConvs()
-    } catch { /* list stays as-is */ }
+    } catch {  }
   }, [loadConvs])
 
   const archiveConv = useCallback(async (s: SessionSummary) => {
@@ -1093,14 +975,14 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
       await patchSessionOrganization(s.id, { archived: true })
       if (activeConv === s.id) setActiveConv(null)
       await loadConvs()
-    } catch { /* list stays as-is */ }
+    } catch {  }
   }, [loadConvs, activeConv])
 
   const unarchiveConv = useCallback(async (s: SessionSummary) => {
     try {
       await patchSessionOrganization(s.id, { archived: false })
       await loadConvs()
-    } catch { /* list stays as-is */ }
+    } catch {  }
   }, [loadConvs])
 
   const doDeleteConv = useCallback(async () => {
@@ -1110,14 +992,14 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     try {
       await deleteSession(s.id)
       setConfirmDelete(null)
-      // The Trash window (if open) picks the conversation up from here.
+
       window.dispatchEvent(new CustomEvent('chiron-sessions-refresh'))
       if (activeConv === s.id) {
         setActiveConv(null)
         window.dispatchEvent(new CustomEvent('chiron-new-chat'))
       }
       await loadConvs()
-    } catch { /* keep the dialog open on failure */ } finally {
+    } catch {  } finally {
       setDeleteBusy(false)
     }
   }, [confirmDelete, deleteBusy, activeConv, loadConvs])
@@ -1127,11 +1009,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     setSelectedConvs([])
   }, [])
 
-  // Select mode has no rail presentation — the conversation group
-  // collapses to zero height in rail mode — so if the sidebar snaps
-  // to the icon rail (logo toggle, drag-resize, a restored pref)
-  // while selection is on, exit select mode instead of stranding an
-  // invisible bulk bar and a hidden selection.
   useEffect(() => {
     if (sidebarMode === 'rail' && selectMode) exitSelectMode()
   }, [sidebarMode, selectMode, exitSelectMode])
@@ -1151,15 +1028,13 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
         await deleteSession(id)
         deleted += 1
         if (id === activeConv) activeWasDeleted = true
-      } catch { /* one failure does not stop the rest */ }
+      } catch {  }
     }
     setBulkBusy(false)
     setConfirmBulk(false)
     exitSelectMode()
     if (deleted > 0) {
-      // Same follow-through as single delete: the Trash window picks
-      // the sessions up from the refresh event, and a deleted active
-      // session resets the Chat window.
+
       window.dispatchEvent(new CustomEvent('chiron-sessions-refresh'))
       if (activeWasDeleted) {
         setActiveConv(null)
@@ -1170,14 +1045,8 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     await loadConvs()
   }, [bulkBusy, selectedConvs, activeConv, loadConvs, exitSelectMode, t])
 
-  // Minimize only ever hides a window; restoring and focusing always go
-  // through focus(). (The old blind toggle made a chip click minimize a
-  // window that was merely unfocused — see the chip handler below.)
   const minimize = useCallback((id: number) => setWins((ws) => ws.map((w) => (w.id === id ? { ...w, minimized: true } : w))), [])
 
-  // Programmatic rect changes (docking on drop, maximize/pin toggles)
-  // settle with a short transition; manual drag/resize never gets the
-  // class, so windows still track the pointer instantly.
   const [animating, setAnimating] = useState<number[]>([])
   const animTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   useEffect(() => () => { animTimers.current.forEach((t) => clearTimeout(t)) }, [])
@@ -1202,9 +1071,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     }))
   }, [wsGeom, animateWin])
 
-  // Snap geometry for a pointer position, mirroring endDrag's thresholds
-  // and priority (top = maximize, then left half, then right half). Returns
-  // null when the pointer is outside the workspace or away from its edges.
   const snapTarget = useCallback((px: number, py: number): Geom | null => {
     const g = wsGeom
     const insideWs = px >= g.x && px <= g.x + g.w && py >= g.y && py <= g.y + g.h
@@ -1227,8 +1093,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     const layer = layerRef.current?.getBoundingClientRect()
     if (!layer) return
     hideGhost()
-    // Dragging a docked window (it still carries its floating rect in prev)
-    // restores the floating size, centered under the pointer.
+
     let win = w
     if (w.prev) {
       const p = w.prev
@@ -1257,8 +1122,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     const d = dragRef.current
     if (!d) return
     d.moved = true
-    // Ghost preview: while moving, show where the window will dock if
-    // released now. Direct DOM writes only — no extra React state.
+
     const ghost = ghostRef.current
     if (ghost) {
       const t = d.mode === 'move'
@@ -1293,9 +1157,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     dragRef.current = null
     hideGhost()
     if (!d || d.mode !== 'move' || !d.moved) return
-    // Docking happens against the WORKSPACE rect (not the whole surface):
-    // release inside it near its left/right edge to dock to that half,
-    // near its top edge to maximize.
+
     const px = e.clientX - d.layer.left
     const py = e.clientY - d.layer.top
     const g = wsGeom
@@ -1320,16 +1182,12 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     }))
   }
 
-  // Focus is judged among VISIBLE windows only: a minimized window keeps
-  // its old z, and letting it win topZ would leave every visible window
-  // styled unfocused and break the chip taskbar semantics below.
   const topZ = wins.filter((w) => !w.minimized).reduce((m, w) => Math.max(m, w.z), 0)
   const focusedWin = wins.filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0]
-  // True when windows exist but none is visible: the canvas shows a soft
-  // "all minimized" marker with restore pills instead of bare cream.
+
   const allMinimized = wins.length > 0 && wins.every((w) => w.minimized)
   const isOpen = (appId: string) => wins.some((w) => w.appId === appId && !w.arg)
-  // Conversation list: archived hidden; pinned first, then most recent.
+
   const tsOf = (s: SessionSummary): number => tsMs(s.updated_at)
   const visibleConvs = convs
     .filter((s) => !sessionArchived(s))
@@ -1338,10 +1196,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     .filter((s) => sessionArchived(s))
     .sort((a, b) => tsOf(b) - tsOf(a))
 
-  // Bulk-select tri-state over the visible conversations: the
-  // "Pilih semua" control selects all when anything is unselected
-  // and clears the visible ones when all are selected (it used to be
-  // one-way, which is why selections could not be undone).
   const allConvsChecked = visibleConvs.length > 0 && visibleConvs.every((s) => selectedConvs.includes(s.id))
   const someConvsChecked = !allConvsChecked && visibleConvs.some((s) => selectedConvs.includes(s.id))
   const toggleAllConvs = () => {
@@ -1356,17 +1210,15 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   return (
     <ShellCtx.Provider value={{ openApp }}>
       <AppGate />
-      {/* First-run tour: auto-shows once for server-flagged new
-          accounts, replays from Settings. It drives the mobile drawer
-          for its sidebar steps through onDrawer. */}
+      {
+
+}
       <Tour username={username} isAdmin={isAdmin} onDrawer={setDrawerOpen} />
       <Toaster anchorRef={workspaceRef} />
       <ReminderEngine username={username} openApp={openApp} />
-      {/* Mobile-only (<=700px, CSS-gated) floating glass nav, iOS-26
-          style: a capsule of the main apps plus a separate round
-          new-chat button. Sits above windows (z 72) but below the
-          scrim/drawer, dialogs and gates; hidden while the touch
-          keyboard is open. Desktop never renders it visibly. */}
+      {
+
+}
       {!kbOpen && (
         <nav className="mnav" data-tour="mnav">
           <div className="mnav-bar">
@@ -1427,8 +1279,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
             </div>
             <nav className="side-nav" data-tour="nav">
               {GROUPS.map((g) => {
-                // Settings moved into the user menu in the footer; groups
-                // with nothing visible left in them are skipped entirely.
+
                 const apps = APPS.filter((a) => a.group === g && !a.hidden && a.id !== 'settings')
                 if (apps.length === 0) return null
                 return (
@@ -1559,18 +1410,16 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
               <button className="logo-toggle" onClick={onLogoToggle}
                 title={t('shell.toggleSidebar')} aria-label={t('shell.toggleSidebar')}>
                 <Icon name={sidebarMode === 'open' ? 'panel-left-close' : 'panel-left-open'} size={19} />
-                {/* Mobile (<=700px) swaps the panel icon for the Chiron
-                    logo itself; CSS decides which one is visible. */}
+                {
+}
                 <img className="logo-toggle-mark" src={iconUrl} alt="" aria-hidden="true" />
               </button>
               <div className="win-chips">
                 {wins.map((w) => (
                   <span key={w.id} className={`chip${w.z === topZ && !w.minimized ? ' active' : ''}${w.minimized ? ' minimized' : ''}`}>
-                    {/* Taskbar semantics: clicking a chip focuses its
-                        window (restoring it first if minimized); only
-                        clicking the chip of the window that is ALREADY
-                        focused minimizes it. "Focused" = visible and
-                        holding topZ, the same predicate as .active. */}
+                    {
+
+}
                     <button className="chip-main" onClick={() => (!w.minimized && w.z === topZ ? minimize(w.id) : focus(w.id))}>
                       {w.label ?? appTitle(appById(w.appId), t)}
                     </button>
@@ -1580,8 +1429,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
               </div>
               <PageBarCenter username={username} onOpenCalendar={(key) => {
                 if (key) {
-                  // CalendarApp reads this on mount (fresh window) and
-                  // also listens for the event (already-open window).
+
                   (window as unknown as { __chironCalGoto?: string }).__chironCalGoto = key
                   window.dispatchEvent(new CustomEvent('chiron-calendar-goto', { detail: key }))
                 }

@@ -18,14 +18,10 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-#: Page raster DPI for the "whole page is drawn" fallback. 110 dpi at JPEG
-#: quality 82 measures ~132 KB / 60-80 ms per page — small enough to ride along
-#: with every turn, sharp enough to read the figure labels.
+
 PAGE_RENDER_DPI = 110
 
-#: A page with at least this many vector drawing objects is a diagram page
-#: (slide exports hit 40+; prose-only pages stay at 0-7), so a full-page
-#: render adds signal instead of duplicating the text channel.
+
 PAGE_RENDER_MIN_DRAWINGS = 8
 
 

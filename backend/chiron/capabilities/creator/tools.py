@@ -67,9 +67,8 @@ class ProposeCreationTool(BaseTool):
         )
 
     async def execute(self, **kwargs: Any) -> ToolResult:
-        # Lazy by design: importing ``chiron.services`` initializes the
-        # runtime/tool registry, which is itself importing this built-in type
-        # (see ProposePartnerTool's identical comment).
+
+
         from chiron.services.creations import CreationDraftStore, get_creation_kind
 
         context = kwargs.pop("_creation_context", None)

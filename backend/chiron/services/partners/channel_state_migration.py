@@ -33,7 +33,7 @@ from chiron.partners.config.paths import get_data_dir, get_partner_channel_dir
 
 logger = logging.getLogger(__name__)
 
-#: Channel name → the directory it used to share, under ``data/partners/``.
+
 LEGACY_STATE_DIRS: dict[str, str] = {
     "weixin": "weixin",
     "mochat": "mochat",
@@ -62,7 +62,6 @@ def _weixin_claims(legacy: Path, channel_config: Mapping[str, Any]) -> bool:
     return isinstance(data, dict) and str(data.get("token") or "").strip() == token
 
 
-#: Channels whose stored state can identify its own owner.
 _CLAIMS: dict[str, Callable[[Path, Mapping[str, Any]], bool]] = {"weixin": _weixin_claims}
 
 
@@ -86,7 +85,7 @@ def _resolve_owner(
         if len(proven) == 1:
             return proven[0]
         if len(proven) > 1:
-            return None  # Two partners configured with one token: not ours to split.
+            return None
 
     return enabled[0] if len(enabled) == 1 else None
 
@@ -104,7 +103,7 @@ def rehome_shared_channel_state(candidates: Mapping[str, Mapping[str, Any]]) -> 
         if not _has_content(legacy):
             continue
         if (legacy / "config.yaml").exists():
-            continue  # A partner that happens to be named after a channel.
+            continue
 
         owner = _resolve_owner(channel, legacy, candidates)
         if owner is None:

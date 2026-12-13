@@ -43,13 +43,13 @@ from chiron.services.subagent.types import (
 
 logger = logging.getLogger(__name__)
 
-# Single-line cap for a tool-call header (e.g. the command inside ``Bash(…)``).
+
 _TOOL_HEADER_CHARS = 160
-# Telemetry/system events that are noise in the transcript (the CLI doesn't show
-# them as content either) — dropped rather than rendered as raw JSON.
+
+
 _IGNORED_EVENT_TYPES = frozenset({"rate_limit_event", "control_request", "control_response"})
-# The salient argument to surface in a tool header, in priority order, so a call
-# reads like the CLI's ``Bash(cd …)`` / ``Read(path)`` instead of raw JSON.
+
+
 _TOOL_PRIMARY_ARGS = (
     "command",
     "file_path",
@@ -86,10 +86,8 @@ class ClaudeCodeBackend(SubagentBackend):
         config: BackendConfig,
         images: list[str] | None = None,
     ) -> list[str]:
-        # Claude Code's ``-p`` mode has no image flag (only the stream-json stdin
-        # channel does), so we point it at the forwarded images on disk and let
-        # its own Read tool view them — the bypass permission mode runs Read
-        # without prompting.
+
+
         prompt = question
         if images:
             listing = "\n".join(images)
@@ -104,13 +102,13 @@ class ClaudeCodeBackend(SubagentBackend):
             "--output-format",
             "stream-json",
             "--verbose",
-            # Token-level streaming: emit Anthropic ``stream_event`` deltas so the
-            # answer types out live in the sidebar rather than landing whole.
+
+
             "--include-partial-messages",
         ]
         if images:
-            # Allow Read access to the (temp) directory the images live in, which
-            # is outside the working dir.
+
+
             cmd += ["--add-dir", os.path.dirname(images[0])]
         if session_id:
             cmd += ["--resume", session_id]
@@ -140,8 +138,8 @@ class ClaudeCodeBackend(SubagentBackend):
         cmd = self._build_command(question, session_id=session_id, config=config, images=images)
         result = ConsultResult(session_id=session_id)
         assistant_text: list[str] = []
-        # Token-streaming accumulator: per content-block running text, keyed by the
-        # current message id, so partial ``stream_event`` deltas grow one row.
+
+
         stream: dict[str, Any] = {"msg_id": "", "blocks": {}}
 
         async def emit(
@@ -194,11 +192,7 @@ class ClaudeCodeBackend(SubagentBackend):
         if etype in _IGNORED_EVENT_TYPES:
             return
 
-        # Token-level streaming: a partial Anthropic event. Accumulate text /
-        # thinking deltas into the running block and emit the growing text under a
-        # stable merge id, so the sidebar types the answer out live. The complete
-        # block arrives later as a normal ``assistant`` event under the same merge
-        # id and finalizes the row (no duplication).
+
         if etype == "stream_event":
             await self._handle_stream_event(event.get("event"), stream, emit)
             return
@@ -238,15 +232,13 @@ class ClaudeCodeBackend(SubagentBackend):
                 result.final_text = text
             if str(event.get("subtype") or "") not in ("", "success"):
                 result.success = event.get("is_error") is not True
-            # The answer already streamed as the final assistant text block, so we
-            # don't re-emit it (that's the old duplicate). Only when no assistant
-            # text was streamed at all — a degenerate run — surface the result
-            # text so the user still sees an answer.
+
+
             if text and not assistant_text:
                 await emit(EVENT_TEXT, text, event)
             return
 
-        # Unknown event type — keep it visible as a log rather than dropping it.
+
         await emit(EVENT_LOG, _compact(event), event)
 
     async def _handle_stream_event(self, inner: Any, stream: dict[str, Any], emit: Any) -> None:

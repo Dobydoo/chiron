@@ -143,8 +143,8 @@ def parse_catalog_xml(data: bytes, *, base_url: str) -> list[KiwixArchive]:
             continue
         fields = {_local_name(child.tag): child for child in entry}
         name = ""
-        # OPDS <name> may be a date-free alias. The same-server content link
-        # identifies the exact loaded archive/version selected by the user.
+
+
         for link in entry:
             if (
                 _local_name(link.tag) != "link"
@@ -315,8 +315,8 @@ class KiwixClient:
                 limit=MAX_SEARCH_BYTES,
             )
             hits = parse_search_xml(xml, base_url=self.base_url, zim_name=self.zim_name)[:count]
-            # Hydrate only a few hits.  The Kiwix search snippet remains useful
-            # evidence for the rest, and an unreadable title alone is never cited.
+
+
             result: list[tuple[KiwixHit, str]] = []
             for hit in hits:
                 text = ""
@@ -326,9 +326,8 @@ class KiwixClient:
                     except KiwixError:
                         pass
                 if text or hit.snippet:
-                    # The first article characters can be unrelated to a hit
-                    # thousands of words later. Book clips source text to 1200
-                    # chars, so lead with Kiwix's matched search passage.
+
+
                     context = (
                         f"Search match: {hit.snippet}\n\nArticle opening: {text}"
                         if hit.snippet and text

@@ -142,7 +142,7 @@ class ApplicationContainer:
         if not self._started:
             return
         try:
-            # Await cancellation cleanup before releasing the environment lease.
+
             await self.runtime_registry.close(drain_timeout_seconds=0.0)
             from chiron.runtime.memory_reclaim import cancel_idle_reclaim
             from chiron.runtime.ts_engine import close_engine_clients

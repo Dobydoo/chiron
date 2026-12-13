@@ -25,10 +25,7 @@ from chiron.services.path_service import get_path_service
 
 logger = logging.getLogger(__name__)
 
-# Twenty is enough to cover a week of ordinary use without burying the model in
-# a list it has to skim. The floor is where a suggestion stops being grounded
-# in anything; the ceiling is where the trace list starts crowding out L3,
-# which is the more useful half of the material.
+
 DEFAULT_TRACE_COUNT = 20
 TRACE_COUNT_RANGE = (3, 100)
 DEFAULT_ASK_HINT_ENABLED = True
@@ -42,8 +39,8 @@ DEFAULT_STARTER_SETTINGS: dict[str, Any] = {
 
 def _settings_file():
     # Resolved on every call so a per-user PathService (installed after auth)
-    # routes reads to the caller's own file rather than the admin scope frozen
-    # at import time.
+
+
     return get_path_service().get_settings_file("starters")
 
 
@@ -56,8 +53,8 @@ def _clamp(value: Any) -> int:
 
 
 def _flag(value: Any, default: bool) -> bool:
-    # Only a real boolean counts: "false" or 0 in a hand-edited file is not a
-    # clear enough "off" to act on, so it reads as the default instead.
+
+
     return value if isinstance(value, bool) else default
 
 

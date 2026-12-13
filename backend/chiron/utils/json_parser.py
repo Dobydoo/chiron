@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Robust JSON parsing utilities with automatic repair and markdown extraction.
 
@@ -23,7 +23,7 @@ except ImportError:
 else:
     _repair_json_fn = _repair_json_import
 
-# Keep a public alias so tests and callers can patch the repair hook directly.
+
 repair_json = _repair_json_fn
 
 logger = logging.getLogger(__name__)
@@ -52,8 +52,8 @@ def _decode_longest_json_value(text: str) -> Any:
         try:
             parsed, consumed = decoder.raw_decode(text[start:])
         except json.JSONDecodeError as err:
-            # Resume past the failure point: an opener inside the failed span
-            # could only yield a fragment of it, and repair handles those.
+
+
             pos = start + max(1, err.pos)
             continue
         except RecursionError:
@@ -95,20 +95,18 @@ def parse_json_response(
     if fallback is _UNSET:
         fallback = {}
 
-    # Handle empty response
+
     if not response or not response.strip():
         log.warning("LLM returned empty response")
         return fallback
 
-    # Parse the complete response before looking for markdown fences. A valid
-    # JSON string value can itself contain fenced source code (#825).
+
     try:
         return json.loads(response)
     except (json.JSONDecodeError, TypeError) as parse_error:
         log.debug(f"Complete response JSON parse failed: {parse_error}")
 
-    # Explicit JSON fences take precedence over unlabeled examples. Consume
-    # every fence so a closing delimiter cannot masquerade as another opener.
+
     extracted_response = response
     if "```" in response:
         fence = re.compile(r"```([A-Za-z0-9_-]*)[ \t]*\n?(.*?)```", re.DOTALL)
@@ -122,20 +120,16 @@ def parse_json_response(
             )
             log.debug("Extracted JSON from markdown code block")
         elif matches:
-            # Other languages are examples, not candidate response payloads.
+
             extracted_response = fence.sub("", response)
 
-    # Parse an extracted fence before any <think> stripping.
+
     try:
         return json.loads(extracted_response)
     except (json.JSONDecodeError, TypeError) as parse_error:
         log.debug(f"Direct JSON parse failed: {parse_error}")
 
-    # Strategy 1b: strip chain-of-thought <think> reasoning that models like
-    # Qwen/DeepSeek emit before the JSON payload, then retry. Only reached once
-    # direct parsing has failed, so it never rewrites already-valid JSON. Left
-    # in place, a brace inside the reasoning is picked up by the raw_decode scan
-    # below and returned instead of the real object (see issue #673).
+
     if "<think" in extracted_response.lower():
         cleaned = re.sub(
             r"<think\b[^>]*>.*?</think>",
@@ -143,7 +137,7 @@ def parse_json_response(
             extracted_response,
             flags=re.DOTALL | re.IGNORECASE,
         )
-        # Also drop an unclosed leading <think> prelude up to the first opener.
+
         cleaned = re.sub(
             r"^\s*<think\b[^>]*>.*?(?=[{\[])",
             "",
@@ -161,16 +155,13 @@ def parse_json_response(
             except (json.JSONDecodeError, TypeError):
                 extracted_response = cleaned
 
-    # Prefer raw_decode before repair so brace-bearing prose around the payload
-    # cannot corrupt it (json-repair would wrap payload + trailing prose into
-    # an array). The longest decodable value wins, so a schema example inside
-    # a reasoning prelude never shadows the real payload behind it (#692).
+
     if isinstance(extracted_response, str):
         decoded = _decode_longest_json_value(extracted_response)
         if decoded is not _UNSET:
             return decoded
 
-    # Strategy 2: Try json-repair if available
+
     if repair_json is None:
         log.warning("json-repair library not installed, cannot repair malformed JSON")
         log.debug(f"Response: {extracted_response[:200]}")
@@ -183,9 +174,8 @@ def parse_json_response(
         log.info("Successfully repaired malformed JSON")
         return result
     except Exception as repair_error:
-        # Most callers use this helper as best-effort parsing with an explicit
-        # fallback. Non-JSON prose is common in LLM/tool output and should not
-        # look like a backend failure when the caller can safely continue.
+
+
         log.debug(f"JSON repair failed: {repair_error}")
         log.debug(f"Response: {extracted_response[:200]}")
         return fallback

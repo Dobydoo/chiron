@@ -71,5 +71,5 @@ class KiwixPipeline:
         return await self.initialize(kb_name, file_paths, **kwargs)
 
     async def delete(self, kb_name: str, **kwargs: Any) -> bool:
-        # The manager deletes only its pointer; never delete a user's archive.
+
         return True

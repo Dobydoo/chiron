@@ -59,10 +59,8 @@ _BILIBILI_HOSTS = {
 }
 _BILIBILI_ID = re.compile(r"^BV[0-9A-Za-z]{10}$", re.IGNORECASE)
 _AUDIO_SUFFIXES = {".mp3", ".m4a", ".wav", ".aac", ".ogg", ".flac", ".webm"}
-# What the browser is told a stored media file is. ``mimetypes.guess_type``
-# answers with registry names that no media element accepts — ``.m4a`` becomes
-# ``audio/mp4a-latm`` (LATM-framed AAC, not what an .m4a holds) and ``.aac``
-# becomes ``audio/x-aac`` — so a perfectly transcribed upload would not play.
+
+
 _MEDIA_MIME = {
     ".mp4": "video/mp4",
     ".m4v": "video/mp4",
@@ -76,9 +74,8 @@ _MEDIA_MIME = {
     ".ogg": "audio/ogg",
     ".flac": "audio/flac",
 }
-# Cut the audio into pieces a speech-to-text endpoint will accept. The pieces
-# are a transport detail: cue timings come back from the provider and are
-# rebased onto the clip, so this number no longer sets transcript granularity.
+
+
 MEDIA_CHUNK_SECONDS = 600
 MEDIA_PENDING_TEXT = "[Transcribing this media…]"
 MEDIA_COVER_ASSET = "cover.jpg"
@@ -132,9 +129,8 @@ BilibiliLoader = Callable[
     Awaitable[BilibiliMedia],
 ]
 MediaChunker = Callable[[Path], Awaitable[list[tuple[float, float, bytes]]]]
-#: A transcriber answers with timed cues (``list[TranscriptCue]``) or, for a
-#: provider that cannot report timings, one plain string. ``_rebase_cues``
-#: normalises both, so the alias stays deliberately open at the return.
+
+
 Transcriber = Callable[..., Awaitable[Any]]
 
 
@@ -168,8 +164,8 @@ class ReadingIngestionService:
         self._bilibili_loader = bilibili_loader or _load_bilibili_media
         self._media_chunker = media_chunker or _chunk_media_audio
         self._image_fetcher = image_fetcher
-        # Only the real provider is worth probing: an injected transcriber is a
-        # test double or a caller's own pipeline, and has no catalog entry.
+
+
         self._probes_stt = transcriber is None
         if transcriber is None:
             from chiron.services.voice import transcribe_audio_cues
@@ -243,9 +239,8 @@ class ReadingIngestionService:
         }:
             return await self.process_url(material_id)
         if record.source_kind in {SourceKind.VIDEO, SourceKind.AUDIO}:
-            # The upload itself was stored before transcription was attempted,
-            # so a retry re-runs speech-to-text instead of telling the user to
-            # go and find the file again.
+
+
             return await self.process_media(material_id)
         raise ReadingError("this material cannot be re-imported; upload it again")
 
@@ -275,9 +270,8 @@ class ReadingIngestionService:
             source_type="url_snapshot",
             source_url=source_url,
             assets=assets,
-            # An empty outline means the page had only its synthetic title (or
-            # no headings), so ReadingStore deliberately retains its existing
-            # first-line fallback for unstructured web content.
+
+
             outline=outline or None,
         )
         return self.catalog.upsert_material(
@@ -299,10 +293,8 @@ class ReadingIngestionService:
             record.source_url, preferred_languages
         )
         segments = [row for row in segments if row.text.strip()]
-        # Playback is useful even when YouTube exposes no captions.  Keep the
-        # material openable and make the lack of grounding explicit instead of
-        # failing the whole import.  The capability recognizes this extractor
-        # and refuses transcript-backed claims; the UI hides this sentinel.
+
+
         stored_segments = segments or [
             TranscriptSegment(
                 float(parse_youtube_url(record.source_url).entry_time_seconds),
@@ -518,9 +510,8 @@ class ReadingIngestionService:
         stem = Path(display_name).stem
         missing = _probe_stt_configuration() if self._probes_stt else ""
         if missing:
-            # Check before spending ffmpeg on a file that cannot be transcribed,
-            # and say which setting is missing rather than reporting a generic
-            # transcription failure the user cannot act on.
+
+
             return self.catalog.update_material_status(
                 material_id,
                 IngestionStatus.FAILED,
@@ -554,9 +545,7 @@ class ReadingIngestionService:
             )
             raise
 
-        # No speech is a property of the recording, not a failure of the
-        # import: a silent screencast should still open and play, exactly as a
-        # YouTube video without captions already does.
+
         spoken = bool(segments)
         await asyncio.to_thread(
             self.reading_store.ingest_units,
@@ -707,8 +696,8 @@ def parse_bilibili_url(value: str) -> BilibiliRequest:
         candidate = match.group(1) if match else ""
     if not _BILIBILI_ID.fullmatch(candidate):
         raise ReadingError("Unsupported or invalid Bilibili URL")
-    # The BV prefix is case-sensitive in public links; normalize it while
-    # preserving the opaque payload exactly as supplied by Bilibili.
+
+
     candidate = f"BV{candidate[2:]}"
     try:
         page = max(1, int(query.get("p", query.get("page", ["1"]))[0] or 1))
@@ -805,9 +794,8 @@ async def _load_youtube_captions(
     try:
         resolution = await resolve_youtube_captions(url, list(languages))
     except (TimedMediaError, httpx.HTTPError) as exc:
-        # Caption metadata is optional for native playback. A configured
-        # provider outage must not turn an otherwise playable link into a
-        # failed reading material.
+
+
         logger.warning("YouTube captions unavailable for %s: %s", video_id, exc)
         return "YouTube video", f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg", []
     metadata = resolution.metadata
@@ -1001,9 +989,8 @@ async def _chunk_media_audio(path: Path) -> list[tuple[float, float, bytes]]:
                 "segment",
                 "-segment_time",
                 str(MEDIA_CHUNK_SECONDS),
-                # The muxer knows where it actually cut; asking it beats
-                # assuming every piece is exactly ``segment_time`` long, which
-                # made the final piece claim time the media does not have.
+
+
                 "-segment_list",
                 str(listing),
                 "-segment_list_type",
@@ -1064,7 +1051,7 @@ async def _probe_media(path: Path) -> tuple[float, bytes]:
     def run() -> tuple[float, bytes]:
         duration = 0.0
         if shutil.which("ffprobe"):
-            probe = subprocess.run(  # nosec B607 - fixed argv, no shell; which() guarded, PATH lookup deliberate
+            probe = subprocess.run(
                 [
                     "ffprobe",
                     "-v",
@@ -1087,7 +1074,7 @@ async def _probe_media(path: Path) -> tuple[float, bytes]:
         cover = b""
         if shutil.which("ffmpeg"):
             offset = min(3.0, duration / 2) if duration else 0.0
-            frame = subprocess.run(  # nosec B607 - same fixed argv + which() guard as the ffprobe call
+            frame = subprocess.run(
                 [
                     "ffmpeg",
                     "-hide_banner",
@@ -1109,7 +1096,7 @@ async def _probe_media(path: Path) -> tuple[float, bytes]:
                 timeout=120,
                 check=False,
             )
-            # Audio-only files have no video stream; an empty cover is normal.
+
             if frame.returncode == 0 and frame.stdout[:2] == b"\xff\xd8":
                 cover = frame.stdout
         return duration, cover

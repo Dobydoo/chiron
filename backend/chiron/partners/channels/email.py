@@ -92,7 +92,7 @@ class EmailChannel(BaseChannel):
         self.config: EmailConfig = config
         self._last_subject_by_chat: dict[str, str] = {}
         self._last_message_id_by_chat: dict[str, str] = {}
-        self._processed_uids: set[str] = set()  # Capped to prevent unbounded growth
+        self._processed_uids: set[str] = set()
         self._MAX_PROCESSED_UIDS = 100000
 
     async def start(self) -> None:
@@ -170,11 +170,11 @@ class EmailChannel(BaseChannel):
             logger.warning("Email channel missing recipient address")
             return
 
-        # Determine if this is a reply (recipient has sent us an email before)
+
         is_reply = to_addr in self._last_subject_by_chat
         force_send = bool((msg.metadata or {}).get("force_send"))
 
-        # autoReplyEnabled only controls automatic replies, not proactive sends
+
         if is_reply and not self.config.auto_reply_enabled and not force_send:
             logger.info("Skip automatic email reply to {}: auto_reply_enabled is false", to_addr)
             return
@@ -362,9 +362,9 @@ class EmailChannel(BaseChannel):
 
                 if dedupe and uid:
                     self._processed_uids.add(uid)
-                    # mark_seen is the primary dedup; this set is a safety net
+
                     if len(self._processed_uids) > self._MAX_PROCESSED_UIDS:
-                        # Evict a random half to cap memory; mark_seen is the primary dedup
+
                         self._processed_uids = set(
                             list(self._processed_uids)[len(self._processed_uids) // 2 :]
                         )
@@ -457,8 +457,8 @@ class EmailChannel(BaseChannel):
 
     @staticmethod
     def _html_to_text(raw_html: str) -> str:
-        # Drop <style>/<script> blocks whole — stripping only their tags would
-        # leave the CSS/JS body as text in the message fed to the model.
+
+
         text = re.sub(
             r"<\s*(style|script)\b[^>]*>.*?<\s*/\s*\1\s*>",
             " ",

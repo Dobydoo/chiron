@@ -61,7 +61,7 @@ def inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
                 ref_name = ref.rsplit("/", 1)[-1]
                 resolved = defs.get(ref_name, {})
                 merged = {**resolved}
-                # Allow per-field overrides (description, default) from the ref site.
+
                 for k, v in node.items():
                     if k != "$ref":
                         merged[k] = v
@@ -123,11 +123,7 @@ def channel_schema_payload(channel_cls: type) -> dict[str, Any] | None:
     if model is None:
         return None
 
-    # by_alias=False → property names match Python field names (snake_case),
-    # which is exactly the shape we persist in ``config.yaml`` and what every
-    # channel's ``__init__`` expects when ``model_validate(dict)`` is called.
-    # The pydantic Base config has populate_by_name=True so the runtime still
-    # accepts both forms; we standardise on snake_case for the wire schema.
+
     raw = model.model_json_schema(by_alias=False)
     flat = inline_refs(raw)
     secret_fields = collect_secret_fields(flat)

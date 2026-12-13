@@ -40,11 +40,8 @@ class ConceptAnalysisAgent(BaseAgent):
         system_prompt = self.get_prompt("system")
         user_template = self.get_prompt("user_template")
         if not system_prompt or not user_template:
-            # Retry once: a worker that looked the prompts up before the
-            # package finished installing used to cache the empty result
-            # forever. PromptManager no longer caches misses, so a reload can
-            # now actually recover — and it stays the one place that knows how
-            # to find a prompt file.
+
+
             self.prompts = get_prompt_manager().reload_prompts(
                 "math_animator", "concept_analysis_agent", self.language
             )

@@ -21,9 +21,7 @@ from chiron.core.context import UnifiedContext
 from chiron.runtime.agentic.tool_dispatch import MAX_PARALLEL_TOOL_CALLS
 from chiron.services.prompt.language import append_language_directive
 
-# These facts can change between turns without changing the tutor's rules.
-# They are replayed at their original history position, with a new snapshot
-# appended only when their rendered value changes.
+
 RUNTIME_BLOCK_NAMES = frozenset(
     {
         "runtime_context",
@@ -47,16 +45,11 @@ class LoopPromptAssembler:
         self, *, prompts: dict[str, Any], language: str, model_name: str | None = None
     ) -> None:
         self.prompts = prompts
-        # The active model is a runtime fact, not copy: it comes from the
-        # resolved LLM config so the identity block can tell the model what
-        # it is running on (see ``_general_block``). ``None`` keeps the block
-        # exactly as the prompt pack wrote it.
+
+
         self.model_name = (model_name or "").strip()
-        # Two different things used to share one attribute. ``language`` picks
-        # the prompt ASSETS, and only ``en``/``zh`` yaml exists — so anything
-        # else must fall back to English scaffolding. ``output_language`` is
-        # what the reader wants to READ, which can be any language the
-        # directive can name.
+
+
         self.language = "zh" if language.lower().startswith("zh") else "en"
         self.output_language = (language or "en").strip().lower() or "en"
 
@@ -96,9 +89,8 @@ class LoopPromptAssembler:
         joined = "\n\n---\n\n".join(
             f"## {block.name}\n{block.content.strip()}" for block in blocks if block.content.strip()
         )
-        # Account defaults can yield to an explicit user request. A fixed
-        # conversation selector keeps the strict directive instead, so later
-        # turns cannot drift away from the selected language.
+
+
         return append_language_directive(
             joined, self.output_language, allow_user_override=allow_user_override
         )
@@ -136,8 +128,8 @@ class LoopPromptAssembler:
         include_tool_manifest: bool = True,
     ) -> list[PromptBlock]:
         blocks: list[PromptBlock] = list(self.foundation_blocks(context))
-        # Shared runtime constraint, including loops with their own foundation
-        # (mastery). Render from the dispatcher's limit so the prompt cannot drift.
+
+
         tool_call_policy = self._t("tool_call_policy")
         if tool_call_policy:
             blocks.append(
@@ -145,8 +137,8 @@ class LoopPromptAssembler:
                     "tool_call_policy", tool_call_policy.format(limit=MAX_PARALLEL_TOOL_CALLS)
                 )
             )
-        # Capability playbooks sit high so they frame the whole turn when active;
-        # empty blocks are omitted by ``system_prompt``'s join.
+
+
         blocks.extend(capability_blocks or [])
         workspace = context.runtime.workspace
         if workspace is not None and workspace.instructions.strip():
@@ -167,9 +159,8 @@ class LoopPromptAssembler:
             blocks.append(PromptBlock("partner_turn_policy", partner_policy))
         if context.memory_context:
             blocks.append(PromptBlock("memory", context.memory_context))
-        # Carried-over learning state sits with memory rather than behind a
-        # tool call: a learner who says "继续上次那个" in a brand-new
-        # conversation expects the tutor to already know what "上次" was.
+
+
         if context.learning_journal_context:
             blocks.append(PromptBlock("learning_journal", context.learning_journal_context))
         if include_tool_manifest:
@@ -189,9 +180,8 @@ class LoopPromptAssembler:
             blocks.append(PromptBlock("notebooks", notebook_manifest))
         if workspace_note:
             blocks.append(PromptBlock("workspace", workspace_note))
-        # Volatile content deliberately gets NO system block: the KB seed
-        # rides in the trailing user message, so the system prompt stays
-        # byte-stable for the whole turn (every loop round shares one prefix).
+
+
         return blocks
 
     def foundation_blocks(self, context: UnifiedContext) -> list[PromptBlock]:
@@ -238,9 +228,8 @@ class LoopPromptAssembler:
                 ).format(description=description)
                 content = f"{content}\n{description_line}"
         if self.model_name:
-            # A runtime fact appended to whichever identity rendered: the
-            # model is never otherwise told its own configured name, so a
-            # "which model are you?" question used to get a floating answer.
+
+
             content = (
                 f"{content}\n"
                 f'You run on the AI model the user configured for this workspace: '
@@ -264,10 +253,8 @@ class LoopPromptAssembler:
         Resolving relative dates does not need sub-day precision.
         """
         now = datetime.now().astimezone()
-        # The date *format* is locale data, so it lives here; the guidance
-        # prose around it is copy, so it lives in the per-language yaml like
-        # every other block. The default below is only the invariant fact, not
-        # a second copy of the prose.
+
+
         if self.language == "zh":
             dt_str = f"{now.year}年{now.month}月{now.day}日"
         else:
@@ -299,12 +286,8 @@ class LoopPromptAssembler:
             content = context.user_message
         if kb_seed:
             content = f"{content}\n\n{kb_seed}"
-        # Turn-level workspace state may only travel after the cached prompt
-        # prefix (issue #2621): the exact per-turn output folder changes every
-        # turn, and a replayed snapshot carrying it would be cut out of the
-        # middle of the rebuilt history, invalidating the cache from that
-        # point. The trailing user message is fresh bytes on every turn, so
-        # the path rides there instead of in the workspace system note.
+
+
         from chiron.agents._shared.workspace_prompt import workspace_turn_note
 
         turn_note = workspace_turn_note(context, language=self.language)
@@ -345,7 +328,6 @@ class LoopPromptAssembler:
         return value if isinstance(value, str) else default
 
 
-#: Chat's assembler is the base one — chat is the loop the base blocks describe.
 ChatPromptAssembler = LoopPromptAssembler
 
 __all__ = ["ChatPromptAssembler", "LoopPromptAssembler", "PromptBlock"]

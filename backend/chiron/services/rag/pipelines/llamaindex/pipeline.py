@@ -53,10 +53,9 @@ def _notify_indexed_files(documents: list[Any], callback: Callable[..., Any] | N
 
 DEFAULT_KB_BASE_DIR = str(get_runtime_data_root() / "knowledge_bases")
 
-# How long an indexing step may run without reporting any progress before it
-# is treated as stalled (see _run_with_stall_guard).
+
 _INDEX_STALL_TIMEOUT_SECONDS = 600.0
-# How often the stall guard checks the progress heartbeat.
+
 _INDEX_STALL_POLL_SECONDS = 5.0
 _INDEX_WORKERS: dict[str, threading.Event] = {}
 _INDEX_WORKERS_LOCK = threading.Lock()
@@ -155,8 +154,8 @@ async def _run_with_stall_guard(
         raise
 
     def _consume_terminal_exception(fut: "asyncio.Future[Any]") -> None:
-        # The stalled thread may finish after we raise; retrieve its exception
-        # so it is not reported as "exception was never retrieved".
+
+
         if not fut.cancelled():
             fut.exception()
 
@@ -275,9 +274,7 @@ class LlamaIndexPipeline:
                 f"(chunking + embedding)..."
             )
 
-            # #1802: validate and publish pixels before persisting nodes that
-            # reference them. Failed indexing can leave unused immutable assets;
-            # failed asset publication must not leave a partially accepted index.
+
             VisualAssetStore(kb_dir).publish(visual_candidates, prune_missing=True)
 
             def checkpoint_document(path: Path, embedding_reused: bool) -> None:
@@ -314,7 +311,7 @@ class LlamaIndexPipeline:
         except Exception as exc:
             self.logger.error(f"Failed to initialize KB: {exc}")
             self.logger.error(traceback.format_exc())
-            # A timed-out executor can still be writing to this directory.
+
             if not isinstance(exc, IndexingStallError):
                 self._cleanup_failed_version_dir(storage_dir, signature)
             raise
@@ -328,10 +325,8 @@ class LlamaIndexPipeline:
         **kwargs,
     ) -> Dict[str, Any]:
         kwargs.pop("mode", None)
-        # Numbered exercises require structural lookup: tokenization discards
-        # chapter numbers, while top-k fragments omit tables and continuation.
-        # This uses completed parses only and leaves ordinary semantic queries
-        # on the existing embedding/retrieval path.
+
+
         from .exercise_lookup import lookup_exercises, requested_exercises
 
         document_keys = kwargs.get("document_keys")
@@ -396,8 +391,8 @@ class LlamaIndexPipeline:
         try:
             loop = asyncio.get_running_loop()
             top_k = kwargs.get("top_k") or default_top_k()
-            # Plain-text nodes carry no document_key; the scoped matcher also
-            # needs the raw root to recognise them by location (#2374).
+
+
             scope_kwargs = (
                 {"document_keys": document_keys, "raw_root": kb_dir / "raw"}
                 if document_keys is not None

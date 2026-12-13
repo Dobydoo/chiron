@@ -31,7 +31,7 @@ class PluginManifest:
     """Static metadata for a discovered plugin."""
 
     name: str
-    type: str  # "capability" | "tool" | …
+    type: str
     description: str = ""
     stages: list[str] = field(default_factory=list)
     version: str = "0.0.0"
@@ -67,7 +67,7 @@ def _coerce_manifest(ep_name: str, loaded: Any) -> PluginManifest | None:
         return loaded
 
     if callable(loaded) and not _is_capability_class(loaded):
-        # Manifest factory (not a TurnCapability subclass)
+
         produced = loaded()
         if isinstance(produced, PluginManifest):
             if not produced.name:

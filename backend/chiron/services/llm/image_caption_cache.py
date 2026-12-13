@@ -46,13 +46,13 @@ _CONFIG_FIELDS = (
 def _cache_path(client: Any, request: dict[str, str]) -> Path | None:
     config = getattr(client, "config", None)
     if not isinstance(config, LLMConfig):
-        # Unknown client adapters must not share an incomplete model identity.
+
         return None
     try:
         configs = [config]
         if isinstance(client, LLMClient) and type(client).complete is LLMClient.complete:
-            # The legacy facade inherits protocol/header defaults from the
-            # current runtime config. Isolated clients own their full config.
+
+
             configs.append(get_llm_config())
         identity = [{key: getattr(item, key) for key in _CONFIG_FIELDS} for item in configs]
         request_identity = {key: value for key, value in request.items() if key != "image_data"}
@@ -82,7 +82,7 @@ def _read_caption(path: Path) -> str | None:
         if isinstance(caption, str) and caption.strip():
             return caption.strip()
     except (OSError, ValueError, UnicodeError):
-        # Missing, unreadable, or malformed entries are ordinary cache misses.
+
         pass
     return None
 

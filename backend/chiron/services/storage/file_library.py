@@ -38,7 +38,7 @@ from chiron.services.path_service import get_path_service
 
 logger = logging.getLogger(__name__)
 
-# Default subpath under the user root for library files
+
 _LIBRARY_FILES_SUBDIR = ("workspace", "library", "files")
 _LIBRARY_DB_SUBDIR = ("workspace", "library")
 
@@ -47,14 +47,10 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-# ---------------------------------------------------------------------------
-# Schema migrations
-# ---------------------------------------------------------------------------
-
 _SCHEMA_VERSION = 1
 
 _MIGRATIONS: list[tuple[int, str]] = [
-    # (version, sql)
+
 ]
 
 
@@ -73,11 +69,6 @@ def _run_migrations(conn) -> None:
             continue
         conn.executescript(sql)
     conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-
-
-# ---------------------------------------------------------------------------
-# FileLibraryStore
-# ---------------------------------------------------------------------------
 
 
 class FileLibraryContentConflict(ValueError):
@@ -104,15 +95,11 @@ class FileLibraryStore:
             root = get_path_service().get_user_root().joinpath(*_LIBRARY_FILES_SUBDIR).resolve()
         self._root = root
         self._db_path = db_path
-        # Serializes the check-then-write-then-insert sequence in
-        # _add_file_sync so concurrent uploads of identical content cannot
-        # both miss the dedup lookup and create duplicate rows/files.
+
+
         self._add_lock = threading.Lock()
         self._init_db()
 
-    # ------------------------------------------------------------------
-    # Database helpers
-    # ------------------------------------------------------------------
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -150,10 +137,8 @@ class FileLibraryStore:
                 )
                 """
             )
-            # A plain index isn't enough to prevent duplicate active rows for
-            # the same content — enforce it at the DB layer too (belt and
-            # suspenders alongside the _add_lock in _add_file_sync, which is
-            # the primary guard within a single process).
+
+
             conn.execute("DROP INDEX IF EXISTS idx_library_sha256")
             try:
                 conn.execute(
@@ -171,9 +156,6 @@ class FileLibraryStore:
             )
             conn.commit()
 
-    # ------------------------------------------------------------------
-    # File I/O helpers
-    # ------------------------------------------------------------------
 
     def _file_path(self, library_path: str) -> Path:
         """Return the absolute Path for a relative library_path."""
@@ -205,7 +187,7 @@ class FileLibraryStore:
                 target.unlink()
             except OSError as exc:
                 logger.warning("failed to delete library file %s: %s", target, exc)
-            # Try to remove now-empty parent dirs up to (but not including) root
+
             try:
                 for parent in target.parents:
                     if parent == self._root or not parent.is_relative_to(self._root):
@@ -215,9 +197,6 @@ class FileLibraryStore:
             except Exception:
                 pass
 
-    # ------------------------------------------------------------------
-    # Public API — add / get / delete
-    # ------------------------------------------------------------------
 
     async def add_file(
         self,
@@ -245,7 +224,7 @@ class FileLibraryStore:
         now = time.time()
 
         with self._add_lock, self._connect() as conn:
-            # Check for existing active entry with same hash
+
             existing = conn.execute(
                 "SELECT * FROM library_files WHERE sha256 = ? AND is_deleted = 0",
                 (sha,),
@@ -253,12 +232,12 @@ class FileLibraryStore:
             if existing is not None:
                 return self._row_to_entry(dict(existing))
 
-            # Generate unique id and path
+
             file_id = str(uuid.uuid4())
             ext = Path(filename).suffix or ""
             library_path = f"{file_id}{ext}"
 
-            # Ensure directory exists and write atomically
+
             self._ensure_root()
             self._write_file(library_path, data)
 
@@ -274,10 +253,8 @@ class FileLibraryStore:
                 )
                 conn.commit()
             except sqlite3.IntegrityError:
-                # Lost a race against the partial unique index — the
-                # in-process _add_lock only serializes this process, so a
-                # second worker process could still get here first. Discard
-                # the file we just wrote and return the winning entry.
+
+
                 self._delete_file(library_path)
                 winner = conn.execute(
                     "SELECT * FROM library_files WHERE sha256 = ? AND is_deleted = 0",
@@ -321,7 +298,7 @@ class FileLibraryStore:
     def _delete_file_sync(self, file_id: str) -> bool:
         now = time.time()
         with self._connect() as conn:
-            # Idempotent: return True whether the file was freshly deleted or already deleted.
+
             exists = conn.execute("SELECT 1 FROM library_files WHERE id = ?", (file_id,)).fetchone()
             if exists is None:
                 return False
@@ -338,7 +315,7 @@ class FileLibraryStore:
 
     def _hard_delete_file_sync(self, file_id: str) -> bool:
         with self._connect() as conn:
-            # Must be soft-deleted first
+
             row = conn.execute(
                 "SELECT library_path FROM library_files WHERE id = ? AND is_deleted = 1",
                 (file_id,),
@@ -348,11 +325,11 @@ class FileLibraryStore:
 
             library_path = row["library_path"]
 
-            # Delete from DB
+
             conn.execute("DELETE FROM library_files WHERE id = ?", (file_id,))
             conn.commit()
 
-        # Delete file from disk (outside the with-block so we don't hold the conn)
+
         self._delete_file(library_path)
         return True
 
@@ -363,7 +340,7 @@ class FileLibraryStore:
     def _restore_file_sync(self, file_id: str) -> bool:
         now = time.time()
         with self._connect() as conn:
-            # Idempotent: return True if the file exists (whether already active or restored).
+
             exists = conn.execute("SELECT 1 FROM library_files WHERE id = ?", (file_id,)).fetchone()
             if exists is None:
                 return False
@@ -387,9 +364,6 @@ class FileLibraryStore:
             conn.commit()
             return True
 
-    # ------------------------------------------------------------------
-    # Listing and search
-    # ------------------------------------------------------------------
 
     async def list_files(
         self,
@@ -444,8 +418,8 @@ class FileLibraryStore:
     def _search_files_sync(self, query: str) -> list[dict[str, Any]]:
         if not query:
             return []
-        # Escape LIKE metacharacters so '_' and '%' in the query match
-        # literally (substring search), not as single-char / any-run wildcards.
+
+
         escaped = query.casefold().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
         with self._connect() as conn:
@@ -459,9 +433,6 @@ class FileLibraryStore:
             ).fetchall()
             return [self._row_to_entry(dict(row)) for row in rows]
 
-    # ------------------------------------------------------------------
-    # Path resolution
-    # ------------------------------------------------------------------
 
     def resolve_path(self, file_id: str) -> Path | None:
         """Return the absolute Path to the stored file, or None if not found / deleted."""
@@ -477,9 +448,6 @@ class FileLibraryStore:
                 return None
             return path
 
-    # ------------------------------------------------------------------
-    # Helpers
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _row_to_entry(row: dict[str, Any]) -> dict[str, Any]:
@@ -497,10 +465,6 @@ class FileLibraryStore:
             "deleted_at": row["deleted_at"],
         }
 
-
-# ---------------------------------------------------------------------------
-# Process-wide singleton
-# ---------------------------------------------------------------------------
 
 _instances: dict[str, FileLibraryStore] = {}
 

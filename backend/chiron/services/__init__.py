@@ -40,8 +40,7 @@ Usage:
     result = web_search("What is AI?")
 """
 
-# Keep service package import side-effects minimal.
-# Modules are lazy-loaded in __getattr__ to avoid circular imports.
+
 from .path_service import PathService, get_path_service
 
 __all__ = [

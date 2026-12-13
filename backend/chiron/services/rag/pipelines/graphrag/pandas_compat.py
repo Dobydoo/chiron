@@ -28,7 +28,7 @@ def _unregister_stale_extension_types(
         try:
             pyarrow.unregister_extension_type(name)
         except arrow_key_error:
-            # The extension may not have been registered yet.
+
             continue
 
 

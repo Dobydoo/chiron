@@ -42,7 +42,7 @@ def register(app: typer.Typer) -> None:
                     console.print(f"[dim]L2/{surface}.md: (empty)[/]")
             return
 
-        # Single doc name — resolve to L2 or L3.
+
         if target in L3_SLOTS:
             content = store.read_raw("L3", target)
             label = f"L3/{target}.md"

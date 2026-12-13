@@ -59,11 +59,11 @@ _NO_MEMORY = (
 @dataclass
 class DocOverview:
     layer: Layer
-    key: str  # surface name (L2) or slot name (L3)
+    key: str
     exists: bool
     updated_at: str | None
     entry_count: int
-    backlog: int  # L1 events since last update (L2 only; 0 for L3)
+    backlog: int
 
 
 class MemoryStore:
@@ -72,12 +72,10 @@ class MemoryStore:
     def __init__(self) -> None:
         self._write_locks: dict[str, asyncio.Lock] = {}
 
-    # ── L1 ────────────────────────────────────────────────────────────────
 
     async def emit(self, event: TraceEvent) -> None:
         await trace.append(event)
 
-    # ── L2 / L3 read ──────────────────────────────────────────────────────
 
     def read_doc(self, layer: Layer, key: str) -> Document:
         path = self._path(layer, key)
@@ -102,7 +100,6 @@ class MemoryStore:
             return _NO_MEMORY
         return "\n\n---\n\n".join(parts) + "\n"
 
-    # ── L2 / L3 write (manual paths) ──────────────────────────────────────
 
     async def overwrite_doc(self, layer: Layer, key: str, md: str) -> None:
         """Direct user-driven save from the workbench editor."""
@@ -121,7 +118,6 @@ class MemoryStore:
             await asyncio.to_thread(atomic_write_text, path, serialize(doc))
             return True
 
-    # ── L2 / L3 write (consolidator paths) ────────────────────────────────
 
     async def update_l2(
         self,
@@ -213,13 +209,8 @@ class MemoryStore:
             )
             section = "Preferences"
             if op == "add":
-                # Idempotent add: preferences.md is never auto-consolidated
-                # (see update_l3), so an identical bullet added again would
-                # persist forever as a duplicate. Guided-learning turns are
-                # highly tool-driven and long-running, so the model tends to
-                # re-issue the same write_memory across turns (issue #647).
-                # Short-circuit to a no-op that reports the existing entry as
-                # already saved instead of appending a duplicate.
+
+
                 duplicate = _find_duplicate_preference(doc, section, text)
                 if duplicate is not None:
                     return ApplyReport(
@@ -253,11 +244,10 @@ class MemoryStore:
             if report.accepted:
                 await asyncio.to_thread(atomic_write_text, path, serialize(doc))
             if reason:
-                # Surface the reason in logs for workbench observability.
+
                 logger.info("write_memory %s id=%s reason=%s", op, target_id or "new", reason)
             return report
 
-    # ── Workbench overview ────────────────────────────────────────────────
 
     def overview(self) -> list[DocOverview]:
         rows: list[DocOverview] = []
@@ -305,7 +295,6 @@ class MemoryStore:
             backlog=backlog,
         )
 
-    # ── Internals ─────────────────────────────────────────────────────────
 
     def _path(self, layer: Layer, key: str) -> Path:
         if layer == "L2":
@@ -323,9 +312,6 @@ class MemoryStore:
             lock = asyncio.Lock()
             self._write_locks[key] = lock
         return lock
-
-
-# ── v1 → v2 startup migration ─────────────────────────────────────────────
 
 
 def migrate_v1_if_needed() -> Path | None:
@@ -384,8 +370,8 @@ def migrate_partner_surface_if_needed() -> bool:
     old_md, new_md = l2 / "tutorbot.md", l2 / "partner.md"
     if old_md.exists() and not new_md.exists():
         text = old_md.read_text(encoding="utf-8")
-        text = text.replace("tutorbot:", "partner:")  # footnote/inline refs
-        text = re.sub(r"\btutorbot\b", "partner", text)  # bare prose word
+        text = text.replace("tutorbot:", "partner:")
+        text = re.sub(r"\btutorbot\b", "partner", text)
         text = re.sub(r"\bTutorbot\b", "Partner", text)
         new_md.write_text(text, encoding="utf-8")
         old_md.unlink()
@@ -397,15 +383,14 @@ def migrate_partner_surface_if_needed() -> bool:
         old_meta.unlink()
         moved = True
 
-    # snapshot/<surface>/ and trace/<surface>/ — plain directory moves
-    # (entity ids carry no surface prefix, so no content rewrite needed).
+
     for sub in ("snapshot", "trace"):
         old_dir, new_dir = root / sub / "tutorbot", root / sub / "partner"
         if old_dir.is_dir() and not new_dir.exists():
             shutil.move(str(old_dir), str(new_dir))
             moved = True
 
-    # L3 metas track seen L2 entry ids per surface — rename that key.
+
     l3 = paths.l3_dir()
     if l3.is_dir():
         for meta_path in l3.glob("*.meta.json"):
@@ -426,9 +411,6 @@ def migrate_partner_surface_if_needed() -> bool:
     return moved
 
 
-# ── Singleton accessor ────────────────────────────────────────────────────
-
-
 _singleton: MemoryStore | None = None
 
 
@@ -437,9 +419,6 @@ def get_memory_store() -> MemoryStore:
     if _singleton is None:
         _singleton = MemoryStore()
     return _singleton
-
-
-# ── Helpers ───────────────────────────────────────────────────────────────
 
 
 def _default_title(layer: Layer, key: str) -> str:

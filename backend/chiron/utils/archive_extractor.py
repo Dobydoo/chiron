@@ -77,7 +77,7 @@ def _remove_on_error(paths: list[Path]) -> Iterator[None]:
         yield
     except BaseException:
         for path in paths:
-            # Best effort: a failed unlink must not mask the original error.
+
             with suppress(OSError):
                 path.unlink(missing_ok=True)
         raise
@@ -120,7 +120,7 @@ def safe_extract_zip(
     target_dir.mkdir(parents=True, exist_ok=True)
     target_root = target_dir.resolve()
 
-    # Never extract nested archives — they are an unbounded-recursion vector.
+
     extract_extensions = {ext.lower() for ext in allowed_extensions if ext.lower() != ".zip"}
 
     result = ZipExtractionResult()
@@ -145,8 +145,7 @@ def safe_extract_zip(
                 result.skipped.append((member, "nested archive"))
                 continue
 
-            # Zip-bomb guards evaluated against the archive's own metadata
-            # *before* writing a single byte.
+
             if info.file_size > limits.max_entry_bytes:
                 raise ArchiveTooLargeError(
                     f"Zip entry too large: {member} ({info.file_size} bytes)"
@@ -162,9 +161,7 @@ def safe_extract_zip(
                     f"Archive exceeds total size limit of {limits.max_total_bytes} bytes"
                 )
 
-            # Validate + sanitize using the same gate as direct uploads. This
-            # collapses any path (defusing Zip Slip) and enforces the
-            # extension whitelist and per-file size.
+
             try:
                 safe_name = DocumentValidator.validate_upload_safety(
                     basename, info.file_size, allowed_extensions=extract_extensions
@@ -178,20 +175,18 @@ def safe_extract_zip(
                 continue
 
             destination = (target_root / safe_name).resolve()
-            if not _is_within(destination, target_root):  # defense in depth
+            if not _is_within(destination, target_root):
                 result.skipped.append((member, "path escapes target directory"))
                 continue
 
-            # On a case-insensitive filesystem (the Windows and macOS default)
-            # ``readme.md`` is the ``README.md`` this call already wrote: the
-            # same flattening collision, not a pre-existing file to refuse.
+
             if destination.exists() and any(destination.samefile(p) for p in result.extracted):
                 result.skipped.append((member, "duplicate name after flattening"))
                 continue
 
             written = _extract_member(archive, info, destination, limits.max_entry_bytes)
             if written > info.file_size:
-                # Decompressed more than the header declared → treat as a bomb.
+
                 destination.unlink(missing_ok=True)
                 raise ArchiveTooLargeError(
                     f"Zip entry decompressed past its declared size: {member}"
@@ -219,8 +214,8 @@ def _extract_member(
     """
     written = 0
     with archive.open(info) as source:
-        # Acquire exclusively before registering cleanup, then close before
-        # unlinking (required by Windows and by buffered flush failures).
+
+
         sink = open(destination, "xb")
         with _remove_on_error([destination]), sink:
             while True:
@@ -230,6 +225,6 @@ def _extract_member(
                 written += len(chunk)
                 if written > max_entry_bytes:
                     sink.write(chunk)
-                    return written  # signal overflow; caller cleans up
+                    return written
                 sink.write(chunk)
     return written

@@ -20,7 +20,7 @@ from uuid import uuid4
 
 try:
     import psutil
-except ImportError:  # CLI-only installs need no process-monitor dependency.
+except ImportError:
     psutil = None
 
 from chiron.services.file_io import atomic_write_json, read_text
@@ -418,7 +418,7 @@ class IndexingRun:
             try:
                 self.reporter(dict(self.data))
             except Exception:
-                # Notification delivery cannot invalidate the durable checkpoint.
+
                 pass
 
 

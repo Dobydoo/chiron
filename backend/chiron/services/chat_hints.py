@@ -72,7 +72,7 @@ _hint_cache = AsyncSingleFlightTTLCache[str, AskHint](
     ttl_seconds=_CACHE_TTL_SECONDS,
     value_timestamp=lambda value: value.generated_at,
 )
-# Compatibility views for test/setup code that clears service-local state.
+
 _cache = _hint_cache.values
 _inflight = _hint_cache.inflight
 
@@ -81,16 +81,13 @@ def _cache_key(session_id: str, transcript_length: int) -> str:
     return f"{session_id}\0{transcript_length}"
 
 
-# -- Material -----------------------------------------------------------------
-
-
 @dataclass(frozen=True, slots=True)
 class _Material:
     transcript: list[tuple[str, str]]
     transcript_length: int
 
     def __bool__(self) -> bool:
-        # Nothing to continue without at least one real exchange.
+
         return bool(self.transcript)
 
     @property
@@ -125,9 +122,6 @@ async def _collect(session_id: str) -> _Material:
         if content:
             tail.append((str(message.get("role")), content[:_MAX_MESSAGE_CHARS]))
     return _Material(transcript=tail, transcript_length=len(messages))
-
-
-# -- Generation ---------------------------------------------------------------
 
 
 _SYSTEM_EN = """You predict ONE line the user is likely to type next into the chat box — this is the composer's placeholder text, read before they start typing.
@@ -252,8 +246,8 @@ async def _call_llm(material: _Material, language: str) -> str:
     from chiron.services.model_selection.tasks import TaskKind, task_llm_scope
 
     zh = _is_zh(language)
-    # Same call class as titles and starter lines — short, frequent, and
-    # nobody asked for it — so it runs on the task model when one is set.
+
+
     with task_llm_scope(TaskKind.CHAT_ASK_HINT):
         return await asyncio.wait_for(
             complete(
@@ -287,9 +281,6 @@ async def _generate(session_id: str, material: _Material) -> AskHint:
         session_id=session_id,
         generated_at=time.time(),
     )
-
-
-# -- Public API ---------------------------------------------------------------
 
 
 async def get_ask_hint(session_id: str) -> dict[str, Any]:

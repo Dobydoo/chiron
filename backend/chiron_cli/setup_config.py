@@ -203,7 +203,7 @@ def prepare_system(config: SetupConfig) -> dict | None:
     from chiron.services.config import get_model_catalog_service, get_runtime_settings_service
     from chiron.services.config.runtime_settings import DEFAULT_SYSTEM_SETTINGS
 
-    # Refuse to replace an unreadable catalog with defaults during setup.
+
     if config.llm or config.embedding or config.search:
         _read_settings(get_model_catalog_service().path)
     if config.system is None:

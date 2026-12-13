@@ -4,8 +4,7 @@ from chiron.notes.threads import thread_anchor_context
 
 NOTE_TOOL_NAMES = ("note_read", "note_suggest")
 
-# Standalone pipelines (Research, Quiz, Visualize, ...) cannot call note_read,
-# so they get the page itself; bounded like the other action snapshots.
+
 _ACTION_CONTEXT_LIMIT = 24_000
 
 
@@ -35,8 +34,8 @@ def note_action_context(
     if anchor:
         lines.append(anchor)
     if generation:
-        # The client turns the result into a block on the page; the visible
-        # reply is what the learner reads in the conversation.
+
+
         lines.append(
             "This result becomes a learning block on that page. In your visible reply, "
             "describe only the learning material; do not mention block IDs, JSON fields, "

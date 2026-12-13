@@ -13,7 +13,7 @@ import argparse
 from collections import deque
 import os
 from pathlib import Path
-import subprocess  # nosec B404 - fixed module command, never a shell
+import subprocess
 import sys
 from typing import Callable, Optional, Sequence
 
@@ -130,9 +130,8 @@ def _build_converter(
         pipeline_options.do_formula_enrichment = do_formula_enrichment
         pipeline_options.do_picture_classification = do_picture_classification
         pipeline_options.do_picture_description = do_picture_description
-        # Picture crops feed the image blocks of the content_list IR. Guarded
-        # attribute-by-attribute so a Docling release that renames an option
-        # keeps converting (same contract as the fallback below).
+
+
         if hasattr(pipeline_options, "generate_picture_images"):
             pipeline_options.generate_picture_images = True
         if hasattr(pipeline_options, "images_scale"):
@@ -147,8 +146,8 @@ def _build_converter(
             raise ParserError(
                 "Docling cannot apply the requested enrichments; upgrade the parser or disable those options."
             ) from exc
-        # The worker runs under ``python -m`` and the parent relays stderr through
-        # ``on_output``, so a single line here reaches the parse log.
+
+
         print(
             "Docling option setup failed "
             f"({type(exc).__name__}: {exc}); falling back to upstream defaults "

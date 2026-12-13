@@ -51,9 +51,8 @@ def pending_dir(owner_id: str) -> Path:
 
 
 def flow_path(owner_id: str, state: str) -> Path:
-    # State never becomes a path segment. Besides avoiding traversal hazards,
-    # hashing keeps a filesystem backup from disclosing a still-live callback
-    # state to someone who can list filenames but not read owner-private files.
+
+
     digest = hashlib.sha256(state.encode("utf-8")).hexdigest()
     return pending_dir(owner_id) / f"{digest}.json"
 
@@ -137,8 +136,8 @@ def consume_pending_flow(owner_id: str, state: str) -> PendingFlow | None:
     source = flow_path(owner_id, state)
     claim = source.with_name(f".{source.name}.{secrets.token_hex(8)}.claim")
     try:
-        # Same-filesystem rename is the one-time claim. It works across Uvicorn
-        # workers and across restarts, unlike a process-local dictionary.
+
+
         source.rename(claim)
     except FileNotFoundError:
         return None

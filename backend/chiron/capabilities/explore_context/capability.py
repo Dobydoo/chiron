@@ -83,8 +83,8 @@ class ExploreContextCapability:
     """Pre-pass capability that investigates the turn's attached context."""
 
     name = "explore_context"
-    # Owns no answer-loop tools: ``read_source`` is mounted inside the pre-pass's
-    # own tool loop (:class:`ContextExplorer`), never on the answer surface.
+
+
     owned_tools: tuple[str, ...] = ()
 
     def is_active(self, context: UnifiedContext) -> bool:
@@ -97,8 +97,8 @@ class ExploreContextCapability:
         language: str,
         prompts: dict[str, Any],
     ) -> PromptBlock | None:
-        # The investigation is delivered via ``pre_loop`` (user-message seed),
-        # not as a static system block.
+
+
         _ = (context, language, prompts)
         return None
 
@@ -124,11 +124,8 @@ class ExploreContextCapability:
     ) -> PromptBlock | None:
         if not self.is_active(context):
             return None
-        # Imported lazily: ``explorer`` pulls in ``services.llm`` /
-        # ``core.agentic``, and this capability is constructed at
-        # ``capabilities`` package-import time — importing it eagerly would form
-        # a circular import through the LLM config stack. By ``pre_loop`` call
-        # time everything is initialised.
+
+
         from chiron.capabilities.explore_context.explorer import ContextExplorer
 
         explorer = ContextExplorer(

@@ -38,14 +38,12 @@ if TYPE_CHECKING:
     from chiron.learning.scheduler import SpacedRepetitionScheduler
 
 
-# Long enough for a course title, short enough that a list row stays a row.
-# Matches the cap module and objective names already use.
 _MAX_PATH_NAME_LEN = 200
-#: One intake answer. Free text, but a paragraph is an answer and a chapter is
-#: a paste — and the whole profile is injected into every turn's status.
+
+
 _MAX_PROFILE_FIELD_LEN = 600
-#: The intake fields a caller may set. Named here so the tool schema, the REST
-#: layer and this merge cannot drift apart.
+
+
 _LEARNER_PROFILE_FIELDS: tuple[str, ...] = (
     "prior_knowledge",
     "target_level",
@@ -69,7 +67,7 @@ def _source_page_key(source: dict) -> tuple | None:
         page = ref["page"] - 1
     if not kb or not document or not digest or type(page) is not int or page < 0:
         return None
-    # Crops do not establish that a nearby printed answer was absent.
+
     return kb, document, digest, page
 
 
@@ -105,8 +103,8 @@ def _apply_source_assistance(progress: LearningProgress, question: PendingQuesti
         and (source.get("turn_id") == turn_id or source.get("created_at", 0) >= question.created_at)
     }
     pages = _question_source_pages(question)
-    # Without a source identity, independence after public source display is
-    # unknown. Preserve practice without inventing independent credit.
+
+
     if exposed and (not pages or exposed.intersection(pages)):
         question.assistance_used = True
 
@@ -171,8 +169,8 @@ def _quiz_evidence_matches_attempt(event: LearningEvidence, attempt: QuizAttempt
         return False
     if event.question_id:
         return event.question_id == attempt.question_id
-    # Legacy evidence predates question linkage. Keep its narrow timestamp
-    # match so old paths remain repairable without risking newer linked rows.
+
+
     return abs(event.timestamp - attempt.timestamp) <= _QUIZ_EVIDENCE_WINDOW
 
 
@@ -341,8 +339,8 @@ class LearningService:
         return self._store
 
     def get_or_create(self, book_id: str) -> LearningProgress:
-        # The store serializes creation under BEGIN IMMEDIATE, so two callers
-        # cannot both manufacture revision 1 and race to overwrite one another.
+
+
         with self._store.transaction(book_id, create=True) as tx:
             return tx.progress
 
@@ -371,8 +369,8 @@ class LearningService:
             for submitted_point, final_point in zip(
                 submitted_module.knowledge_points, final_module.knowledge_points, strict=True
             ):
-                # An append request may reuse a provisional ID that already belongs
-                # to an existing objective. Its client_ref disambiguates the new one.
+
+
                 if submitted_point.id not in aliases:
                     aliases[submitted_point.id] = final_point.id
                 aliases[final_point.id] = final_point.id
@@ -400,7 +398,7 @@ class LearningService:
         """Replace all modules and clean stale KP state."""
         new_kp_ids = {kp.id for m in modules for kp in m.knowledge_points}
 
-        # Clean stale KP state
+
         for key in list(progress.mastery_levels.keys()):
             if key not in new_kp_ids:
                 del progress.mastery_levels[key]
@@ -442,11 +440,11 @@ class LearningService:
         progress.review_queue = [
             t for t in progress.review_queue if t.knowledge_point_id in new_kp_ids
         ]
-        # Clear global stage failure records — different modules should not share failure counts
+
         progress.stage_failure_counts = {}
         progress.stage_failure_notes = {}
 
-        # Set new modules
+
         progress.modules = list(modules)
         for mod in modules:
             for kp in mod.knowledge_points:
@@ -473,7 +471,7 @@ class LearningService:
 
     def record_quiz_attempt(self, progress: LearningProgress, attempt: QuizAttempt) -> None:
         if not attempt.is_correct and attempt.error_type is not None:
-            # Find existing error record for this question + knowledge point.
+
             existing = None
             for rec in progress.error_records:
                 if (
@@ -505,7 +503,7 @@ class LearningService:
                 progress.error_records.append(record)
 
         elif attempt.is_correct:
-            # Graduate any active error record for this question + knowledge point.
+
             for rec in progress.error_records:
                 if (
                     rec.question_id == attempt.question_id
@@ -601,8 +599,8 @@ class LearningService:
             if verdict
             else bool(expected_answer) and grade_answer(user_answer, expected_answer, question_type)
         )
-        # Capture the active retry before recording this answer graduates it.
-        # Past retries on this or another question must not weaken later reviews.
+
+
         retrying = any(
             rec.question_id == question_id
             and rec.knowledge_point_id == knowledge_point_id
@@ -701,7 +699,6 @@ class LearningService:
         progress.learning_evidence.append(evidence)
         return evidence
 
-    # ── Loop-driven tutoring helpers ─────────────────────────────────────
 
     def set_pending_question(self, progress: LearningProgress, pending: PendingQuestion) -> None:
         """Store the question the tutor just posed so its expected answer can
@@ -748,7 +745,7 @@ class LearningService:
             refs.append(ref)
         rows = [public_source(ref) for ref in refs]
         for row in rows:
-            # A full-file link bypasses a page/crop presentation boundary.
+
             row.pop("url", None)
         pages = {_source_page_key(row) for row in rows}
 
@@ -860,8 +857,8 @@ class LearningService:
                         InteractionStatus.GRADED,
                         InteractionStatus.ABANDONED,
                     }:
-                        # Repair a legacy aggregate whose compatibility field
-                        # survived after the durable interaction completed.
+
+
                         tx.progress.pending_question = None
                         tx.touch()
                         active = None
@@ -1143,8 +1140,8 @@ class LearningService:
                 interaction.status == InteractionStatus.ANSWERED
                 and interaction.question.question_type == "choice"
             ):
-                # Recover from a prior unreadable composer commit (#1004): allow
-                # a later readable pick to replace the stalled user_answer.
+
+
                 from chiron.learning.pending import is_readable_choice_answer
 
                 stored = str(interaction.user_answer or "")
@@ -1342,8 +1339,8 @@ class LearningService:
 
     @staticmethod
     def _group_contract(pending: PendingQuestion) -> list[tuple]:
-        # Choice shuffling changes labels, not the answer contract. Ignore new
-        # generated ids when a duplicate tool call re-presents the same group.
+
+
         return [
             (
                 q.knowledge_point_id,
@@ -1619,16 +1616,16 @@ class LearningService:
                 if is_readable_choice_answer(stored, option_map):
                     raw_answer = stored
                 elif is_readable_choice_answer(raw_answer, option_map):
-                    # Prior commit was unreadable clarifying text (#1004) —
-                    # accept the fresh readable answer and rewrite storage.
+
+
                     interaction.user_answer = raw_answer
                 else:
                     raw_answer = stored
                 if has_option_bodies(option_map):
                     graded_answer = resolve_choice_submission(raw_answer, option_map) or raw_answer
                 else:
-                    # Legacy questions may need option bodies recovered by
-                    # the trusted tool adapter from the original turn.
+
+
                     graded_answer = raw_answer if answer_for_grading is None else answer_for_grading
             else:
                 raw_answer = stored
@@ -1639,9 +1636,8 @@ class LearningService:
             pending.expected_answer if expected_answer is None else expected_answer
         )
         if pending.question_type == "choice" and resolved_choice_options:
-            # Bodies recovered for a legacy question (see the tool
-            # adapter): store them in the structured form so nothing has
-            # to recover them again.
+
+
             pending.options = [
                 PendingOption(label=label, body=body)
                 for label, body in resolved_choice_options.items()
@@ -1965,7 +1961,7 @@ class LearningService:
                 proposed = tx.progress.model_copy(deep=True)
             finally:
                 tx.progress = original
-            # Save-time bookkeeping is not a curriculum change or progress reset.
+
             exclude = {"version", "updated_at"}
             changes = exact_diff(
                 original.model_dump(mode="json", exclude=exclude),
@@ -2150,7 +2146,7 @@ class LearningService:
             if key in _LEARNER_PROFILE_FIELDS and value is not None and str(value).strip()
         }
         # Optional schema placeholders are not learner-authored deletions.
-        # Deletion has its own explicit, quoted, revision-fenced operation.
+
         if clear_fields is not None and (
             not isinstance(clear_fields, list)
             or any(
@@ -2349,9 +2345,8 @@ class LearningService:
         elif events:
             progress.repetition_states[kp_id] = scheduler.replay(
                 kp_type,
-                # Live transitions follow durable append order. A linked
-                # assessment can arrive after a newer one with an older source
-                # timestamp; sorting it here would make repair diverge (#1541).
+
+
                 events,
                 desired_retention=progress.desired_retention,
             )
@@ -3033,7 +3028,7 @@ class LearningService:
                 progress = self._store.load(bid)
                 if progress is None:
                     continue
-                # Only count KPs from current modules (exclude stale IDs)
+
                 current_kp_ids = {kp.id for m in progress.modules for kp in m.knowledge_points}
                 total_kps = len(current_kp_ids)
                 total_mastery = sum(
@@ -3048,7 +3043,7 @@ class LearningService:
                         "current_stage": progress.current_stage.value
                         if progress.current_stage
                         else "",
-                        # Average mastery across current KPs (not the % of KPs mastered).
+
                         "avg_mastery_pct": round(total_mastery / total_kps * 100)
                         if total_kps
                         else 0,
@@ -3101,9 +3096,8 @@ class LearningService:
                     feedback=existing.feedback or "Previously saved assessment.",
                     reference_answer=existing.reference_answer,
                 ).receipt()
-        # A reply to a clarification request or to a partial grade completes
-        # the earlier explanation in this session; grading it alone would
-        # mark a full answer partial.
+
+
         pending = ""
         if session_id:
             _, pending = self._store.mutate(
@@ -3134,8 +3128,8 @@ class LearningService:
                 ],
             )
         except (semantic.AssessmentUnavailable, LessonUnavailable) as exc:
-            # An infrastructure/source failure is not a learner verdict. Keep
-            # the actual explanation for a later clarification or retry (#2249).
+
+
             if session_id:
                 self._store.mutate(
                     book_id,
@@ -3167,9 +3161,8 @@ class LearningService:
             **kwargs,
         )
         if receipt["result"] == "partial" and session_id:
-            # The learner usually answers a partial grade with the missing
-            # part only. Keep what was graded so that reply completes it
-            # instead of being graded alone (and found partial again).
+
+
             self._store.mutate(
                 book_id,
                 lambda tx: tx.record_pending_explanation(
@@ -3266,7 +3259,7 @@ class LearningService:
                     try:
                         images = verified_visual_images(question)
                     except ValueError:
-                        # A failed source/key/pixel check remains ungraded; a
+
                         # semantic model cannot promote missing authority.
                         verdicts[question.question_id] = semantic.Verdict(
                             result="ungraded", confidence=0, feedback=diagnosis
@@ -3364,9 +3357,8 @@ class LearningService:
         try:
             if question.visual_context:
                 if not question.visual_context.get("pixels_inspected"):
-                    # prepare_visual below is not given the original model-input
-                    # hashes, so an uninspected card would fail closed with the
-                    # pixel error and never reach the void guidance (#2494).
+
+
                     raise MasteryInteractionError(_UNINSPECTED_VISUAL_REPAIR)
                 from chiron.learning.visual_practice import (
                     prepare_visual,

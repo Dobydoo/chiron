@@ -84,7 +84,6 @@ class SearchProviderSpec:
     supports_answer: bool = False
 
 
-# Insertion order is the Settings dropdown order.
 SEARCH_PROVIDERS: dict[str, SearchProviderSpec] = {
     "none": SearchProviderSpec(label="None"),
     "brave": SearchProviderSpec(label="Brave", requires_api_key=True),
@@ -106,8 +105,8 @@ SEARCH_PROVIDERS: dict[str, SearchProviderSpec] = {
     "serply": SearchProviderSpec(label="Serply", requires_api_key=True, soft_fallback=False),
     "searchapi": SearchProviderSpec(label="SearchApi", requires_api_key=True, soft_fallback=False),
     "firecrawl": SearchProviderSpec(label="Firecrawl", requires_api_key=True, soft_fallback=False),
-    # China-hosted engines. Doubao is the one that writes its own answer: Ark
-    # exposes web search only as a tool on a Doubao model, never standalone.
+
+
     "doubao": SearchProviderSpec(
         label="Doubao",
         requires_api_key=True,
@@ -122,8 +121,8 @@ SEARCH_PROVIDERS: dict[str, SearchProviderSpec] = {
     "aliyun_iqs": SearchProviderSpec(
         label="Aliyun IQS", requires_api_key=True, soft_fallback=False
     ),
-    # DeepSeek's standalone SERP engine (``POST /v1/tools/search``) — usable
-    # with any chat LLM, unlike the model-side web_search tool mapping.
+
+
     "deepseek": SearchProviderSpec(label="DeepSeek", requires_api_key=True, soft_fallback=False),
     "specstream": SearchProviderSpec(
         label="SpecStream",
@@ -133,7 +132,7 @@ SEARCH_PROVIDERS: dict[str, SearchProviderSpec] = {
     ),
 }
 
-# The credential-free provider every soft fallback lands on.
+
 SEARCH_FALLBACK_PROVIDER = "duckduckgo"
 
 SUPPORTED_SEARCH_PROVIDERS = frozenset(SEARCH_PROVIDERS)
@@ -171,13 +170,12 @@ class FetchProviderSpec:
     requires_base_url: bool = False
 
 
-# Insertion order is the Settings dropdown order.
 FETCH_PROVIDERS: dict[str, FetchProviderSpec] = {
     "local": FetchProviderSpec(label="Local"),
     "deepseek": FetchProviderSpec(label="DeepSeek Fetch", requires_api_key=True),
 }
 
-# The credential-free backend every unconfigured install keeps using.
+
 DEFAULT_FETCH_PROVIDER = "local"
 
 SUPPORTED_FETCH_PROVIDERS = frozenset(FETCH_PROVIDERS)
@@ -213,11 +211,10 @@ class EmbeddingProviderSpec:
     mode: str = "standard"
     default_model: str = ""
     default_dim: int = 0
-    # Per-provider cap on items per embedding request batch. Adapters/clients
-    # clamp `batch_size` against this. SiliconFlow Qwen3 family caps at 32;
-    # DashScope caps at 20; most others have generous limits.
+
+
     max_batch_items: int = 256
-    # Whether the active default model supports multimodal `contents` input.
+
     multimodal: bool = False
 
 
@@ -342,8 +339,8 @@ EMBEDDING_PROVIDERS: dict[str, EmbeddingProviderSpec] = {
         keywords=(),
         is_local=False,
     ),
-    # Retained for legacy configs only. Public Settings providers use exact
-    # endpoint URLs and raw HTTP adapters so no request path is hidden.
+
+
     "custom_openai_sdk": EmbeddingProviderSpec(
         label="Custom (OpenAI SDK)",
         adapter="openai_sdk",
@@ -388,13 +385,11 @@ class VoiceProviderSpec:
     adapter: str = "openai_compat"
     auth_style: str = AUTH_BEARER
     default_model: str = ""
-    default_voice: str = ""  # TTS only
-    request_style: str = STT_MULTIPART  # STT only
+    default_voice: str = ""
+    request_style: str = STT_MULTIPART
     is_local: bool = False
 
 
-# Voice providers either use the shared OpenAI-compatible adapter or a native
-# protocol adapter registered by name (DashScope and Volcengine Speech TTS/STT).
 TTS_PROVIDERS: dict[str, VoiceProviderSpec] = {
     "xiaomi_mimo": VoiceProviderSpec(
         label="Xiaomi MiMo",
@@ -438,8 +433,8 @@ TTS_PROVIDERS: dict[str, VoiceProviderSpec] = {
         default_model="grok-tts",
         default_voice="eve",
     ),
-    # Gemini TTS only speaks the native generateContent audio API, never the
-    # OpenAI-compatible /audio/speech endpoint, so it gets its own adapter.
+
+
     "gemini": VoiceProviderSpec(
         label="Google Gemini",
         default_api_base="https://generativelanguage.googleapis.com/v1beta",
@@ -479,7 +474,7 @@ TTS_PROVIDERS: dict[str, VoiceProviderSpec] = {
         default_api_base="",
         default_model="",
     ),
-    # Edge's free read-aloud voices via the edge-tts package; no key, no endpoint.
+
     "edge": VoiceProviderSpec(
         label="Microsoft Edge (free)",
         default_api_base="",
@@ -497,9 +492,8 @@ STT_PROVIDERS: dict[str, VoiceProviderSpec] = {
         adapter="volcengine",
         default_model="bigmodel",
     ),
-    # DashScope's native adapter speaks the Paraformer real-time WebSocket API,
-    # which only accepts `paraformer-realtime-*` ids. `paraformer-v2` is a batch
-    # transcription id and the handshake fails with "Model not found".
+
+
     "dashscope": VoiceProviderSpec(
         label="Aliyun DashScope",
         default_api_base="https://dashscope.aliyuncs.com/api/v1",
@@ -558,7 +552,7 @@ STT_PROVIDERS: dict[str, VoiceProviderSpec] = {
     ),
 }
 
-# Provider-name aliases accepted from older/loose catalog values.
+
 VOICE_PROVIDER_ALIASES = {
     "volcengine": "volcengine_speech",
     "doubao": "volcengine_speech",
@@ -600,8 +594,6 @@ class GenerationProviderSpec:
     is_local: bool = False
 
 
-# Image-generation providers in the OpenAI-compatible cluster. A single adapter
-# covers all of these; ``default_model`` is only a Settings prefill hint.
 IMAGEGEN_PROVIDERS: dict[str, GenerationProviderSpec] = {
     "dashscope": GenerationProviderSpec(
         label="Aliyun DashScope",
@@ -629,8 +621,8 @@ IMAGEGEN_PROVIDERS: dict[str, GenerationProviderSpec] = {
         default_api_base="https://api.siliconflow.cn/v1",
         default_model="Kwai-Kolors/Kolors",
     ),
-    # OpenRouter generates images through /chat/completions (modalities), not the
-    # OpenAI Images API — so it uses the chat_completions adapter, not openai_compat.
+
+
     "openrouter": GenerationProviderSpec(
         label="OpenRouter",
         default_api_base="https://openrouter.ai/api/v1",
@@ -648,7 +640,7 @@ IMAGEGEN_PROVIDERS: dict[str, GenerationProviderSpec] = {
         default_api_base="",
         default_model="",
     ),
-    # Generic chat-completions image output (any OpenRouter-style gateway).
+
     "custom_chat": GenerationProviderSpec(
         label="Chat Completions (Custom)",
         default_api_base="",
@@ -657,8 +649,7 @@ IMAGEGEN_PROVIDERS: dict[str, GenerationProviderSpec] = {
     ),
 }
 
-# Video-generation providers. Text-to-video has no synchronous standard; these
-# all use the async-task adapter (submit → poll → download).
+
 VIDEOGEN_PROVIDERS: dict[str, GenerationProviderSpec] = {
     "dashscope": GenerationProviderSpec(
         label="Aliyun DashScope",
@@ -686,7 +677,7 @@ VIDEOGEN_PROVIDERS: dict[str, GenerationProviderSpec] = {
     ),
 }
 
-# Provider-name aliases accepted from older/loose catalog values.
+
 GENERATION_PROVIDER_ALIASES = {
     "aliyun": "dashscope",
     "bailian": "dashscope",
@@ -740,7 +731,7 @@ class ResolvedLLMConfig:
     api_format: str = "auto"
     reasoning_effort: str | None = None
     context_window: int | None = None
-    # The active model's explicit capability overrides (see MODEL_CAPABILITY_KEYS).
+
     capabilities: dict[str, bool] = field(default_factory=dict)
 
 
@@ -775,8 +766,8 @@ class ResolvedSearchConfig:
     base_url: str = ""
     max_results: int = 5
     proxy: str | None = None
-    # Engine the active profile pins, consumed by providers whose API has one
-    # (Zhipu). ``None`` lets each provider use its own default.
+
+
     search_engine: str | None = None
     unsupported_provider: bool = False
     deprecated_provider: bool = False
@@ -932,8 +923,8 @@ def _choose_resolved_provider(
         api_key=primary_api_key(api_key),
         api_base=api_base or None,
     )
-    # Keep backward compatibility: old `binding=openai` should not block
-    # gateway detection when key/base clearly indicates a gateway provider.
+
+
     if explicit_spec and detected_gateway and explicit_spec.name == "openai":
         return detected_gateway
     if explicit_spec:
@@ -986,9 +977,8 @@ def resolve_llm_runtime_config(
     """
     catalog_service = service or get_model_catalog_service()
     loaded = _with_personal_llm_profiles(_load_catalog(catalog))
-    # Parse the payload once: ``apply_llm_selection_to_catalog`` would otherwise
-    # re-parse it, so a malformed selection would be validated (and rejected)
-    # from two places. ``from_payload`` is idempotent on an already-parsed value.
+
+
     if service_name == "task" and llm_selection is None:
         task = loaded.get("services", {}).get("task", {})
         if task.get("mode") == "reference":
@@ -1013,10 +1003,8 @@ def resolve_llm_runtime_config(
     configured_wire_api = _as_str((profile or {}).get("wire_api")) or "auto"
     configured_api_format = (profile or {}).get("api_format")
     reasoning_effort = _as_str((model or {}).get("reasoning_effort")) or None
-    # Per-conversation override (#641): an explicit reasoning_effort on the
-    # caller's LLMSelection takes precedence over the profile/model default
-    # resolved above. The model/global config value stays the fallback when
-    # no override is present, preserving today's behavior.
+
+
     if selection is not None and selection.reasoning_effort:
         reasoning_effort = selection.reasoning_effort
     active_extra_headers = _to_headers((profile or {}).get("extra_headers"))
@@ -1024,8 +1012,7 @@ def resolve_llm_runtime_config(
     if context_window is None:
         context_window = _coerce_optional_int((model or {}).get("context_window_tokens"))
 
-    # Old diagnostics allowed users to adopt a guessed budget as model capacity.
-    # Preserve manual/provider values, but retire those explicitly marked fallback.
+
     if (model or {}).get("context_window_source") == "default":
         context_window = None
 
@@ -1038,8 +1025,7 @@ def resolve_llm_runtime_config(
         provider_pool=provider_pool,
     )
 
-    # Profiles written before ``api_format`` existed carry only ``wire_api``.
-    # Settle the protocol before choosing its vendor-specific default address.
+
     if configured_api_format is None:
         api_format = api_format_from_legacy(spec, configured_wire_api)
     else:
@@ -1179,7 +1165,7 @@ def _is_nonpublic_embedding_host(hostname: str) -> bool:
         return True
     if host.endswith(".local") or host.endswith(".internal"):
         return True
-    # Docker Compose service names are a single DNS label.
+
     if "." not in host:
         return True
     try:
@@ -1218,14 +1204,13 @@ def _resolve_embedding_provider(
     provider_pool: dict[str, NormalizedProviderConfig],
 ) -> str:
     if api_base and _is_legacy_lemonade_endpoint(api_base) and hint in {None, "custom", "openai"}:
-        # Older keyless Lemonade profiles were saved as generic OpenAI
-        # Compatible embeddings. Recognize that endpoint before a Qwen3 model
-        # name is mistaken for a remote embedding vendor (#1568, #1782).
+
+
         return "lemonade"
 
     if _is_local_base_url(api_base) and hint in {None, "custom", "openai"}:
-        # Ollama also serves OpenAI-compatible embeddings on /v1/embeddings.
-        # Select the wire protocol by path, not by a port substring.
+
+
         endpoint = urlparse(api_base if "://" in api_base else f"http://{api_base}")
         path = endpoint.path.rstrip("/")
         try:
@@ -1282,12 +1267,10 @@ def resolve_embedding_runtime_config(
     active_api_base = _as_str((profile or {}).get("base_url"))
     active_api_version = _as_str((profile or {}).get("api_version"))
     active_extra_headers = _to_headers((profile or {}).get("extra_headers"))
-    # Default 0 means "not yet known" — the test_runner auto-fills on first
-    # successful connection. Adapters/clients should treat 0 as "let the
-    # provider use its native default". 3072 used to be hard-coded here, which
-    # forced every non-OpenAI provider to fail dim validation on first use.
+
+
     dimension = _resolve_embedding_dimension((model or {}).get("dimension") or 0, default=0)
-    # ``None`` means "fall back to adapter heuristic".
+
     send_dimensions = _coerce_optional_bool((model or {}).get("send_dimensions"))
 
     provider_pool = _collect_embedding_provider_pool(loaded)
@@ -1308,22 +1291,18 @@ def resolve_embedding_runtime_config(
     api_base = active_api_base or ((mapped.api_base or "") if mapped else "")
     if not api_base:
         if provider_name == "gemini":
-            # Gemini's native endpoint embeds the selected model in the path,
-            # and only Embedding 2 defaults to it — see
-            # gemini_default_embedding_endpoint for why 001 stays where it was.
+
+
             api_base = gemini_default_embedding_endpoint(resolved_model)
         elif spec.default_api_base:
             api_base = spec.default_api_base
     if provider_name == "lemonade" and api_base:
-        # Chat-root URLs such as ``/api/v1`` are what Settings saves for an
-        # OpenAI-compatible Lemonade connection. Embedding calls need the
-        # ``/embeddings`` path or the client rejects them after the key check.
+
+
         api_base = normalize_embedding_endpoint_for_display("lemonade", api_base)
     if provider_name == "aliyun":
-        # DashScope's SDK derives the endpoint from the model id and ignores any
-        # configured URL, so a saved multimodal endpoint would mislead the
-        # diagnostic for a text model (issue #660). Surface the true per-model
-        # endpoint the SDK will actually POST to.
+
+
         api_base = dashscope_embedding_endpoint(resolved_model)
     api_version = active_api_version or ((mapped.api_version or "") if mapped else "")
     extra_headers = active_extra_headers or ((mapped.extra_headers or {}) if mapped else {})
@@ -1342,8 +1321,8 @@ def resolve_embedding_runtime_config(
         dimension=dimension,
         send_dimensions=send_dimensions,
         request_timeout=60,
-        # Some providers (e.g. Volcengine Ark plan tier) enforce very low RPM limits;
-        # allow per-profile batch_size/batch_delay in the embedding profile, defaults unchanged
+
+
         batch_size=_clamp_batch_size(profile),
         batch_delay=_clamp_batch_delay(profile),
     )

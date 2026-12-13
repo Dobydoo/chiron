@@ -111,7 +111,7 @@ class BackgroundLeaderSupervisor:
                 await asyncio.sleep(self.election_interval_seconds)
 
     async def _lose_leadership(self) -> None:
-        # Stop the singleton services before another worker can take over.
+
         lease = self.lease
         await self._stop_services()
         await self._stop_heartbeat()
@@ -198,8 +198,8 @@ class BackgroundLeaderSupervisor:
             return
         try:
             for callback in self.start_callbacks:
-                # Count before awaiting so cancellation during a partial start still
-                # invokes the matching cleanup callback.
+
+
                 self._started_service_count += 1
                 await callback()
         except asyncio.CancelledError:

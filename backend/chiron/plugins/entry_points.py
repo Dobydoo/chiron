@@ -59,8 +59,8 @@ def load_entry_point_group(
 
     official = _module_entry_points(group)
     if source_checkout():
-        # Editable core installs do not own optional modules' wheel metadata.
-        # Add their declared entries without duplicating installed module wheels.
+
+
         packaged = {(ep.name, getattr(ep, "value", None)) for ep in discovered}
         discovered.extend(
             EntryPoint(name=name, value=target, group=group)
@@ -73,8 +73,8 @@ def load_entry_point_group(
         try:
             identity = (name, getattr(ep, "value", None))
             if identity in official:
-                # Official code is governed by module selection, while external
-                # distributions retain the plugin approval/revocation checks.
+
+
                 if official[identity]:
                     value = coerce(name, ep.load())
                     if value is not None:

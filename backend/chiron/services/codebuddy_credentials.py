@@ -24,11 +24,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 _AUTH_FILE_NAME = "Tencent-Cloud.coding-copilot.info"
-#: WorkBuddy 5.9.3 renamed the shared session file and moved to an encrypted
-#: envelope. The path is unchanged, so search both names in the same dirs.
+
+
 _AUTH_FILE_NAMES = (_AUTH_FILE_NAME, "workbuddy-desktop.info")
-#: Prefix on a token WorkBuddy encrypts at rest. It is not a bearer token and
-#: must never be sent as one.
+
+
 _ENCRYPTED_TOKEN_PREFIX = "$wbEncrypted:"
 _AUTH_SUBPATH = ("CodeBuddyExtension", "Data", "Public", "auth")
 
@@ -37,15 +37,14 @@ INTERNAL_ENDPOINT = "https://copilot.tencent.com"
 API_PATH_PREFIX = "/v2"
 
 # Accounts on the China deployment authenticate against copilot.tencent.com;
-# the overseas deployment uses www.codebuddy.ai. The model catalogs differ.
+
 _INTERNAL_DOMAIN_HINTS = ("codebuddy.cn", "workbuddy.cn", "copilot.tencent.com")
 
 _EXPIRY_SKEW_SECONDS = 300.0
 _REFRESH_PATH = "/v2/auth/token/refresh"
 _ACCOUNTS_PATH = "/v2/accounts"
 
-# Used when no cached product config is available. Overseas ids are different,
-# but ``default`` resolves on both deployments.
+
 FALLBACK_MODEL_CATALOG = ("default",)
 
 
@@ -112,8 +111,8 @@ def find_auth_file() -> Path | None:
         path = Path(override)
         return path if path.is_file() else None
     for directory in _auth_search_dirs():
-        # WorkBuddy 5.9.3+ writes workbuddy-desktop.info; check it first.
-        # The legacy file may still exist but be stale.
+
+
         for name in reversed(_AUTH_FILE_NAMES):
             candidate = directory / name
             if candidate.is_file():
@@ -210,11 +209,6 @@ def resolve_api_base(domain: str = "") -> str:
     return OVERSEAS_ENDPOINT + API_PATH_PREFIX
 
 
-# ----------------------------------------------------------------------
-# Cached product config (endpoint + model catalog)
-# ----------------------------------------------------------------------
-
-
 def _local_storage_dir() -> Path:
     return Path.home() / ".codebuddy" / "local_storage"
 
@@ -244,12 +238,6 @@ def _iter_cached_product_configs() -> list[dict[str, Any]]:
     return configs
 
 
-#: Hosts the cached product config may name. That file belongs to another
-#: application, so anything able to write under this account's home can choose
-#: where the bearer token is sent — and ``startswith("http")`` accepts plain
-#: HTTP to an arbitrary host. An operator who needs a different deployment sets
-#: ``CODEBUDDY_BASE_URL``, which ``resolve_api_base`` honours before consulting
-#: the cache at all.
 _TRUSTED_ENDPOINT_HOSTS = frozenset(
     host
     for host in (
@@ -289,11 +277,6 @@ def cached_model_catalog() -> list[str]:
         if models:
             break
     return models
-
-
-# ----------------------------------------------------------------------
-# Token refresh / account probe
-# ----------------------------------------------------------------------
 
 
 async def refresh_credentials(credentials: CodeBuddyCredentials) -> CodeBuddyCredentials:

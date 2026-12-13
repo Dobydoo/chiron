@@ -25,12 +25,11 @@ from chiron.services.sandbox.spec import ExecRequest, ExecResult, Mount, Resourc
 
 logger = logging.getLogger(__name__)
 
-#: Default wall-clock ceiling for one app invocation. Higher than the exec
-#: tool's, because a CLI app's job is often a real conversion or render.
+
 DEFAULT_TIMEOUT_S = 120
 MAX_TIMEOUT_S = 600
 
-#: How much of the app's output reaches the model.
+
 MAX_OUTPUT_CHARS = 20_000
 
 
@@ -51,9 +50,8 @@ async def run_app(
     is to report what happened rather than to fail a turn.
     """
     if app.abi and app.abi != abi_stamp():
-        # The venv's console scripts hard-code the interpreter that built them.
-        # After a base-image bump they point at a path that no longer exists, and
-        # the failure would otherwise surface as a bare ENOENT mid-turn.
+
+
         return ExecResult(
             error=t(
                 "cli_apps.abi_mismatch",
@@ -77,9 +75,8 @@ async def run_app(
     request = ExecRequest.of_argv(
         [str(executable), *(str(arg) for arg in args)],
         workdir=workdir,
-        # The app's own tree, read-only. A backend that mounts per command needs
-        # it or the executable is not there at all; the sidecar already has it
-        # from the compose layout and ignores the duplicate.
+
+
         mounts=(*mounts, Mount(host_path=str(app_root), sandbox_path=str(app_root))),
         env={**_env_for(app), **(env or {})},
         limits=limits,

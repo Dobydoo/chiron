@@ -68,10 +68,8 @@ class ScopedToolRegistry:
                 and getattr(existing, "provider_id", None) == getattr(tool, "provider_id", None)
             )
             if existing is not None and not same_shared_mcp:
-                # Two tenants must never resolve one name. The write paths
-                # refuse colliding server names, so reaching here means a
-                # guard upstream is missing — drop the overlay entry rather
-                # than shadow a shared tool with a user-owned one.
+
+
                 logger.error(
                     "scoped registry: overlay tool %r collides with a shared tool; dropping it",
                     name,
@@ -79,7 +77,6 @@ class ScopedToolRegistry:
                 continue
             self._overlay[name] = tool
 
-    # ── lookup ─────────────────────────────────────────────────────────
 
     def get(self, name: str) -> BaseTool | None:
         tool = self._overlay.get(name)
@@ -132,7 +129,6 @@ class ScopedToolRegistry:
             **opts,
         )
 
-    # ── execution ──────────────────────────────────────────────────────
 
     async def execute(self, name: str, /, **kwargs: Any) -> Any:
         """Execute *name*, refusing provider tools outside the allowlist.
@@ -146,8 +142,7 @@ class ScopedToolRegistry:
                 return self._refuse(overlay_tool.name)
             return await overlay_tool.execute(**kwargs)
 
-        # Shared path: resolve through the base registry so tool aliases keep
-        # working, but gate provider tools before anything runs.
+
         base_tool = self._base.get(name)
         if (
             base_tool is not None
@@ -161,7 +156,6 @@ class ScopedToolRegistry:
         logger.info("scoped registry refused unauthorised provider tool %r", name)
         return ToolResult(content=self._refusal_message, success=False)
 
-    # ── internals ──────────────────────────────────────────────────────
 
     def _visible_tools(self) -> list[BaseTool]:
         """Shared tools plus the overlay, minus disallowed provider tools."""

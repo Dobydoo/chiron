@@ -123,9 +123,8 @@ class LegacyChatSessionMigrator:
         self.ledger_path = self.archive_root / "migration-ledger.json"
 
     async def migrate(self, *, dry_run: bool = False) -> LegacyMigrationReport:
-        # Every Uvicorn worker runs lifespan. Serialize the whole migration so
-        # followers see either the original source or the completed ledger,
-        # never a half-moved file.
+
+
         with _migration_lock(self.archive_root):
             return await self._migrate_locked(dry_run=dry_run)
 

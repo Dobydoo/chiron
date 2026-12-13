@@ -21,11 +21,10 @@ from chiron.reading.models import MaterialManifest, OutlineEntry, ReadingError
 from chiron.reading.search import SearchResult, locate_quote, search_units
 from chiron.reading.store import MAX_READ_CHARS, ReadingStore
 
-# How many locators one read may request. Guards the context budget before any
-# file is opened; the character ceiling in the store guards it afterwards.
+
 MAX_LOCATORS_PER_READ = 24
-# Outline rows rendered for the model in one go. A 900-page book's full outline
-# would itself blow the prompt, so long outlines are summarised by level.
+
+
 MAX_OUTLINE_ROWS = 120
 
 _RANGE = re.compile(r"^\s*(\d+)\s*(?:[-–—:]\s*(\d+))?\s*$")
@@ -86,8 +85,8 @@ def parse_locators(spec: str | int | Sequence[int], unit_count: int) -> list[int
             end = int(match.group(2)) if match.group(2) else start
             if end < start:
                 start, end = end, start
-            # Bound the expansion before allocating: "1-100000" must not
-            # materialise a hundred thousand integers to then discard them.
+
+
             raw.extend(range(start, min(end, start + MAX_LOCATORS_PER_READ) + 1))
     else:
         for value in spec or []:

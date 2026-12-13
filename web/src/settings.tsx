@@ -24,13 +24,10 @@ import { TelemetryExplainer, TelemetryToggle } from './telemetry'
 import chironIcon from './assets/chiron-icon.png'
 import { MemoryGraph } from './memoryGraph'
 import { useDeviceAccentTheme, useLogoVariant } from './logoAssets'
-import { APP_VERSION_LABEL } from './version'
+import { APP_BUILD_HASH, APP_VERSION, APP_VERSION_LABEL } from './version'
+import { applyUpdate, backupDataNow, checkUpdate, updateStatus, type UpdateInfo } from './api'
 
-// Settings app: profile, appearance (theme), the custom-URL LLM
 // connection, user administration, password, Hermes memory sync, about.
-// The catalog logic reads/writes /api/settings/catalog — the same payload
-// shape verified end-to-end in tools/test_chat_e2e.py. The server masks
-// stored API keys as "***"; sending "***" back keeps them.
 
 interface Catalog {
   version: number
@@ -57,15 +54,10 @@ function Section({ icon, title, children }: { icon: IconName; title: string; chi
   )
 }
 
-// Settings is organised into groups behind a rail: Akun (profile +
 // password), Tampilan (appearance), Koneksi (AI connection,
-// personality, email), Memori (long-term memory + Hermes memory),
-// Pengguna (admin only), Tentang. Only the active group's panels are
-// mounted. Cross-window jumps to the Email section (the Email
+
 // window's "Hubungkan di Settings" button, the OAuth return)
-// arrive as chiron-settings-goto {detail:'email'} plus a pending
-// marker; SettingsApp answers them by switching to the Koneksi group
-// and leaves the marker for EmailPanel to consume (scroll + flash).
+
 type SettingsGroup = 'akun' | 'tampilan' | 'koneksi' | 'email' | 'memori' | 'storage' | 'pengguna' | 'alatuji' | 'tentang'
 
 const SETTINGS_GROUPS: Array<{ id: SettingsGroup; icon: IconName; adminOnly?: boolean }> = [
@@ -83,8 +75,7 @@ const SETTINGS_GROUPS: Array<{ id: SettingsGroup; icon: IconName; adminOnly?: bo
 function groupLabel(t: TFunc, id: SettingsGroup, isAdmin = true): string {
   const map: Record<SettingsGroup, string> = {
     akun: t('settings.group.akun'), tampilan: t('settings.group.tampilan'),
-    // Non-admins never see the technical connection form (item 3), so
-    // for them this group is simply "AI": their personalization block.
+
     koneksi: isAdmin ? t('settings.group.koneksi') : t('settings.group.ai'),
     email: t('settings.group.email'),
     memori: t('settings.group.memori'),
@@ -100,9 +91,7 @@ export function SettingsApp() {
   const { t } = useT()
   const [group, setGroup] = useState<SettingsGroup>('akun')
   // Auth status is fetched ONCE here and shared: it drives both the
-  // rail's group visibility and the UsersPanel props, so the two can
-  // never disagree (the panel used to fetch it again on its own and
-  // stayed blank forever when that single call hit a backend restart).
+
   const [auth, setAuth] = useState<{ isAdmin: boolean; me: string } | null>(null)
 
   useEffect(() => {
@@ -113,9 +102,7 @@ export function SettingsApp() {
         const st = await getAuthStatus()
         if (!cancelled) setAuth({ isAdmin: st.is_admin, me: st.username ?? '' })
       } catch {
-        // The backend may be mid-restart (VM replacement / tunnel
-        // blip); retry a few times instead of hiding the admin group
-        // for the rest of the session.
+
         if (!cancelled && n < 3) timer = setTimeout(() => void attempt(n + 1), 1500 * (n + 1))
       }
     }
@@ -183,6 +170,7 @@ export function SettingsApp() {
               {auth?.isAdmin && <TelemetryPanel />}
               <TourCard />
               <AboutCard />
+              {auth?.isAdmin && <UpdateCard />}
               <LegalCard />
             </>
           )}
@@ -191,10 +179,6 @@ export function SettingsApp() {
     </div>
   )
 }
-
-// ── Test tools (admin only) ─────────────────────────────────────────
-// Sample-data seed/cleanup (backend-enforced admin), the notification
-// sound picker with previews, and an end-to-end test notification.
 
 function TestToolsPanel({ me }: { me: string }) {
   const { t } = useT()
@@ -238,7 +222,7 @@ function TestToolsPanel({ me }: { me: string }) {
 
   const pickSound = (id: NotifSoundId) => {
     setSound(id)
-    setNotifSound(me || 'admin', id) // choosing a sound also plays it once
+    setNotifSound(me || 'admin', id)
   }
 
   const c = status?.counts
@@ -310,8 +294,6 @@ function TestToolsPanel({ me }: { me: string }) {
   )
 }
 
-// Role values are the backend whitelist (VALID_ROLES in the identity
-// store); labels are the translated display names for them.
 const ROLE_VALUES = ['admin', 'user', 'teacher', 'student']
 
 function roleLabel(t: TFunc, role: string): string {
@@ -444,8 +426,6 @@ function ProfilePanel() {
   )
 }
 
-// Swatch colours = each preset's light-mode accent (index.css owns
-// the full per-mode variable sets).
 const ACCENT_SWATCH: Record<UiAccentTheme, string> = {
   terracotta: '#b0501e', ocean: '#1668a8', forest: '#2e7d32',
   plum: '#7e4fa3', rose: '#b83a5e', amber: '#9c6d00',
@@ -455,8 +435,7 @@ function AppearancePanel({ me }: { me: string }) {
   const [theme, setTheme] = useTheme()
   const { t, lang, setLang } = useT(me)
   const [ui, setUi] = useUiPrefs(me)
-  // The Clear<->Blur slider's centre (50) is magnetic: releasing it
-  // within a few points of the centre snaps it onto the stock look.
+
   const snapGlassBlur = () => {
     if (ui.glassBlur !== 50 && Math.abs(ui.glassBlur - 50) <= 7) {
       setUi({ ...ui, glassBlur: 50 })
@@ -582,14 +561,6 @@ function AppearancePanel({ me }: { me: string }) {
   )
 }
 
-// Model picker: a real combobox (the old <input list> + <datalist>
-// only ever showed entries matching the field's current text, so a
-// filled field appeared to have no dropdown until it was cleared).
-// Clicking or focusing the field opens the FULL fetched list with the
-// current value highlighted; typing in the field or in the panel's
-// own search box filters it; picking a row fills the field. Free text
-// stays possible — the field is a plain controlled input and saving
-// uses whatever it holds.
 function ModelCombobox({ value, onChange, options, placeholder, t }: {
   value: string
   onChange: (v: string) => void
@@ -613,7 +584,6 @@ function ModelCombobox({ value, onChange, options, placeholder, t }: {
     setOpen(true)
   }, [])
 
-  // Close on any pointer press outside the combobox.
   useEffect(() => {
     if (!open) return
     const h = (e: PointerEvent) => {
@@ -623,7 +593,6 @@ function ModelCombobox({ value, onChange, options, placeholder, t }: {
     return () => document.removeEventListener('pointerdown', h)
   }, [open ])
 
-  // Keep the current value visible when the panel opens.
   useEffect(() => {
     if (!open || !listRef.current) return
     const el = listRef.current.querySelector('.model-opt.selected')
@@ -711,9 +680,6 @@ function ConnectionPanel() {
   const [fetchMsg, setFetchMsg] = useState('')
   const [loadErr, setLoadErr] = useState('')
 
-  // Ask the backend to list the endpoint's models (GET /models upstream),
-  // so the user picks a model instead of having to know its exact id.
-  // A masked key ("***") is resolved server-side from the saved profile.
   const fetchModels = async (url: string, key: string, quiet = false) => {
     if (!url.trim()) { if (!quiet) setFetchMsg(t('settings.conn.fetchFirst')); return }
     setFetching(true)
@@ -882,12 +848,6 @@ interface SlotEdit {
   overrideOpen: boolean
 }
 
-// Per-task model slots (backend: /api/chiron/model-slots). Each slot
-// picks its model source (Auto = the per-task recommendation, Same as
-// Chat = the main model, or a manual pick) and may override the
-// connection (endpoint + key) — the Image slot is where the Meta
-// endpoint + Meta key for Muse Image go. The chat slot never overrides
-// the connection: it IS the main connection above.
 function ModelSlots({ mainModels }: { mainModels: string[] }) {
   const { t } = useT()
   const [slots, setSlots] = useState<Record<SlotName, SlotEdit> | null>(null)
@@ -943,8 +903,7 @@ function ModelSlots({ mainModels }: { mainModels: string[] }) {
         for (const name of SLOT_NAMES) {
           const s = d.slots?.[name] ?? { source: 'same', model: '', base_url: '', has_key: false }
           next[name] = {
-            // The chat slot's "same" is itself; show it as a manual
-            // pick whose empty model means the main model.
+
             source: name === 'chat' && s.source === 'same' ? 'manual' : String(s.source ?? 'same'),
             model: String(s.model ?? ''),
             baseUrl: String(s.base_url ?? ''),
@@ -1123,17 +1082,10 @@ function ModelSlots({ mainModels }: { mainModels: string[] }) {
   )
 }
 
-// Email account management lives here (moved out of the Email window):
-// the account list (multi-account: add / activate / edit / disconnect
-// per account) + the connect/edit form. The Email window's skeleton
-// card jumps straight to this section via the chiron-settings-goto event
-// (plus a pending marker for a Settings window that mounts afterwards),
-// and changes here are broadcast as chiron-email-changed so an open
-// Email window re-reads its status right away.
 // Admin-only: the server's Google/Microsoft OAuth clients behind the
-// "Connect with ..." buttons. Credentials are saved on the server
+
 // (secret obfuscated, never shown back); the section renders nothing
-// for non-admins (the config call 403s and it stays hidden).
+
 function OAuthConfigSection() {
   const { t } = useT()
   const [cfg, setCfg] = useState<Record<string, OAuthClientConfig> | null>(null)
@@ -1258,10 +1210,6 @@ function OAuthConfigSection() {
   )
 }
 
-// Google sync controls on a connected Google account card: one
-// switch per data kind (calendar / contacts), the last-sync time, a
-// sync-now button, and a reconnect prompt when Google refused for a
-// missing permission (only reconnecting grants it).
 function GoogleSyncBlock({ account, onChanged }: { account: EmailAccount; onChanged: () => void }) {
   const { t, lang } = useT()
   const [busy, setBusy] = useState(false)
@@ -1348,11 +1296,6 @@ function GoogleSyncBlock({ account, onChanged }: { account: EmailAccount; onChan
   )
 }
 
-// Post-connect setup: right after a Google account connects, ask what
-// should sync (both on by default) and save it as the account's
-// preferences. When contacts is wanted but its permission was not
-// granted, the dialog offers the reconnect button instead of failing
-// quietly later.
 function SyncSetupDialog({ account, onClose, onSaved }: {
   account: EmailAccount
   onClose: () => void
@@ -1439,8 +1382,6 @@ function EmailPanel() {
     }
   }, [])
 
-  // While the email scope is locked the accounts call can only 403;
-  // the unlock pad below takes its place, and unlocking re-runs load.
   useEffect(() => { if (!emailLocked) void load() }, [load, emailLocked])
 
   // Returning from an OAuth consent flow: wm.tsx stashed the outcome in
@@ -1460,8 +1401,7 @@ function EmailPanel() {
       setAdding(false)
       setEditingId(null)
       void load()
-      // A fresh Google connection gets the sync setup dialog (what
-      // should sync: calendar / contacts); Microsoft has no sync.
+
       if (r.provider === 'google') setSyncSetup(true)
     } else {
       setErr(t('settings.email.oauthFail', { label }))
@@ -1471,8 +1411,7 @@ function EmailPanel() {
   useEffect(() => { consumeOauthResult() }, [consumeOauthResult])
 
   const reveal = useCallback(() => {
-    // Small delay: when the jump opened Settings just now, the window
-    // still has to mount and lay out before scrolling means anything.
+
     setTimeout(() => {
       rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       setFlash(true)
@@ -1484,9 +1423,7 @@ function EmailPanel() {
   useEffect(() => {
     const onGoto = (e: Event) => {
       if ((e as CustomEvent<string>).detail === 'email') {
-        // Handled live, so drop the pending marker: with grouped
-        // Settings this panel unmounts on group switches, and a stale
-        // marker would replay the reveal on the next mount.
+
         const w = window as unknown as { __chironPendingSettingsSection?: string }
         if (w.__chironPendingSettingsSection === 'email') {
           w.__chironPendingSettingsSection = undefined
@@ -1566,12 +1503,9 @@ function EmailPanel() {
         {loaded && accounts.length > 0 && !adding && !editingId && (
           <div>
             {accounts.map((a) => {
-              // Integration chips come from the connection's real
+
               // scopes: both OAuth providers are granted mail scopes
-              // (Google also requests Calendar, for the sync that is
-              // still to come) and IMAP is mail by definition, so
-              // "Email" is the only chip that can honestly appear
-              // today.
+
               const provider = a.auth_type === 'oauth'
                 ? (a.oauth_provider === 'microsoft' ? 'microsoft' : 'google')
                 : 'imap'
@@ -1710,13 +1644,6 @@ function EmailPanel() {
   )
 }
 
-// ── Storage & Cache group ────────────────────────────────────────────
-// Whole-app usage from GET /api/chiron/storage/stats: an animated
-// donut (fractions interpolate with rAF easing; reduced-motion users
-// get the final state instantly), a per-category legend, the R2
-// detail rows against the shared 10 GB free-tier reference (only
-// when R2 is configured), and the backup trigger.
-
 const USAGE_COLORS: Record<string, string> = {
   system: '#a08b6d',
   userData: '#b0501e',
@@ -1806,9 +1733,7 @@ function StorageUsagePanel() {
   const [cacheConfirm, setCacheConfirm] = useState(false)
   const [cacheMsg, setCacheMsg] = useState('')
   const [cacheErr, setCacheErr] = useState('')
-  // Late cloud migration (durable local files not yet moved): the
-  // section only appears once cloud storage is configured AND there
-  // is something pending (or a run is in flight / partly failed).
+
   const [mig, setMig] = useState<StorageMigrationInfo | null>(null)
   const [migConfirm, setMigConfirm] = useState(false)
   const [migErr, setMigErr] = useState('')
@@ -1831,7 +1756,7 @@ function StorageUsagePanel() {
       setMig(info)
       if (migWasRunning.current && !info.running) void load()
       migWasRunning.current = info.running
-    } catch { /* panel simply stays without the migration section */ }
+    } catch {  }
   }, [load ])
 
   useEffect(() => { void loadMig() }, [loadMig])
@@ -2016,11 +1941,6 @@ function StorageUsagePanel() {
   )
 }
 
-// Cloud storage config (two-tier: local disk or the user's own
-// Cloudflare R2 bucket). The panel hides itself entirely for
-// non-admins (the config endpoints are admin-gated). Credentials are
-// stored obfuscated server-side and never come back whole: the API
-// only reports the access key's last four characters.
 function StoragePanel() {
   const { t } = useT()
   const [hidden, setHidden] = useState(false)
@@ -2197,9 +2117,7 @@ function StoragePanel() {
 function UsersPanel({ isAdmin, me: meProp }: { isAdmin: boolean; me: string }) {
   const { t } = useT()
   const [me, setMe] = useState(meProp)
-  // null = the list has never loaded successfully; together with
-  // listErr this drives the loading / error / ready rendering below,
-  // so the panel can never sit blank without an explanation.
+
   const [users, setUsers] = useState<ProfileInfo[] | null>(null)
   const [listErr, setListErr] = useState('')
   const [name, setName] = useState('')
@@ -2226,8 +2144,7 @@ function UsersPanel({ isAdmin, me: meProp }: { isAdmin: boolean; me: string }) {
       setUsers(await listUsers())
       setListErr('')
     } catch (ex) {
-      // Keep whatever list we already have; before the first success
-      // this puts the panel into its error state (message + retry).
+
       setListErr(ex instanceof Error ? ex.message : t('settings.users.loadFail'))
     }
   }, [])
@@ -2235,9 +2152,7 @@ function UsersPanel({ isAdmin, me: meProp }: { isAdmin: boolean; me: string }) {
   useEffect(() => { void load() }, [load])
 
   if (!isAdmin) {
-    // Defensive only: SettingsApp already hides the Pengguna group
-    // for non-admins, so this should be unreachable — but the panel
-    // must never render nothing without an explanation.
+
     return (
       <Section icon="users" title={t('settings.users.title')}>
         <p className="desc" style={{ margin: 0 }}>{t('settings.users.adminOnly')}</p>
@@ -2609,9 +2524,6 @@ function memorySlotLabel(t: TFunc, slot: string): string {
   return map[slot] ?? slot
 }
 
-// Entries in a memory doc are bullets anchored with an HTML-comment id:
-// "- text [^1] <!--m_XXX-->". Parse them client-side only to offer
-// per-entry deletion; the raw markdown stays the source of truth.
 function parseMemoryEntries(content: string): { id: string; text: string }[] {
   const out: { id: string; text: string }[] = []
   const re = /^-\s+(.*?)\s*(?:\[\^\d+\]\s*)*<!--\s*(m_[A-Z0-9]+)\s*-->\s*$/gm
@@ -2689,7 +2601,7 @@ function MemoryPanel() {
             setMsg(dd.last_run?.ok ? t('settings.memory.doneMsg') : '')
             void loadDoc(slot)
           }
-        } catch { /* keep polling */ }
+        } catch {  }
       }, 3000)
     } catch { setMsg(t('settings.memory.failMsg')); setBusy(false) }
   }
@@ -2913,11 +2825,6 @@ const AI_MODE_LABELS: Record<string, string> = {
   explain: 'Explain', solve: 'Solve', practice: 'Practice', search: 'Search', research: 'Research',
 }
 
-// AI personalization (item 8): per-user custom instructions, reply
-// language, default Chat mode, and the memory-personalization switch.
-// Everything is stored server-side via /api/chiron/preferences/ai and
-// applied by the turn executor / Chat itself — nothing here is a
-// display-only preference.
 function AIPrefsPanel({ onOpenMemory }: { onOpenMemory?: () => void }) {
   const { t } = useT()
   const [custom, setCustom] = useState('')
@@ -3033,9 +2940,9 @@ function PrivacyPanel() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   // Turning an active lock OFF asks for the account password in a
-  // dialog, in context (the server rule is unchanged). The switch is
+
   // rendered from server state, so cancelling or a wrong password
-  // simply leaves it on.
+
   const [unlockTarget, setUnlockTarget] = useState<PrivacyScope | null>(null)
   const [unlockPw, setUnlockPw] = useState('')
   const [unlockErr, setUnlockErr] = useState('')
@@ -3234,14 +3141,6 @@ function PrivacyPanel() {
   )
 }
 
-// Replay entry for the first-run tour (tour.tsx listens for the
-// event in the Shell). Replaying never re-arms the auto-show.
-// ── Telemetry consent (admin only, Tentang group) ───────────────────
-// Installs that predate the feature stay off until the admin switches
-// telemetry on here; new installs decide in the setup wizard, where
-// the checkbox starts checked. Pending crash reports are reviewed
-// and approved one by one either way.
-
 function TelemetryPanel() {
   const { t, locale } = useT()
   const [state, setState] = useState<TelemetryState | null>(null)
@@ -3265,8 +3164,7 @@ function TelemetryPanel() {
     setBusy(true); setMsg(''); setErr('')
     try {
       setState(await setTelemetry(next))
-      // The startup event fires in the background; refresh once so
-      // the last-sent line can catch up without a manual reload.
+
       if (next) window.setTimeout(() => { void load() }, 2500)
     } catch {
       setErr(t('telemetry.actionErr'))
@@ -3357,6 +3255,118 @@ function TourCard() {
         onClick={() => window.dispatchEvent(new CustomEvent('chiron-tour-start'))}>
         <Icon name="compass" size={14} /> {t('settings.tour.btn')}
       </button>
+    </Section>
+  )
+}
+
+function UpdateCard() {
+  const { t } = useT()
+  const [info, setInfo] = useState<UpdateInfo | null>(null)
+  const [busy, setBusy] = useState<'check' | 'backup' | 'apply' | null>(null)
+  const [err, setErr] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const [dockerCmds, setDockerCmds] = useState<string[]>([])
+  const check = useCallback(async () => {
+    setBusy('check'); setErr('')
+    try { setInfo(await checkUpdate(APP_VERSION, APP_BUILD_HASH)) }
+    catch (e) { setErr(e instanceof Error ? e.message : t('update.checkFail')) }
+    finally { setBusy(null) }
+  }, [t])
+  useEffect(() => { void check() }, [check])
+  useEffect(() => {
+    if (!info?.state.running) return
+    const id = window.setInterval(async () => {
+      try {
+        const st = await updateStatus()
+        setInfo((prev) => prev ? { ...prev, state: st.state, last_backup: st.last_backup } : prev)
+        if (!st.state.running) void check()
+      } catch {  }
+    }, 2000)
+    return () => window.clearInterval(id)
+  }, [info?.state.running, check])
+  const backup = async () => {
+    setBusy('backup'); setErr('')
+    try {
+      const r = await backupDataNow()
+      const a = document.createElement('a')
+      a.href = r.download; a.download = r.backup.name; a.click()
+      setInfo((prev) => prev ? { ...prev, last_backup: r.backup } : prev)
+    } catch (e) { setErr(e instanceof Error ? e.message : t('update.backupFail')) }
+    finally { setBusy(null) }
+  }
+  const apply = async () => {
+    setConfirm(false); setBusy('apply'); setErr('')
+    try {
+      const r = await applyUpdate()
+      if (r.manual && r.commands) setDockerCmds(r.commands)
+      else setInfo((prev) => prev ? { ...prev, state: { running: true, step: 'check', progress: 2, error: '', done: false } } : prev)
+    } catch (e) { setErr(e instanceof Error ? e.message : t('update.fail')) }
+    finally { setBusy(null) }
+  }
+  const fmtDate = (iso: string) => new Intl.DateTimeFormat(undefined,
+    { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+  return (
+    <Section icon="download" title={t('update.title')}>
+      {info?.update_available && (
+        <p className="ok-msg" role="status">
+          {info.update_kind === 'version' ? t('update.availableVersion') : t('update.availableRebuild')}
+          {': '}{info.latest.version}{info.latest.build ? ` (${info.latest.build})` : ''}
+        </p>
+      )}
+      {info && !info.update_available && <p className="desc">{t('update.upToDate')}</p>}
+      <div className="kv-row"><span className="k">{t('update.current')}</span>
+        <span className="v">{APP_VERSION}{APP_BUILD_HASH ? ` (${APP_BUILD_HASH})` : ''}</span></div>
+      {info && (
+        <div className="kv-row"><span className="k">{t('update.latest')}</span>
+          <span className="v">{info.latest.version}{info.latest.build ? ` (${info.latest.build})` : ''}</span></div>
+      )}
+      {info?.latest.changelog_version && (
+        <details className="update-log"><summary>{t('update.changelogVersion')} {info.latest.version}</summary>
+          <pre>{info.latest.changelog_version}</pre></details>
+      )}
+      {info?.latest.changelog_rebuild && (
+        <details className="update-log"><summary>{t('update.changelogRebuild')}</summary>
+          <pre>{info.latest.changelog_rebuild}</pre></details>
+      )}
+      <p className="desc">{info?.last_backup
+        ? t('update.lastBackup', { when: fmtDate(info.last_backup.at) })
+        : t('update.neverBackup')}</p>
+      {info?.state.running && (
+        <div className="update-progress" role="status">
+          <div className="update-bar"><span style={{ width: `${info.state.progress}%` }} /></div>
+          <p className="desc">{t('update.step', { step: info.state.step, pct: info.state.progress })}</p>
+        </div>
+      )}
+      {info?.state.done && !info.state.error && <p className="ok-msg">{t('update.done')}</p>}
+      {info?.state.error && <p className="err">{t('update.fail')} {info.state.error}</p>}
+      {dockerCmds.length > 0 && (
+        <><p className="desc">{t('update.dockerNote')}</p>
+        <pre className="update-cmds">{dockerCmds.join('\n')}</pre></>
+      )}
+      {err && <p className="err">{err}</p>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        <button type="button" className="btn-ghost" disabled={busy !== null}
+          onClick={() => void check()}>
+          {busy === 'check' ? t('update.checking') : t('update.check')}
+        </button>
+        <button type="button" className="btn-ghost" disabled={busy !== null}
+          onClick={() => void backup()}>
+          {busy === 'backup' ? t('update.backupRunning') : t('update.backup')}
+        </button>
+        {info?.update_available && (
+          <button type="button" className="btn-primary" style={{ width: 'auto', padding: '0 22px' }}
+            disabled={busy !== null || info.state.running}
+            onClick={() => setConfirm(true)}>
+            {t('update.apply')}
+          </button>
+        )}
+      </div>
+      {confirm && (
+        <Dialog title={t('update.confirmTitle')} confirmLabel={t('update.apply')}
+          onConfirm={() => void apply()} onCancel={() => setConfirm(false)}>
+          <p className="desc">{t('update.confirmBody')}</p>
+        </Dialog>
+      )}
     </Section>
   )
 }

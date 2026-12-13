@@ -39,7 +39,7 @@ def skill_sources(*, workspace_id: str = ""):
                 granted,
                 "admin",
             )
-    # Keep builtins last, including when a granted admin skill shadows one.
+
     if own._builtin_root is not None:
         yield SkillService(root=own._builtin_root, builtin_root=None), None, "builtin"
 

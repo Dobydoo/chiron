@@ -41,11 +41,7 @@ from chiron.services.memory.ids import is_entry_id
 
 logger = logging.getLogger(__name__)
 
-# Cheap pre-write check: count footnote definitions in the on-disk text to
-# tell the workbench how many rows the merge collapsed. We do this on the
-# *raw* bytes rather than on parsed entries because the parsed model
-# already has consolidated refs (`Entry.refs` carries unique refs per
-# entry), so the meaningful "before" number is what's in the file.
+
 _FOOTNOTE_DEF_RE = re.compile(r"^\[\^[^\]]+\]:\s*", re.MULTILINE)
 
 
@@ -72,9 +68,8 @@ async def run_merge(
     Idempotent: re-running on an already-merged doc rewrites the same
     bytes and reports ``rewrote=False`` (no checkpoint is pushed).
     """
-    # NOTE: ``language`` / ``user_label`` are accepted for signature symmetry
-    # with the other modes; merge itself does no localized work and no LLM
-    # calls, so neither is used inside the body.
+
+
     del language, user_label
 
     path = _path_for(layer, key)
@@ -92,8 +87,7 @@ async def run_merge(
     if layer == "L3":
         legacy_migrated = _migrate_l3_legacy_refs(doc)
 
-    # Count unique refs across the doc — this is the "after" footnote-row
-    # count once :func:`serialize` consolidates them.
+
     unique_refs: set[str] = set()
     for entry in doc.all_entries():
         for ref in entry.refs:
@@ -111,10 +105,7 @@ async def run_merge(
         },
     )
 
-    # We always rewrite when the doc has any entries — even when
-    # before == after, the act of re-serializing renormalizes whitespace
-    # and migrates legacy entry-keyed layouts. Skip only when the file is
-    # byte-equal to what :func:`serialize` would produce.
+
     from chiron.services.memory.document import serialize
 
     expected = serialize(doc)
@@ -151,9 +142,6 @@ async def run_merge(
     )
 
 
-# ── Helpers ─────────────────────────────────────────────────────────────
-
-
 def _migrate_l3_legacy_refs(doc) -> int:
     """Resolve legacy ``m_<ULID>`` L3 refs to bare surface names.
 
@@ -168,8 +156,7 @@ def _migrate_l3_legacy_refs(doc) -> int:
     """
     from chiron.services.memory.document import parse
 
-    # Cache L2 entry-id → surface lookups: one scan per L2 md, reused
-    # across every L3 ref in the doc.
+
     l2_owner: dict[str, str] = {}
     for surface in paths.SURFACES:
         l2_path = paths.l2_file(surface)

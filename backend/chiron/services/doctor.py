@@ -349,9 +349,7 @@ async def _probe_provider(config: Any) -> None:
     from chiron.services.config.loader import get_agent_params
     from chiron.services.llm.factory import complete_with_config
 
-    # Share the Settings probe's configurable budget. A 64-token cap can be
-    # exhausted by hidden reasoning before a healthy model emits even "OK".
-    # Doctor must also work before agents.yaml has been created.
+
     try:
         probe_params = get_agent_params("llm_probe")
     except FileNotFoundError:
@@ -388,8 +386,7 @@ async def run_diagnostics(
         from chiron.services.config import resolve_llm_runtime_config
         from chiron.services.model_selection.runtime import llm_config_from_resolved
 
-        # The probe hands this config to ``complete_with_config``, which needs
-        # an LLMConfig, not the provider-runtime ResolvedLLMConfig.
+
         def resolve_llm() -> Any:
             return llm_config_from_resolved(resolve_llm_runtime_config())
 

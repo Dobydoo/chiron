@@ -17,7 +17,7 @@ def workspace_owner(owner_id: str):
     if owner_id == LOCAL_ADMIN_ID:
         return local_admin_user()
     # Creation and configuration already have an authenticated owner. IM
-    # turns instead reconstruct the saved account, refusing deleted users.
+
     caller = get_current_user()
     owner = caller if caller.id == owner_id else actor_for_account(owner_id)
     if owner is None:
@@ -40,8 +40,8 @@ def partner_content_context(partner_id: str, config):
         with user_context(partner_user(partner_id, name=config.name)):
             yield
         return
-    # Pin identity and data scope for the full turn, including async tools.
-    # A shared activity lease prevents moving the workspace mid-generation.
+
+
     with user_context(workspace_owner(config.owner_id)), data_activity():
         get_content_workspace_service().validate_chat_binding(workspace_id)
         with workspace_context(workspace_id):

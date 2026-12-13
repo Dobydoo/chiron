@@ -52,7 +52,7 @@ def _parse_at(value: str) -> int:
             f"could not parse time {value!r} — use ISO 8601, e.g. 2026-06-12T09:00"
         ) from None
     if parsed.tzinfo is None:
-        parsed = parsed.astimezone()  # interpret naive times as server-local
+        parsed = parsed.astimezone()
     return int(parsed.timestamp() * 1000)
 
 

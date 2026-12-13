@@ -45,19 +45,12 @@ from chiron.services.provider_registry import (
     wire_api_from_api_format,
 )
 
-# Providers that don't reliably support OpenAI function-calling. The loop
-# still runs without tool schemas — the model just produces prose.
+
 _NATIVE_TOOL_BLOCKED_BINDINGS: frozenset[str] = frozenset(
     {"anthropic", "claude", "ollama", "lm_studio", "vllm", "llama_cpp"}
 )
 
-# Native provider adapters whose backends speak OpenAI-style function calling
-# end to end (schema serialization + tool-call parsing). Backends validated
-# here get tools attached regardless of the binding blocklist above.
-# Invariant: must be a subset of _NATIVE_ADAPTER_BUILDERS — every tool-gated
-# backend needs an adapter branch, or tool schemas would be attached to a plain
-# AsyncOpenAI client pointed at a non-OpenAI wire format. github_copilot is
-# adapter-routed but deliberately excluded from this set.
+
 _NATIVE_TOOL_BACKENDS: frozenset[str] = frozenset(
     {"anthropic", "openai_codex", "codebuddy", "claude_code"}
 )
@@ -81,9 +74,8 @@ class LLMClientConfig:
     api_format: str = "auto"
 
     def __post_init__(self) -> None:
-        # Same rule as LLMConfig: an explicit ``api_format`` decides
-        # ``wire_api``; a caller that only knows ``wire_api`` gets the format
-        # derived from it. The two fields never disagree.
+
+
         spec = find_by_name(self.binding)
         if normalize_api_format(self.api_format) == "auto":
             object.__setattr__(self, "api_format", api_format_from_legacy(spec, self.wire_api))
@@ -139,9 +131,8 @@ def _build_openai_client(
     disable_ssl_verify: bool,
     sdk_max_retries: int | None = 0,
 ) -> Any:
-    # A stale SSL_CERT_FILE (common with cloned conda envs) makes httpx's
-    # create_ssl_context raise FileNotFoundError mid-__init__, aborting client
-    # construction. Drop broken CA paths first so TLS uses its default CA config.
+
+
     sanitize_invalid_ssl_env()
     if isinstance(config.api_key, list):
         keys = [str(key).strip() for key in config.api_key if str(key or "").strip()]
@@ -175,8 +166,7 @@ def _build_openai_client(
         if native_adapter is not None:
             return native_adapter
 
-    # Same constructor recipe as the services-layer provider, so headers, the
-    # SDK retry budget and the TLS bypass cannot drift between the two paths.
+
     sdk_kwargs = openai_sdk_client_kwargs(
         api_key=config.api_key or "sk-no-key-required",
         base_url=config.base_url or None,
@@ -425,8 +415,8 @@ def _build_native_provider_adapter(
         and "api.openai.com" in endpoint
         and any(token in model for token in ("gpt-5", "o1", "o3", "o4"))
     ):
-        # Reuse the services provider: it already converts messages, tools,
-        # streaming events and token limits for the Responses API.
+
+
         return _build_direct_openai_adapter(config, spec)
     native_web_search_models = {
         str(name).strip().lower()
@@ -434,9 +424,8 @@ def _build_native_provider_adapter(
         if str(name).strip()
     }
     if model.split("/")[-1] in native_web_search_models and not config.api_version:
-        # DeepSeek's native web search is a Responses-only capability. Route
-        # the supported model through the provider adapter; sibling models
-        # stay on the ordinary Chat Completions client.
+
+
         return _build_direct_openai_adapter(config, spec)
     builder = _NATIVE_ADAPTER_BUILDERS.get(backend or spec.backend)
     return builder(config, spec) if builder else None
@@ -468,8 +457,8 @@ class _ProviderOpenAIAdapter:
         if getattr(self._provider, "_binding", "") in {"minimax", "minimax_anthropic"} and (
             model or self._provider.default_model
         ).lower() in {"minimax-m3.1-flash", "minimax-m3"}:
-            # Convert the facade's OpenAI-only controls back to intent before
-            # the native Anthropic provider builds its protocol-specific body.
+
+
             extra_body = dict(kwargs.pop("extra_body", None) or {})
             thinking = extra_body.pop("thinking", None)
             extra_body.pop("reasoning_split", None)
@@ -587,7 +576,7 @@ class _ProviderOpenAIStream:
         item = await self._queue.get()
         if self._closed or item is None:
             self._closed = True
-            # Keep the terminal marker available to other pending readers.
+
             self._queue.put_nowait(None)
             raise StopAsyncIteration
         if isinstance(item, Exception):
@@ -600,7 +589,7 @@ class _ProviderOpenAIStream:
         already_closed = self._closed
         self._closed = True
         if self._queue is not None:
-            # Cancellation before _run starts cannot execute its finally block.
+
             self._queue.put_nowait(None)
         if self._task and not self._task.done():
             if not already_closed:
@@ -628,9 +617,8 @@ class _ProviderOpenAIStream:
             return
         message = str(getattr(response, "content", "") or "").strip()
         detail = message or "The model provider returned an error."
-        # A provider may narrow the marker list; fall back to the shared one
-        # rather than treating an unclassifiable failure as permanent, which
-        # would skip a retry that the base policy would have granted.
+
+
         is_transient = getattr(self._provider, "_is_transient_error", None)
         if not callable(is_transient):
             from chiron.services.llm.provider_core.base import LLMProvider
@@ -654,10 +642,8 @@ class _ProviderOpenAIStream:
                 await self._queue.put(_openai_stream_chunk(reasoning_content=text))
 
         async def _on_tool_args_delta(call_id: str, name: str, arguments: str) -> None:
-            # A side channel, not the call itself: the finished tool call is
-            # still queued whole below. Consumers that do not know the field
-            # see an ordinary chunk with an empty delta and skip it, so this
-            # cannot double-count arguments in a tool-call accumulator.
+
+
             await self._queue.put(
                 _openai_stream_chunk(
                     provider_specific_fields={
@@ -689,8 +675,8 @@ class _ProviderOpenAIStream:
                 **self._extra_kwargs,
             )
             self._raise_for_error_response(response)
-            # A provider that reports reasoning only on the finished message
-            # still gets it onto the thinking channel, once.
+
+
             if response.reasoning_content and not self._emitted_reasoning:
                 await self._queue.put(
                     _openai_stream_chunk(reasoning_content=response.reasoning_content)
@@ -703,10 +689,8 @@ class _ProviderOpenAIStream:
             if response.reasoning_content:
                 provider_fields["reasoning_content"] = response.reasoning_content
             if response.thinking_blocks:
-                # Anthropic requires the *signed* thinking blocks of a turn to
-                # be replayed verbatim on the next request. The provider parsed
-                # them out, but nothing carried them back, so the loop had no
-                # way to return them and every round dropped its signature.
+
+
                 provider_fields["thinking_blocks"] = response.thinking_blocks
             await self._queue.put(
                 _openai_stream_chunk(
@@ -753,9 +737,8 @@ def _openai_stream_chunk(
     tool_calls = None
     if tool_call is not None:
         tool_calls = [_openai_tool_call(tool_call, index=index)]
-    # ``reasoning_content`` is read off the delta by the agent loop, the same
-    # way an OpenAI-compatible reasoning model reports it. Only set the
-    # attribute when there is one, so a plain chunk stays plain.
+
+
     delta_fields: dict[str, Any] = {"content": content, "tool_calls": tool_calls}
     if reasoning_content is not None:
         delta_fields["reasoning_content"] = reasoning_content
@@ -790,8 +773,8 @@ def build_completion_kwargs(
             reasoning_effort=reasoning_effort,
         )
     )
-    # Apply model-intrinsic overrides last, matching OpenAICompatProvider. A
-    # None value drops the parameter instead of serialising JSON null.
+
+
     spec = find_by_name(binding)
     for key, value in model_overrides_for(model, spec).items():
         if value is None:

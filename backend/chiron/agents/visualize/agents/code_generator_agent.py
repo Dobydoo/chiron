@@ -35,12 +35,8 @@ class CodeGeneratorAgent(BaseAgent):
         history_context: str,
         analysis: VisualizationAnalysis,
     ) -> str:
-        # Structured prompt assembly: every render type loads the shared
-        # base + general rules, plus exactly one format-specific rule block.
-        # This keeps the per-call prompt dense with the rules that matter for
-        # *this* format without ever paying for the union of all four.
-        # render_type here is always one of svg/chartjs/mermaid/html — manim
-        # is dispatched away in the capability layer before code generation.
+
+
         system_parts = (
             self.get_prompt("system_base"),
             self.get_prompt("rules_general"),
@@ -58,7 +54,7 @@ class CodeGeneratorAgent(BaseAgent):
             analysis_json=json.dumps(analysis.model_dump(), ensure_ascii=False, indent=2),
         )
 
-        # Blocking rather than streamed: the fenced block is only usable whole.
+
         response = await self.call_llm(
             user_prompt=user_prompt,
             system_prompt=system_prompt,
@@ -84,20 +80,14 @@ class CodeGeneratorAgent(BaseAgent):
 
         extracted = extract_code_block(response, lang_hint) or extract_code_block(response)
 
-        # For html, the model sometimes returns the full document with no fence.
-        # `extract_code_block` will then return the trimmed raw response — accept
-        # it as long as it looks like an HTML document.
+
         if analysis.render_type == "html" and not extracted:
             stripped = (response or "").strip()
             lowered = stripped.lower()
             if lowered.startswith("<!doctype") or lowered.startswith("<html"):
                 return stripped
 
-        # The renderers expect their payload to start cleanly with the right
-        # root tag. Models often wrap output with prose ("Here you go: <svg>…")
-        # or emit a code fence on the same line as the closing tag, which
-        # `extract_code_block`'s regex (requiring a leading \n before ```) does
-        # not strip. Trim to the outermost root tags as a defensive net.
+
         if extracted:
             if analysis.render_type == "svg":
                 lower = extracted.lower()

@@ -49,32 +49,22 @@ from chiron.utils.json_parser import parse_json_response
 
 logger = logging.getLogger(__name__)
 
-# Per assistant-message execution budget, not a whole-turn tool budget.
+
 MAX_PARALLEL_TOOL_CALLS = 15
 
-# Tools that pause the turn to show the user something. They run *after* the
-# rest of their round and re-bind their arguments against whatever those calls
-# committed: a model that poses a question and shows it in one round would
-# otherwise have its card bound before the question existed, so the card could
-# not carry the persisted version of it.
+
 PAUSE_LAST_TOOLS = frozenset({"ask_user", "workspace_export"})
 
 
 KwargAugmenter = Callable[[str, dict[str, Any], UnifiedContext], dict[str, Any]]
-# Tool names whose whole job is to change what the *rest* of the round operates
-# on (a mastery path, a workspace, …). Supplied per turn by the caller, since
-# which tools rebind is a capability's knowledge, not the dispatcher's.
+
+
 RebindingTools = frozenset[str]
 RetrieveMetaFactory = Callable[[dict[str, Any], str, dict[str, Any]], dict[str, Any] | None]
-# What a raising tool reports back to the model: the tool that failed *and*
-# why. The cause is a parameter rather than something the caller may look up,
-# because it is the half that kept going missing — the dispatcher holds the
-# exception, every capability wrote its own message from the tool name alone,
-# and three of the four called the result "unknown". A stopped Ollama says
-# where it was listening and how to start it (#1356); the model was told "an
-# unknown error occurred while executing rag" and went looking for one.
+
+
 ToolErrorMessageFactory = Callable[[str, str], str]
-#: Prompt-bundle key for that message. One key, one wording, five call sites.
+
 TOOL_ERROR_NOTICE_KEY = "notices.tool_error"
 
 
@@ -166,17 +156,8 @@ async def dispatch_tool_calls(
         kwarg_augmenter,
         registry=registry,
     )
-    # Collapse duplicates within this parallel batch. Models occasionally
-    # emit repeated tool_calls in one assistant message. For most tools,
-    # "duplicate" means same tool + same JSON-normalised args. For
-    # a pause tool, any second pause call in the same batch is a duplicate
-    # even when its name or args differ: the runtime can await only one card.
-    #
-    # The first occurrence runs as normal; later duplicates short-circuit
-    # to a stub role=tool result so OpenAI's tool-call/tool-message pairing
-    # stays intact for the next API call. Duplicate ``ask_user`` calls are
-    # also hidden from the user-facing trace stream to avoid duplicate Ask
-    # Me rows/cards during the live turn.
+
+
     duplicate_of = _detect_duplicate_calls(prepared)
     suppress_ui_indices = {idx for idx in duplicate_of if prepared[idx][1] in PAUSE_LAST_TOOLS}
     per_tool_trace_meta = _build_per_tool_trace_meta(
@@ -192,13 +173,8 @@ async def dispatch_tool_calls(
     for tool_index, (_tcid, tool_name, exec_args) in enumerate(prepared):
         if tool_index in suppress_ui_indices:
             continue
-        # Strip server-injected private kwargs (``_sandbox_mounts`` & co.)
-        # from the event payload: they are execution plumbing, not display
-        # args, and may not be JSON-serializable (a Mount dataclass in the
-        # event killed both the WS push and turn persistence). Parameters the
-        # tool marked ``sensitive`` go too — the trace is shown to the person
-        # the tool acts for, and a quiz's ``expected_answer`` reaching them
-        # one disclosure triangle away defeats the question.
+
+
         withheld = _sensitive_arg_names(registry, tool_name)
         display_args = {
             k: v for k, v in exec_args.items() if not k.startswith("_") and k not in withheld
@@ -241,8 +217,8 @@ async def dispatch_tool_calls(
         )
         if rejection is not None:
             return rejection
-        # Pause tools intentionally wait for user interaction. A wall-clock
-        # tool timeout must not cancel that wait.
+
+
         policy_exempt = tool_name in PAUSE_LAST_TOOLS or (
             tool_name == "consult_subagent"
             and isinstance(exec_args.get("_subagent"), dict)
@@ -297,19 +273,7 @@ async def dispatch_tool_calls(
                 kwarg_augmenter(canonical_name, resolved_args, context),
             )
 
-    # Three ordered stages around one concurrent middle. Every call in a round
-    # has its args bound before any of them runs, so a tool that *changes what
-    # the round operates on* has to run before the calls it affects — and those
-    # calls have to be re-bound afterwards, or they would still be pointed at
-    # the state the round started with.
-    #
-    #   1. rebinding tools (serial: two of them in one round are a handoff,
-    #      not a race), then everything else re-binds against the new target;
-    #   2. everything else, concurrently;
-    #   3. pausing tools, re-bound once more — their whole job is to show the
-    #      user the state of the round, which does not exist until it has run.
-    #      A pause costs no parallelism worth keeping: the turn is about to
-    #      stop and wait anyway.
+
     rebinding = [index for index, (_, name, _) in enumerate(prepared) if name in rebinding_tools]
     pausing = [
         index
@@ -346,10 +310,8 @@ async def dispatch_tool_calls(
         source=source,
         stage=stage,
     )
-    # The assistant message still contains every requested call. Both Chat
-    # Completions and Responses require an output for each id, even when the
-    # execution limit skips it; otherwise the next round AND hard finish fail.
-    # Keep these out of execution/argument binding and the executed-tool trace.
+
+
     outcome.tool_messages.extend(
         {
             "role": "tool",
@@ -488,11 +450,8 @@ async def _reject_if_args_missing(
             [arg.name for arg in absent],
         )
     if trace_meta is not None:
-        # Close the sub-trace with a terminal state, as the raising path in
-        # ``execute_tool_call`` does — a rejected call must not leave a row
-        # that reads as still running. ``progress`` (not ``error``): this is
-        # a recoverable per-call correction, and a stream ERROR makes a
-        # partner turn re-run the whole turn on its backup model.
+
+
         unsatisfied = [*absent, *blank]
         reason = "empty" if blank and not absent else "missing"
         await stream.progress(
@@ -677,10 +636,8 @@ def _build_per_tool_trace_meta(
     own sub-trace row in the frontend's CallTracePanel."""
     metas: list[dict[str, Any]] = []
     for tool_index, (tool_call_id, tool_name, _exec_args) in enumerate(prepared):
-        # Which external provider is about to run, if any. Resolved here, from
-        # the tool object, because it is the only place that knows — the UI would
-        # otherwise have to recover it by parsing ``mcp_<server>_<tool>``, which
-        # is ambiguous as soon as a server's own name contains an underscore.
+
+
         source, provider = _provider_of(registry, tool_name)
         trace_call_id = new_call_id(f"{trace_id_prefix}-{iteration_index}-tool-{tool_index}")
         base_meta = build_trace_metadata(
@@ -702,9 +659,8 @@ def _build_per_tool_trace_meta(
                     "iteration_index": iteration_index,
                     "session_id": context.session_id,
                     "turn_id": str(context.metadata.get("turn_id", "")),
-                    # Omitted entirely for a built-in, so a row without them is
-                    # unambiguously "not an external provider" rather than
-                    # "an external provider we failed to identify".
+
+
                     **({"tool_source": source} if source else {}),
                     **({"tool_provider": provider} if provider else {}),
                 },
@@ -802,11 +758,7 @@ async def execute_tool_call(
             ),
         )
 
-    # Retrieve keeps its narrated copy; a plain tool call opens and closes its
-    # sub-trace with an empty message (as labeled_step does): the state lives in
-    # the metadata, the web trace never renders call_status text, and the CLI
-    # renderer — which does print non-empty status lines — already headers the
-    # call from the ``tool_call`` event.
+
     if status_meta is not None:
         running_message = ""
         if retrieve_meta is not None:
@@ -835,11 +787,8 @@ async def execute_tool_call(
                 return await asyncio.wait_for(
                     registry.execute(
                         tool_name,
-                        # Withheld when there is nowhere to publish (a bare call with
-                        # neither meta): tools branch on the sink being present to decide
-                        # whether to do the work at all — ``rag`` installs a log-capture
-                        # handler for it — so handing over one that discards everything is
-                        # strictly worse than handing over none.
+
+
                         event_sink=_event_sink if status_meta is not None else None,
                         **tool_args,
                     ),
@@ -873,11 +822,8 @@ async def execute_tool_call(
                 metadata=derive_trace_metadata(
                     status_meta,
                     trace_kind="call_status",
-                    # A tool that reports failure in its result is the common
-                    # failure idiom in this codebase (far more common than
-                    # raising), so the terminal state has to read it. Claiming
-                    # "complete" for a failed read_file would make the metadata
-                    # confidently wrong exactly where it is now relied on.
+
+
                     call_state="complete" if result.success else "error",
                 ),
             )
@@ -892,19 +838,12 @@ async def execute_tool_call(
             "public_result": getattr(result, "public_result", None),
         }
     except Exception as exc:
-        # Unknown tool names arrive here too (the registry raises KeyError), so
-        # every failure mode — raise, missing tool — closes the sub-trace with a
-        # terminal state instead of leaving a row that reads as completed.
+
+
         logger.error("Tool %s failed", tool_name, exc_info=True)
         if status_meta is not None:
-            # A raising tool closes its sub-trace with a terminal *progress*
-            # event, not a stream ERROR. The frontend keys terminality off
-            # ``call_state`` alone, while an ERROR event means "the turn is in
-            # trouble" to other consumers — a partner turn collects them and
-            # re-runs the whole turn on its backup model, which would re-execute
-            # side-effecting tools (exec, file and notebook writes) that one
-            # failed call never used to trigger. Retrieval keeps its ERROR event:
-            # that path predates this and has no side effects to repeat.
+
+
             emit = stream.error if retrieve_meta is not None else stream.progress
             await emit(
                 (

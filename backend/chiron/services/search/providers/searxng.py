@@ -57,7 +57,7 @@ class SearxngProvider(BaseSearchProvider):
             request_kwargs["proxies"] = {"http": self.proxy, "https": self.proxy}
         resp = requests.get(endpoint, timeout=timeout, **request_kwargs)
         if resp.status_code != 200:
-            # Keep the status for diagnostics, without echoing upstream bodies or keys.
+
             raise requests.HTTPError(
                 f"SearXNG API returned HTTP {resp.status_code}.", response=resp
             )

@@ -154,7 +154,7 @@ def coverage_overview(
             }
         )
     assets = [r for r in records.values() if not source_path or r.get("source_path") == source_path]
-    # Return a bounded catalog and total; retention itself remains unbounded.
+
     return {
         "documents": reports,
         "assets": assets[offset : offset + limit],

@@ -8,14 +8,10 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
-#: Terminal reasons that mean "the provider stopped because output hit a cap",
-#: i.e. the response is incomplete rather than finished. One table: the agent
-#: loop, the research pipeline and the streaming callers all read this.
+
 TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens", "max_output_tokens"})
 
 
-#: Canonical finish reason for a response cut off because the context window
-#: was full (distinct from the output-cap reasons in ``TRUNCATED_FINISH_REASONS``).
 CONTEXT_LENGTH_EXCEEDED_FINISH = "context_length_exceeded"
 
 
@@ -75,7 +71,7 @@ class TutorStreamChunk(BaseModel):
 
 AsyncStreamGenerator = AsyncGenerator[TutorStreamChunk, None]
 
-# Backwards-compatible type aliases used by some callers/tests.
+
 LLMResponse = TutorResponse
 StreamChunk = TutorStreamChunk
 

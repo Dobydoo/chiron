@@ -10,8 +10,8 @@ def module_service_callbacks(action, container):
     if action not in {"start", "stop"}:
         raise ValueError(action)
     names = dependency_order(list(manifests()))
-    # BackgroundLeaderSupervisor reverses the started prefix at shutdown;
-    # keep start/stop callback positions paired, including partial startup.
+
+
     callbacks = []
     for name in names:
         if not module_enabled(name):

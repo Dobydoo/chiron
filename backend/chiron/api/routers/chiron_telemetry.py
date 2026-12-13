@@ -38,8 +38,8 @@ async def telemetry_put(
 ) -> dict:
     state = telemetry.set_enabled(body.enabled)
     if body.enabled:
-        # The single startup event, off the request path: a slow or
-        # unreachable receiver must never stall the toggle.
+
+
         asyncio.get_running_loop().run_in_executor(None, telemetry.send_startup)
     return state
 
@@ -48,8 +48,8 @@ async def telemetry_put(
 async def telemetry_crash_send(
     crash_id: str, _: TokenPayload = Depends(require_admin)
 ) -> dict:
-    # This click is the per-report approval. General opt-in alone
-    # never sends a crash report.
+
+
     sent = await asyncio.to_thread(telemetry.send_pending_crash, crash_id)
     if not sent:
         raise HTTPException(

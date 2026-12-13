@@ -38,10 +38,8 @@ def drop_unconfigured_generation_tools(tools: list[str]) -> list[str]:
     except Exception:
         logger.debug("generation-tool config probe failed; dropping them", exc_info=True)
         configured = set()
-    # Chiron fork: the imagegen tool also counts as configured when the
-    # current user's per-task Image slot resolves (Settings > Koneksi AI
-    # > Model per tugas) — the catalog's own imagegen service stays
-    # unused in this product.
+
+
     if "imagegen" in present and "imagegen" not in configured:
         try:
             from chiron.multi_user.context import get_current_user

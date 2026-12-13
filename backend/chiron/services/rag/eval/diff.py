@@ -20,7 +20,7 @@ from typing import Any
 from .metrics import metric_keys
 from .report import format_metric
 
-#: A delta above this magnitude counts as a move (symmetric for regressions).
+
 _IMPROVE_EPSILON = 1e-9
 
 

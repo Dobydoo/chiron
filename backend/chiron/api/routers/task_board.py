@@ -44,7 +44,7 @@ def get_board(request: Request) -> TaskBoard:
 
 @router.get("/events")
 async def board_events(request: Request):
-    # Resolve once before streaming; each connection retains its account identity.
+
     workspace_id = board_workspace(request)
     store = await asyncio.to_thread(get_task_board_store)
 
@@ -66,7 +66,7 @@ async def board_events(request: Request):
         events(),
         media_type="text/event-stream",
         headers={
-            # Next's proxy must flush each event instead of gzip-buffering it.
+
             "Cache-Control": "no-cache, no-transform",
             "Content-Encoding": "identity",
             "X-Accel-Buffering": "no",

@@ -39,9 +39,8 @@ class ParsedDocument:
     source_hash: str = ""
     parser_signature: str = ""
     engine: str = ""
-    # The on-disk cache dir holding the raw engine artifacts. Consumers that
-    # still operate on a directory (e.g. the question extractor's glob loader)
-    # use this; pure-IR consumers ignore it.
+
+
     workdir: Optional[Path] = None
 
     @property

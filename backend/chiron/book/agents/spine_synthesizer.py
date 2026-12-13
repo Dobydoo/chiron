@@ -75,11 +75,6 @@ _FALLBACK_SYSTEM = (
 _FALLBACK_USER = "Proposal:\n{proposal_block}\n\nExploration:\n{exploration_summary}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Agent
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 class SpineSynthesizer(BookAgent):
     """Draft → Critique → Revise spine designer with concept-graph output."""
 
@@ -89,10 +84,8 @@ class SpineSynthesizer(BookAgent):
         base_url: str | None = None,
         api_version: str | None = None,
         language: str = "en",
-        # None, not "openai": BaseAgent falls back to the configured
-        # provider only when this is falsy. Hard-coding it forced every
-        # user onto the OpenAI wire format. Matches the pattern in
-        # chiron/agents/research/pipeline.py:403.
+
+
         binding: str | None = None,
         *,
         max_rounds: int = 2,
@@ -108,9 +101,6 @@ class SpineSynthesizer(BookAgent):
         )
         self.max_rounds = max(1, max_rounds)
 
-    # ------------------------------------------------------------------ #
-    # Public API
-    # ------------------------------------------------------------------ #
 
     async def process(self, *args: Any, **kwargs: Any) -> Spine:
         """``BaseAgent.process`` adapter — forwards to :meth:`synthesize`."""
@@ -133,7 +123,7 @@ class SpineSynthesizer(BookAgent):
         )
         chunks_block = self._render_chunks(exploration)
 
-        # ── Round 1: Draft ─────────────────────────────────────────────
+
         draft = await self._draft(
             proposal_block=proposal_block,
             exploration_summary=exploration_summary,
@@ -145,7 +135,7 @@ class SpineSynthesizer(BookAgent):
 
         current = draft
 
-        # ── Round 2+: Critique → Revise ───────────────────────────────
+
         for round_idx in range(1, self.max_rounds):
             critique = await self._critique(
                 proposal_block=proposal_block,
@@ -178,9 +168,6 @@ class SpineSynthesizer(BookAgent):
         )
         return spine
 
-    # ------------------------------------------------------------------ #
-    # Round helpers
-    # ------------------------------------------------------------------ #
 
     async def _draft(
         self,
@@ -266,9 +253,8 @@ class SpineSynthesizer(BookAgent):
         system_prompt = system_prompt.rstrip() + language_directive(self.language)
 
         async def _run(reasoning_effort: str | None) -> str:
-            # Collect the whole stream before parsing. Its terminal reason
-            # distinguishes a capped, repairable fragment from a finished JSON
-            # object; accepting that fragment can silently lose chapters.
+
+
             outcome = StreamOutcome()
             chunks: list[str] = []
             async for chunk in self.stream_llm(
@@ -285,10 +271,8 @@ class SpineSynthesizer(BookAgent):
             return "".join(chunks)
 
         try:
-            # A reasoning model can spend the whole budget thinking and return
-            # nothing to parse; the retry asks the same question with thinking
-            # turned down rather than letting the spine silently degrade to a
-            # single "Overview" chapter (#1316).
+
+
             return await json_with_reasoning_retry(
                 _run,
                 expected_key=expected_key,
@@ -298,9 +282,6 @@ class SpineSynthesizer(BookAgent):
             logger.warning(f"SpineSynthesizer LLM call ({stage}) failed: {exc}")
             return {}
 
-    # ------------------------------------------------------------------ #
-    # Materialise: payload → Spine + ConceptGraph (with validation)
-    # ------------------------------------------------------------------ #
 
     def _materialise(
         self,
@@ -328,7 +309,7 @@ class SpineSynthesizer(BookAgent):
                 )
             ]
 
-        # ── Validation passes (uses the raw LLM concept graph) ────────
+
         raw_graph = _remove_cycles(raw_graph)
         chapters = _topological_sort(chapters, raw_graph)
         raw_graph = _ensure_full_coverage(chapters, raw_graph)
@@ -336,10 +317,7 @@ class SpineSynthesizer(BookAgent):
         for idx, chapter in enumerate(chapters):
             chapter.order = idx
 
-        # ── Build a chapter-level mind map for the Overview page ──────
-        # The raw concept graph served its purpose (topological ordering).
-        # The user-facing graph should map 1-to-1 with chapters so the
-        # Overview concept map reads like a mind map of the book.
+
         chapter_map = _build_chapter_map(
             chapters,
             raw_graph,
@@ -353,9 +331,6 @@ class SpineSynthesizer(BookAgent):
             exploration_summary=(exploration.summary if exploration else ""),
         )
 
-    # ------------------------------------------------------------------ #
-    # Coercers
-    # ------------------------------------------------------------------ #
 
     @staticmethod
     def _coerce_graph(raw: Any) -> ConceptGraph:
@@ -461,7 +436,7 @@ class SpineSynthesizer(BookAgent):
             except ValueError:
                 content_type = ContentType.THEORY
             if content_type == ContentType.OVERVIEW:
-                # Overview is reserved for engine-injected first chapter.
+
                 content_type = ContentType.THEORY
 
             prereq_raw = item.get("prerequisites") or []
@@ -487,15 +462,12 @@ class SpineSynthesizer(BookAgent):
                 prerequisites=prerequisites,
                 summary=_clip(str(item.get("summary") or ""), 400),
             )
-            # Stash covered concept ids on the chapter (extra="allow" enabled).
+
             chapter.__pydantic_extra__ = chapter.__pydantic_extra__ or {}
             chapter.__pydantic_extra__["covers"] = covers
             chapters.append(chapter)
         return chapters
 
-    # ------------------------------------------------------------------ #
-    # Renderers
-    # ------------------------------------------------------------------ #
 
     @staticmethod
     def _render_proposal(proposal: BookProposal) -> str:
@@ -520,11 +492,6 @@ class SpineSynthesizer(BookAgent):
         return "\n".join(lines)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Validation helpers
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def _build_chapter_map(
     chapters: list[Chapter],
     raw_graph: ConceptGraph,
@@ -544,15 +511,15 @@ def _build_chapter_map(
     rendered Mermaid diagram a clear mind-map shape.
     """
 
-    # ── Node per chapter ──────────────────────────────────────────────
-    slug_of: dict[str, str] = {}  # chapter.id → slug
-    title_to_slug: dict[str, str] = {}  # chapter.title.lower() → slug
-    concept_to_slug: dict[str, str] = {}  # concept_id → owning chapter slug
+
+    slug_of: dict[str, str] = {}
+    title_to_slug: dict[str, str] = {}
+    concept_to_slug: dict[str, str] = {}
     nodes: list[ConceptNode] = []
 
     for idx, ch in enumerate(chapters):
         slug = _slug(ch.title) or f"ch_{idx}"
-        # Ensure uniqueness
+
         base = slug
         counter = 2
         while slug in {n.id for n in nodes}:
@@ -574,7 +541,7 @@ def _build_chapter_map(
             )
         )
 
-    # ── Edges: concept-graph dependencies lifted to chapter level ─────
+
     seen_edges: set[tuple[str, str]] = set()
     edges: list[ConceptEdge] = []
 
@@ -593,7 +560,7 @@ def _build_chapter_map(
             ConceptEdge(src=src_slug, dst=dst_slug, relation="depends_on", rationale=edge.rationale)
         )
 
-    # ── Edges: explicit prerequisite titles ───────────────────────────
+
     for ch in chapters:
         dst_slug = slug_of.get(ch.id)
         if not dst_slug:
@@ -610,7 +577,7 @@ def _build_chapter_map(
                 ConceptEdge(src=src_slug, dst=dst_slug, relation="depends_on", rationale="")
             )
 
-    # ── Virtual root for disconnected graphs ──────────────────────────
+
     incoming = {e.dst for e in edges}
     roots = [n for n in nodes if n.id not in incoming]
     if len(roots) > 1 and book_title:
@@ -677,7 +644,7 @@ def _remove_cycles(graph: ConceptGraph) -> ConceptGraph:
         candidates = [e for e in edges if (e.src, e.dst) in cycle_pairs]
         if not candidates:
             break
-        # Drop the edge with the least rationale (proxy for confidence).
+
         weakest = min(candidates, key=lambda e: len(e.rationale or ""))
         edges.remove(weakest)
         logger.debug(f"SpineSynthesizer dropped cycle edge {weakest.src}→{weakest.dst}")
@@ -694,14 +661,14 @@ def _topological_sort(chapters: list[Chapter], graph: ConceptGraph) -> list[Chap
     if not chapters or not graph.nodes:
         return chapters
 
-    # Map each concept id → first chapter index that covers it.
+
     chapter_of: dict[str, int] = {}
     for idx, chapter in enumerate(chapters):
         covers = (chapter.__pydantic_extra__ or {}).get("covers") or []
         for nid in covers:
             chapter_of.setdefault(nid, idx)
 
-    # Build chapter-level dependency graph.
+
     n = len(chapters)
     chapter_adj: dict[int, set[int]] = defaultdict(set)
     indeg: dict[int, int] = {i: 0 for i in range(n)}
@@ -730,7 +697,7 @@ def _topological_sort(chapters: list[Chapter], graph: ConceptGraph) -> list[Chap
                 ready.sort()
 
     if len(ordered) != n:
-        # Cycle in chapter graph → bail out, keep original order.
+
         return chapters
     return [chapters[i] for i in ordered]
 
@@ -782,7 +749,7 @@ def _ensure_full_coverage(chapters: list[Chapter], graph: ConceptGraph) -> Conce
         node.chapter_id = target.id
         covered.add(node.id)
 
-    # Fill chapter_id for nodes already covered.
+
     for ch in chapters:
         for nid in (ch.__pydantic_extra__ or {}).get("covers") or []:
             node = graph.node_by_id(nid)
@@ -790,11 +757,6 @@ def _ensure_full_coverage(chapters: list[Chapter], graph: ConceptGraph) -> Conce
                 node.chapter_id = ch.id
 
     return graph
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Misc helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _safe_json(payload: Any) -> str:

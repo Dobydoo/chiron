@@ -43,10 +43,8 @@ def _classify_failure(message: str) -> str:
     before the heuristics that look for the *model's* misbehaviour get a turn.
     """
     lower = (message or "").lower()
-    # First, because a provider's rejection quotes the field it objected to.
-    # DeepSeek's "the reasoning_content in the thinking mode must be passed
-    # back to the API" was landing in `prompt_leak` — permanently un-retryable,
-    # and blaming the model for what was a bug in how we replayed its history.
+
+
     if "invalid_request_error" in lower or "must be passed back" in lower:
         return "provider_error"
     if "json" in lower or "object found" in lower or "parse" in lower:
@@ -57,8 +55,8 @@ def _classify_failure(message: str) -> str:
         return "timeout"
     if "rate limit" in lower or "429" in lower:
         return "rate_limit"
-    # `"prompt" in lower` deliberately dropped: it also matches "prompt_tokens",
-    # which appears in ordinary usage payloads.
+
+
     if "<think" in lower or "reasoning_content" in lower or "system prompt" in lower:
         return "prompt_leak"
     if "api" in lower or "llm" in lower or "provider" in lower:
@@ -97,8 +95,8 @@ class BlockContext:
     knowledge_bases: list[str] = field(default_factory=list)
     rag_enabled: bool = True
     extra: dict[str, Any] = field(default_factory=dict)
-    # BookEngine v2 — fed in by ``BookCompiler`` so generators can reuse the
-    # exploration sweep instead of re-issuing RAG calls.
+
+
     exploration: ExplorationReport | None = None
 
     @property
@@ -130,7 +128,7 @@ class BlockContext:
 class BlockGenerator(ABC):
     """Base class for all block generators."""
 
-    block_type: BlockType  # subclasses MUST override
+    block_type: BlockType
 
     async def generate(self, ctx: BlockContext) -> Block:
         """Public entry point. Wraps ``_generate`` with status book-keeping."""
@@ -203,7 +201,7 @@ def get_block_registry() -> BlockGeneratorRegistry:
 
 def _build_default_registry() -> BlockGeneratorRegistry:
     registry = BlockGeneratorRegistry()
-    # Lazy imports to avoid circular deps
+
     from .animation import AnimationGenerator
     from .callout import CalloutGenerator
     from .code import CodeGenerator

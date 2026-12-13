@@ -79,8 +79,8 @@ def manifests() -> dict[str, dict[str, Any]]:
 @cache
 def source_checkout() -> bool:
     root = Path(__file__).resolve().parents[2]
-    # Docker and source archives deliberately omit Git metadata. Published
-    # wheels contain neither the project file nor the source build script.
+
+
     return (root / "pyproject.toml").is_file() and (root / "scripts/build_modules.py").is_file()
 
 

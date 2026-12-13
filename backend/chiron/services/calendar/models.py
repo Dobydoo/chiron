@@ -29,10 +29,9 @@ EventLocation = Annotated[str, StringConstraints(strip_whitespace=True, max_leng
 Scope = Literal["this", "following", "all"]
 EventSource = Literal["user", "dito", "import"]
 
-# Minutes before the start. All-day events may also go negative, down to one
-# minute before the day ends: -540 reads "on the day at 09:00".
+
 MIN_REMINDER = -1439
-MAX_REMINDER = 40320  # four weeks
+MAX_REMINDER = 40320
 MAX_REMINDERS = 5
 
 
@@ -42,7 +41,7 @@ def _tzid(value: str) -> str:
 
 
 def _rrule(value: str | None) -> str | None:
-    # Syntax only; UNTIL is normalised against the event's start in the store.
+
     return None if value is None else format_rule(parse_rule(value))
 
 
@@ -69,7 +68,7 @@ def _reject_null(value: object) -> object:
 
 class CalendarEntry(BaseModel):
     id: str
-    # Empty for the default calendar: the UI shows its localized name.
+
     name: str
     color: str
     visible: bool
@@ -102,21 +101,21 @@ class EventInput(BaseModel):
     """A new event, or the merged result of a patch before it is stored."""
 
     model_config = ConfigDict(extra="forbid")
-    calendar_id: Identifier | None = None  # None: the default calendar
-    title: EventTitle = ""  # may be empty; the UI shows "Untitled"
+    calendar_id: Identifier | None = None
+    title: EventTitle = ""
     notes: EventNotes = ""
     location: EventLocation = ""
     all_day: bool = False
-    # all_day: "YYYY-MM-DD" with an exclusive end; timed: instants with an
-    # offset or Z, normalised to "YYYY-MM-DDTHH:MM:SSZ".
+
+
     start: str = Field(max_length=40)
     end: str = Field(max_length=40)
-    tzid: TimeZoneId = "UTC"  # the browser's zone when the event was made
-    rrule: RecurrenceRule | None = None  # RFC 5545 RRULE value, no "RRULE:"
+    tzid: TimeZoneId = "UTC"
+    rrule: RecurrenceRule | None = None
     reminders: Reminders = Field(default_factory=list)
     color: CalendarColor | None = None
-    task_id: Identifier | None = None  # a time block for a task card
-    task_workspace_id: str | None = Field(default=None, max_length=200)  # "" = General
+    task_id: Identifier | None = None
+    task_workspace_id: str | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def check_times(self) -> EventInput:
@@ -172,8 +171,8 @@ class EventPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     changes: EventPatch
     scope: Scope = "all"
-    # The occurrence key being edited. With it, ``changes.start``/``end`` are
-    # that occurrence's new times rather than the series' first instance.
+
+
     occurrence: str | None = Field(default=None, max_length=40)
 
 
@@ -195,11 +194,11 @@ class CalendarEvent(BaseModel):
     color: str | None
     task_id: str | None
     task_workspace_id: str | None
-    series_id: str | None  # override rows: the master's id
-    recurrence_id: str | None  # override rows: the occurrence key it replaces
+    series_id: str | None
+    recurrence_id: str | None
     source: EventSource = "user"
-    # Id of the event at its external source (e.g. a Google Calendar
-    # event id) for rows that arrived via a sync; None for local rows.
+
+
     external_id: str | None = None
     created_at: str
     updated_at: str
@@ -208,10 +207,10 @@ class CalendarEvent(BaseModel):
 class Occurrence(BaseModel):
     """One rendered instance of a stored event."""
 
-    id: str  # f"{event_id}:{occurrence}", unique per instance
-    event_id: str  # the row to PATCH/DELETE: master, override or single event
-    series_id: str | None  # the master when part of a recurring series
-    occurrence: str  # all-day: original start date; timed: original start in UTC
+    id: str
+    event_id: str
+    series_id: str | None
+    occurrence: str
     recurring: bool
     calendar_id: str
     title: str
@@ -221,19 +220,19 @@ class Occurrence(BaseModel):
     start: str
     end: str
     tzid: str
-    rrule: str | None  # the series' rule
+    rrule: str | None
     reminders: list[int]
     color: str | None
     task_id: str | None
     task_workspace_id: str | None
     source: EventSource = "user"
-    external_id: str | None = None  # set on occurrences owned by a sync
+    external_id: str | None = None
 
     reminder_times: list[str] = Field(default_factory=list)
 
 
 class CalendarSearchHit(CalendarEvent):
-    # The next instance at or after now; a past single event keeps its start.
+
     next_start: str | None = None
 
 
@@ -279,11 +278,11 @@ class ReviewDay(BaseModel):
 
 
 class AutomationRun(BaseModel):
-    id: str  # f"{job_id}:{at}"
+    id: str
     job_id: str
     name: str
     message: str
-    at: str  # UTC instant
+    at: str
     kind: Literal["at", "every", "cron"]
     expr: str | None = None
     every_seconds: int | None = None

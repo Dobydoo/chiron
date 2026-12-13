@@ -1,7 +1,5 @@
-// PIN pad + gates for the privacy locks. PinGate wraps a window's
-// content: while the scope is locked it renders the pad instead of the
-// content (the server also refuses the data, so nothing leaks).
-// AppGate is the same idea stretched over the whole workspace.
+
+
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from './icons'
 import { useT } from './i18n'
@@ -10,8 +8,7 @@ import { isLocked, usePrivacyStatus, verifyPin, type PrivacyScope } from './priv
 export function PinPad({ onSubmit, error, errorNonce }: {
   onSubmit: (pin: string) => Promise<void>
   error?: string
-  // Bumped by the parent on every failed attempt so the shake
-  // replays even when the error text itself does not change.
+
   errorNonce?: number
 }) {
   const { t } = useT()

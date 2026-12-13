@@ -52,7 +52,7 @@ class _KeepAliveRequests:
         return _session().request(method, url, **kwargs)
 
     def __getattr__(self, name: str) -> Any:
-        # Exceptions, codes, … stay reachable for callers that poke the module.
+
         return getattr(requests, name)
 
 

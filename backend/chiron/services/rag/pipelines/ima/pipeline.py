@@ -36,9 +36,7 @@ logger = logging.getLogger(__name__)
 PROVIDER = "ima"
 DEFAULT_KB_BASE_DIR = str(get_runtime_data_root() / "knowledge_bases")
 
-# How many matched passages one retrieval feeds into the prompt. IMA returns a
-# highlight snippet per item rather than whole documents, so this is a passage
-# budget, not a document budget.
+
 _DEFAULT_TOP_K = 10
 _MAX_TOP_K = 50
 
@@ -49,10 +47,9 @@ class ImaPipeline:
     def __init__(self, kb_base_dir: Optional[str] = None, *, client_factory=None, **_: Any) -> None:
         self.logger = logging.getLogger(__name__)
         self.kb_base_dir = kb_base_dir or DEFAULT_KB_BASE_DIR
-        # Injection seam for tests: (config) -> client. None uses the real client.
+
         self._client_factory = client_factory
 
-    # ----- helpers --------------------------------------------------------
 
     def _client(self, config):
         if self._client_factory is not None:
@@ -69,7 +66,6 @@ class ImaPipeline:
             return _DEFAULT_TOP_K
         return max(1, min(requested, _MAX_TOP_K))
 
-    # ----- retrieval ------------------------------------------------------
 
     async def search(self, query: str, kb_name: str, **kwargs) -> Dict[str, Any]:
         try:
@@ -86,8 +82,8 @@ class ImaPipeline:
 
         matched = source_policy.documents_to_sources(page.documents)
         hydration_failures = await self._hydrate(client, matched)
-        # A title match without a snippet or readable media is useful for
-        # hydration, but it is not evidence that the rag tool may cite (#1500).
+
+
         sources = [source for source in matched if str(source.get("content") or "").strip()]
         diagnostics = {
             "knowledge_base": kb_name,
@@ -181,8 +177,8 @@ class ImaPipeline:
                     {"source_id": sources[index]["chunk_id"], "error_type": "unsupported_format"}
                 )
             elif isinstance(result, BaseException):
-                # HTTP errors may embed a signed COS URL; log only the error
-                # class so short-lived download credentials never reach logs.
+
+
                 self.logger.warning(
                     "Could not load IMA media '%s' (%s)",
                     sources[index]["chunk_id"],
@@ -209,8 +205,8 @@ class ImaPipeline:
         )
 
     def _error_result(self, query: str, exc: Exception, *, error_type: str) -> Dict[str, Any]:
-        # #1500: preserve observable failure classes without exposing signed
-        # media URLs or credentials carried by transport exceptions.
+
+
         message = str(exc)
         if isinstance(exc, ImaContentAccessError):
             error_type = "content_access_denied"
@@ -237,7 +233,6 @@ class ImaPipeline:
             "retrieval_status": "failed",
         }
 
-    # ----- indexing (not applicable — owned by IMA) ------------------------
 
     async def initialize(self, kb_name: str, file_paths: List[str], **kwargs) -> bool:
         raise RuntimeError(
@@ -248,11 +243,10 @@ class ImaPipeline:
     async def add_documents(self, kb_name: str, file_paths: List[str], **kwargs) -> bool:
         return await self.initialize(kb_name, file_paths, **kwargs)
 
-    # ----- lifecycle ------------------------------------------------------
 
     async def delete(self, kb_name: str, **kwargs) -> bool:
-        # The KB is only a pointer; the manager removes its config entry. Never
-        # touch the user's IMA library. Nothing local to clean up here.
+
+
         return True
 
 

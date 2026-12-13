@@ -221,8 +221,7 @@ def parse_catalog_entry(raw: Any, *, schema_version: str = CATALOG_SCHEMA_VERSIO
     if schema_version not in SUPPORTED_CATALOG_SCHEMA_VERSIONS:
         raise CatalogValidationError("unsupported catalog schema_version")
 
-    # Reuse identity and typed declaration validation while allowing catalog-only
-    # packaging fields on top of the package manifest shape.
+
     manifest_fields = {
         "id",
         "name",

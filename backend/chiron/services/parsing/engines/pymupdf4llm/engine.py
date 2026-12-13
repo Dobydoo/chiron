@@ -28,9 +28,7 @@ from .formats import (
     pymupdf4llm_version_is_current,
 )
 
-# Markdown image links emitted by pymupdf4llm. We rewrite any link that points
-# at a file we actually extracted to a relative ``images/<name>`` so the cached
-# markdown stays valid no matter where the cache dir is moved to.
+
 _IMAGE_LINK_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
 
@@ -114,8 +112,8 @@ class PyMuPDF4LLMParser:
 
         if config.write_images:
             markdown = self._portable_image_links(str(markdown), images_dir)
-            # Drop the images dir if nothing was actually extracted, so the
-            # cache loader doesn't report an empty asset_dir.
+
+
             if images_dir.is_dir() and not any(images_dir.iterdir()):
                 images_dir.rmdir()
 

@@ -45,7 +45,7 @@ class EdgeTTSAdapter(BaseTTSAdapter):
             async for chunk in communicate.stream():
                 if chunk["type"] == "audio":
                     audio += chunk["data"]
-        except Exception as exc:  # edge-tts raises its own and aiohttp errors
+        except Exception as exc:
             raise VoiceProviderError(f"Edge TTS request failed: {type(exc).__name__}.") from exc
         if not audio:
             raise VoiceProviderError("Edge TTS returned no audio.")

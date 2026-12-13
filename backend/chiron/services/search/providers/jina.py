@@ -66,15 +66,15 @@ class JinaProvider(BaseSearchProvider):
             headers["Authorization"] = f"Bearer {self.api_key}"
 
         if enrich:
-            # Enriched mode: full content + images
+
             headers["X-Engine"] = "direct"
             headers["X-Timeout"] = str(timeout)
             headers["X-With-Images-Summary"] = "true"
         else:
-            # Basic mode: SERP only, no content
+
             headers["X-Respond-With"] = "no-content"
 
-        # URL encode the query
+
         encoded_query = urllib.parse.quote(query)
         url = f"{self.BASE_URL}/{encoded_query}"
 
@@ -93,15 +93,13 @@ class JinaProvider(BaseSearchProvider):
         if max_results is not None:
             rows = rows[: max(1, int(max_results))]
 
-        # Extract search results
+
         citations: list[Citation] = []
         search_results: list[SearchResult] = []
 
-        # Jina Search API returns results in 'data' array
-        # Basic fields: title, url, description, date, content, usage
-        # Enriched fields (enrich=true): images, publishedTime, metadata, external
+
         for i, result in enumerate(rows, 1):
-            # Build attributes dict for enriched fields
+
             attributes: dict[str, Any] = {}
             if result.get("images"):
                 attributes["images"] = result["images"]
@@ -134,19 +132,19 @@ class JinaProvider(BaseSearchProvider):
                 )
             )
 
-        # Build metadata
+
         metadata: dict[str, Any] = {
             "finish_reason": "stop",
             "code": data.get("code", 200),
             "status": data.get("status", 20000),
         }
 
-        # Calculate total tokens - prefer meta.usage.tokens if available
+
         total_tokens = 0
         if data.get("meta", {}).get("usage", {}).get("tokens"):
             total_tokens = data["meta"]["usage"]["tokens"]
         else:
-            # Fallback: sum per-result tokens
+
             for result in data.get("data", []):
                 if result.get("usage", {}).get("tokens"):
                     total_tokens += result["usage"]["tokens"]
@@ -157,7 +155,7 @@ class JinaProvider(BaseSearchProvider):
 
         response_obj = WebSearchResponse(
             query=query,
-            answer="",  # Jina doesn't provide LLM answers
+            answer="",
             provider="jina",
             timestamp=datetime.now().isoformat(),
             model="jina-reader",

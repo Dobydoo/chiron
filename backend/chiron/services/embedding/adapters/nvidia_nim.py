@@ -28,7 +28,7 @@ class NvidiaNIMEmbeddingAdapter(OpenAICompatibleEmbeddingAdapter):
         if request.contents is not None:
             raise ValueError("NVIDIA NIM text embeddings do not support multimodal contents.")
         roles = {
-            None: "passage",  # Unqualified calls include connection checks.
+            None: "passage",
             "search_document": "passage",
             "search_query": "query",
             "passage": "passage",

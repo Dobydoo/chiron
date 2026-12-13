@@ -26,13 +26,13 @@ class ImagegenConfig:
     base_url: str = ""
     api_version: str | None = None
     extra_headers: dict[str, str] = field(default_factory=dict)
-    # Provider/model-specific generation knobs. Empty → omit from the request
-    # and let the provider use its default.
-    size: str = ""  # e.g. "1024x1024"
-    quality: str = ""  # e.g. "standard" | "hd"
-    style: str = ""  # e.g. "natural" | "vivid"
-    response_format: str = ""  # "" | "url" | "b64_json"
-    # Image generation is slow; allow generous wall-clock per request.
+
+
+    size: str = ""
+    quality: str = ""
+    style: str = ""
+    response_format: str = ""
+
     request_timeout: int = 120
     poll_interval: float = 2.0
     poll_timeout: int = 300

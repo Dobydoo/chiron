@@ -56,7 +56,7 @@ async def unified_websocket(ws: WebSocket) -> None:
     subscription_tasks: dict[str, asyncio.Task[None]] = {}
 
     # Resolve once after authentication. Context variables are copied into
-    # subscription tasks, so the socket remains in one stable StoreScope.
+
     container = getattr(ws.app.state, "application_container", None)
     if container is None:
         container = get_application_container()
@@ -207,9 +207,7 @@ async def unified_websocket(ws: WebSocket) -> None:
                 )
                 continue
 
-            # A continuing turn omits workspace_id to inherit its binding.
-            # Filling defaults here would turn that omission into an explicit
-            # null (and also turn an omitted parent into a root-branch edit).
+
             msg = (
                 command.to_payload()
                 if isinstance(command, StartTurnCommand)
@@ -298,7 +296,7 @@ async def unified_websocket(ws: WebSocket) -> None:
                 if not turn_id:
                     await send_error("Missing turn_id.", error_code="missing_turn_id")
                     continue
-                # A successful Stop ACK must mean ownership has been released.
+
                 accepted = await turns.cancel_turn_and_wait(
                     turn_id, command_id=str(msg["command_id"])
                 )

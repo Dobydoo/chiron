@@ -45,11 +45,11 @@ LineKind = Literal["title", "blank", "section", "bullet"]
 
 @dataclass(frozen=True)
 class Line:
-    number: int  # 1-based, matches what the LLM sees
+    number: int
     kind: LineKind
-    text: str  # rendered text (no leading "n: ")
-    entry_id: str | None = None  # for bullet lines, the m_xxx id
-    section: str | None = None  # for bullet lines, owning section name
+    text: str
+    entry_id: str | None = None
+    section: str | None = None
 
 
 @dataclass(frozen=True)
@@ -70,9 +70,6 @@ class LineView:
         return self.lines[number - 1] if 1 <= number <= len(self.lines) else None
 
 
-# ── Edit ops ────────────────────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class ReplaceLineOp:
     line: int
@@ -85,7 +82,7 @@ class ReplaceLineOp:
 @dataclass(frozen=True)
 class DeleteLinesOp:
     line_start: int
-    line_end: int  # inclusive
+    line_end: int
     reason: str = ""
     op: Literal["delete"] = "delete"
 
@@ -95,9 +92,8 @@ class InsertAfterOp:
     after_line: int
     text: str
     refs: list[str]
-    # ``section`` is optional: when None, the engine uses the section
-    # containing ``after_line``. If after_line is 0 (top-of-doc) or
-    # points at a title/blank, section MUST be provided.
+
+
     section: str | None = None
     reason: str = ""
     op: Literal["insert"] = "insert"
@@ -121,9 +117,6 @@ class EditReport:
     @property
     def all_results(self) -> list[EditResult]:
         return self.applied + self.rejected
-
-
-# ── Render: Document → LineView ─────────────────────────────────────────
 
 
 def render_view(doc: Document) -> LineView:
@@ -154,8 +147,7 @@ def render_view(doc: Document) -> LineView:
             entry_by_id[entry.id] = entry
         lines.append(Line(number=len(lines) + 1, kind="blank", text=""))
 
-    # Strip the trailing blank so the rendered view doesn't end with an
-    # empty line — keeps line counts predictable.
+
     while lines and lines[-1].kind == "blank":
         lines.pop()
 
@@ -164,9 +156,6 @@ def render_view(doc: Document) -> LineView:
         entry_by_id=entry_by_id,
         entries_in_order=entries_in_order,
     )
-
-
-# ── Apply edits ─────────────────────────────────────────────────────────
 
 
 def apply_edits(
@@ -182,15 +171,13 @@ def apply_edits(
     Reverse order avoids line-number drift: removing line 5 does not
     affect the meaning of "line 3" since 3 < 5 and we process 5 first.
     """
-    # Chunked callers retain the view from which all model prompts were built.
-    # Its entry IDs keep later edits anchored after earlier lines are deleted.
+
+
     view = view if view is not None else render_view(doc)
     edit_list = _sort_reverse(list(edits))
     report = EditReport()
 
-    # Work on a deep-ish copy: the entry list per section is fresh, but
-    # Entry instances themselves are reused (and possibly mutated in
-    # place by replace).
+
     new_doc = Document(
         title=doc.title,
         sections=[(name, list(entries)) for name, entries in doc.sections],
@@ -248,7 +235,7 @@ def _apply_delete(edit: DeleteLinesOp, doc: Document, view: LineView) -> str:
     for n in range(edit.line_start, edit.line_end + 1):
         line = view.line(n)
         if line is None or line.kind != "bullet" or not line.entry_id:
-            continue  # section/blank lines are removed only as a side-effect of empties
+            continue
         ids_to_drop.add(line.entry_id)
     if not ids_to_drop:
         raise _Reject("range covers no entries")
@@ -283,8 +270,8 @@ def _apply_insert(edit: InsertAfterOp, doc: Document, view: LineView) -> str:
         refs=list(edit.refs),
     )
     target = _section_entries(doc, section)
-    # When inserting after a bullet inside an existing section, honor
-    # the local position; otherwise append at end.
+
+
     anchor = view.line(edit.after_line) if 1 <= edit.after_line <= len(view.lines) else None
     if anchor and anchor.kind == "bullet" and anchor.section == section and anchor.entry_id:
         for idx, existing in enumerate(target):
@@ -296,9 +283,6 @@ def _apply_insert(edit: InsertAfterOp, doc: Document, view: LineView) -> str:
     else:
         target.append(entry)
     return f"inserted {entry.id} into {section!r}"
-
-
-# ── Parse edits payload ─────────────────────────────────────────────────
 
 
 _REF_WRAPPER_CHARS = "`[](){}<>^ \t\n\r"
@@ -398,15 +382,12 @@ def parse_edits_payload(raw: str, *, layer: str | None = None) -> list[Edit]:
     return edits
 
 
-# ── Helpers ─────────────────────────────────────────────────────────────
-
-
 def _sort_reverse(edits: list[Edit]) -> list[Edit]:
     def key(e: Edit) -> tuple[int, int]:
         if isinstance(e, ReplaceLineOp):
             return (e.line, 0)
         if isinstance(e, DeleteLinesOp):
-            return (e.line_end, 1)  # delete sorts before insert at same line
+            return (e.line_end, 1)
         if isinstance(e, InsertAfterOp):
             return (e.after_line, 2)
         return (0, 9)
@@ -452,8 +433,8 @@ _FENCE_RE = re.compile(r"^```[a-zA-Z]*\s*|\s*```$")
 
 def _extract_json(raw: str) -> str | None:
     text = _FENCE_RE.sub("", raw.strip())
-    # First {...} or [...] via raw_decode so trailing prose braces cannot
-    # extend the slice past the real JSON value.
+
+
     obj_start = text.find("{")
     arr_start = text.find("[")
     if obj_start == -1 and arr_start == -1:

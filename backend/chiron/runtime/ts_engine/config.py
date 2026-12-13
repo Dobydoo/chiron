@@ -26,8 +26,8 @@ def compatibility_reason(config: Any) -> str:
         or (config.binding == "openai" and config.api_version)
     ):
         return "Azure deployment authentication"
-    # The lean Node transport deliberately has no proxy/custom-CA machinery.
-    # Select compatibility before effects instead of silently ignoring settings.
+
+
     if any(
         os.getenv(name)
         for name in (

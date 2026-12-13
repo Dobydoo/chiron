@@ -142,10 +142,7 @@ _JUDGE_SYSTEM_PROMPTS = {
     ),
 }
 
-# The set of languages the judge can speak IS the set of system prompts it has.
-# Deriving it here means adding a language is one edit (add a prompt), not three
-# — the previous ("zh", "en") literals were repeated in the whitelist, the
-# fallback and the frontend, and a Ukrainian UI silently got English feedback.
+
 SUPPORTED_JUDGE_LANGUAGES: frozenset[str] = frozenset(_JUDGE_SYSTEM_PROMPTS)
 
 
@@ -291,8 +288,8 @@ async def _build_multimodal_user_content(
             try:
                 parsed = urlparse(url)
                 parts = (parsed.path or url).strip("/").split("/")
-                # Current store URLs use files/attachments; keep older saved
-                # api/attachments references readable as well.
+
+
                 if len(parts) >= 5 and parts[:2] in (
                     ["files", "attachments"],
                     ["api", "attachments"],
@@ -435,11 +432,7 @@ async def websocket_quiz_judge(websocket: WebSocket):
 
     user_answer = data.get("user_answer") or ""
 
-    # Resolve the image set. New clients send ``user_answer_images`` (list);
-    # legacy clients send the single ``user_answer_image`` + ``image_filename``
-    # pair. Build a uniform list of ``{base64, url, filename, mime_type}`` so
-    # the downstream multimodal-message builder doesn't care which form
-    # arrived.
+
     raw_images = data.get("user_answer_images")
     image_records: list[dict[str, str]] = []
     if isinstance(raw_images, list):
@@ -523,10 +516,7 @@ async def websocket_quiz_judge(websocket: WebSocket):
 
     await safe_send({"type": "started"})
 
-    # Build a multimodal user message when ≥1 image was attached. We pass
-    # the full ``messages`` array to ``factory.stream`` so it forwards the
-    # content-parts unchanged (the single-image ``image_data`` kwarg only
-    # supports one image).
+
     stream_kwargs: dict[str, Any] = {}
     if has_image:
         from chiron.services.llm import config as _llm_config_mod
@@ -545,8 +535,8 @@ async def websocket_quiz_judge(websocket: WebSocket):
                 {"role": "user", "content": user_content},
             ]
         else:
-            # Vision-incapable model — fall back to text-only judge so the
-            # learner still gets feedback on their typed answer.
+
+
             logger.info(
                 "Judge: %s/%s does not support vision; dropping %d image(s)",
                 binding,

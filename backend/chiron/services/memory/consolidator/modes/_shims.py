@@ -100,10 +100,10 @@ def _to_consolidate_result(result: UpdateResult) -> ConsolidateResult:
         report=ApplyReport(
             accepted=True,
             reason=reason,
-            results=[],  # the new pipeline does not emit per-op OpResult objects
+            results=[],
         ),
         backlog_count=result.chunks_processed,
-        proposed_ops=[],  # the chunk-based mode writes directly; preview is via SSE
+        proposed_ops=[],
     )
 
 

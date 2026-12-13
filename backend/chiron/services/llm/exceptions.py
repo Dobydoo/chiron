@@ -171,7 +171,6 @@ class LLMParseError(LLMError):
         super().__init__(message, details=details, provider=provider)
 
 
-# Multi-provider specific aliases for mapping rules
 class ProviderQuotaExceededError(LLMRateLimitError):
     pass
 

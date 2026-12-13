@@ -24,9 +24,9 @@ from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
 _RECENCY = ("week", "month", "semiyear", "year")
-# Longer queries are rejected by the API rather than truncated.
+
 _QUERY_LIMIT = 72
-# Per-modality ceilings the API enforces.
+
 _TOP_K_MAX = 50
 
 
@@ -92,9 +92,8 @@ class QianfanProvider(BaseSearchProvider):
             raise Exception(f"Qianfan API error: {resp.status_code} - {resp.text}")
 
         data = resp.json()
-        # Errors arrive as a 200 carrying `code`/`message` and no references.
-        # `code` is documented as error-only, but treat the success codes as
-        # success rather than assuming any code at all means failure.
+
+
         if data.get("code") not in (None, 0, 200, "0", "200"):
             raise Exception(f"Qianfan API error: {data.get('code')} - {data.get('message')}")
         rows = data.get("references") or []
@@ -120,8 +119,8 @@ class QianfanProvider(BaseSearchProvider):
             )
             citations.append(
                 Citation(
-                    # Qianfan numbers its own references; keep its id so the
-                    # markers line up with anything echoing the raw payload.
+
+
                     id=int(row.get("id", idx) or idx),
                     reference=f"[{row.get('id', idx)}]",
                     url=url,

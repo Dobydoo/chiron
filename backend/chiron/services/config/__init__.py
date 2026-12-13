@@ -43,14 +43,13 @@ from .runtime_settings import (
     load_system_settings,
 )
 
-# Re-export the loader module itself for code paths that monkeypatch via the
-# package namespace, e.g. ``chiron.services.config.loader.PROJECT_ROOT``.
+
 loader = importlib.import_module(f"{__name__}.loader")
 
 __all__ = [
     "LaunchSettings",
     "load_launch_settings",
-    # From loader.py
+
     "PROJECT_ROOT",
     "get_runtime_settings_dir",
     "load_config_with_main",
@@ -78,14 +77,14 @@ __all__ = [
     "search_missing_credential",
     "search_fallback_candidates",
     "supported_search_providers_hint",
-    # Fetch backends (web_fetch)
+
     "FetchProviderSpec",
     "FETCH_PROVIDERS",
     "SUPPORTED_FETCH_PROVIDERS",
     "DEFAULT_FETCH_PROVIDER",
     "fetch_provider_spec",
     "supported_fetch_providers_hint",
-    # From knowledge_base_config.py
+
     "KnowledgeBaseConfigService",
     "get_kb_config_service",
     "ModelCatalogService",

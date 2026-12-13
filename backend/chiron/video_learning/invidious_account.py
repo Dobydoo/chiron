@@ -37,8 +37,7 @@ ACCOUNT_SCOPES = (
 )
 _MAX_TOKEN_BYTES = 8192
 
-# Explicit call seams let the workflow tests substitute transport behavior
-# without making filesystem persistence part of the same mock boundary.
+
 _request_preferences = _client.request_preferences
 _revoke_token = _client.revoke_token
 
@@ -46,8 +45,8 @@ _revoke_token = _client.revoke_token
 def _configured_public_url() -> str:
     configured = os.environ.get(PUBLIC_URL_ENV, "").strip().rstrip("/")
     if configured:
-        # Reuse the provider-origin rules rather than accepting an arbitrary
-        # redirect target from an environment typo.
+
+
         normalized = normalize_video_learning_settings(
             {
                 "version": 1,
@@ -56,10 +55,8 @@ def _configured_public_url() -> str:
             }
         )
         return normalized["invidious"]["public_base_url"]
-    # Request Host and X-Forwarded-* headers are attacker-controlled unless a
-    # deployment has explicitly configured and constrained trusted proxies.
-    # Remote deployments therefore opt into their canonical external origin;
-    # local installs retain the shipped frontend URL.
+
+
     return DEFAULT_PUBLIC_URL
 
 
@@ -110,10 +107,8 @@ def _parse_token(raw_token: str) -> dict[str, Any]:
     if not raw_token or len(raw_token.encode("utf-8")) > _MAX_TOKEN_BYTES:
         raise TimedMediaError("Invidious returned an invalid account token.")
     try:
-        # Invidious form-encodes the JSON, then encodes it again when adding
-        # it to the callback query. FastAPI has already removed the outer layer.
-        # Preserve literal JSON unchanged (including + and % in signed values),
-        # and decode at most one additional layer for the native callback format.
+
+
         decoded = (
             raw_token
             if raw_token.lstrip().startswith("{")
@@ -227,8 +222,8 @@ async def disconnect_invidious_account(*, owner_id: str) -> dict[str, Any]:
             "Invidious account disconnection request failed. The saved connection was kept so it can be retried."
         ) from exc
     except TimedMediaError:
-        # Do not delete first: if the instance is temporarily unavailable, doing
-        # so would leave a valid token registered upstream with no local revoke.
+
+
         raise
 
     _storage.forget_account(owner_id)

@@ -146,7 +146,7 @@ class UserInputCommand(WireModel):
     turn_id: str = Field(min_length=1)
     content: str
     command_id: str = Field(min_length=1)
-    # The command id of an earlier, still unread ``user_input`` to take back.
+
     withdraw: str | None = None
     protocol_version: Literal["2.0"]
 

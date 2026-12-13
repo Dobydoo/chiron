@@ -54,14 +54,14 @@ if TYPE_CHECKING:  # pragma: no cover - import-time typing only
 logger = logging.getLogger(__name__)
 
 #: Subdirectory of the owner's secrets tree. A sibling of ``private/mcp`` (static
-#: credentials) rather than the same file: one holds a flat key→value map, this
-#: holds a token set plus a client registration.
+
+
 _OAUTH_SUBDIR = ("private", "mcp-oauth")
 
 #: Same rule as the static secret store: the server name becomes a filename.
 _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
-#: How Chiron introduces itself on a consent screen.
+
 CLIENT_NAME = "Chiron"
 CLIENT_URI = "https://usechiron.app"
 
@@ -88,9 +88,6 @@ class OAuthState:
     scope: str = ""
 
 
-# ── storage ───────────────────────────────────────────────────────────────
-
-
 def _store_path(owner_id: str, server: str) -> Path:
     from chiron.multi_user.paths import owner_secrets_dir
 
@@ -115,7 +112,7 @@ def _read(owner_id: str, server: str) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         # A torn or hand-edited file reads as "not authorized", which sends the
-        # account back through consent rather than failing every connect.
+
         logger.warning("unreadable MCP OAuth store at %s; treating as empty", path)
         return {}
     return data if isinstance(data, dict) else {}
@@ -218,7 +215,7 @@ class OwnerTokenStorage:
         try:
             return OAuthClientInformationFull.model_validate(raw)
         except Exception:
-            # A registration we cannot parse is worse than none: the SDK would
+
             # authenticate with a half-built client. Re-register instead.
             logger.warning("stored MCP OAuth client for %s is unusable", self._server)
             return None
@@ -229,18 +226,12 @@ class OwnerTokenStorage:
         _write(self._owner, self._server, data)
 
 
-# ── provider construction ─────────────────────────────────────────────────
-
-
-#: Path the provider sends the browser back to. Mounted by the API router.
 CALLBACK_PATH = "/api/space/mcp/oauth/callback"
 
-#: Where the app believes it is reachable. Overridable because a reverse proxy
-#: terminates on a hostname the app never sees, and the redirect URI has to be
-#: the one the *browser* can reach.
+
 _PUBLIC_URL_ENV = "CHIRON_PUBLIC_URL"
 
-#: Single-container compose publishes the frontend here (see docker-compose.yml).
+
 _DEFAULT_PUBLIC_URL = "http://localhost:3782"
 
 
@@ -265,8 +256,7 @@ def client_metadata(redirect_uri: str) -> "Any":
     """How Chiron registers itself with an authorization server."""
     from mcp.shared.auth import OAuthClientMetadata
 
-    # Validated through the model rather than constructed with bare strings: the
-    # SDK's fields are `AnyUrl`, and a redirect URI that is not a URL has to fail
+
     # here rather than at the authorization server.
     return OAuthClientMetadata.model_validate(
         {
@@ -279,7 +269,6 @@ def client_metadata(redirect_uri: str) -> "Any":
         }
     )
     # No `scope`: the MCP spec lets the authorization server decide, and asking
-    # for scopes we do not understand is how a consent screen gets refused.
 
 
 def build_auth(
@@ -309,9 +298,8 @@ def build_auth(
     )
 
     class StoredOAuthClientProvider(OAuthClientProvider):
-        # The SDK alone records issuer provenance. A successful token exchange
-        # can use a resource-origin fallback and cannot establish that binding.
-        # The inner generator keeps discovery inside the SDK's redirect handling.
+
+
         async def _auth_flow(
             self, request: "httpx.Request"
         ) -> AsyncGenerator["httpx.Request", "httpx.Response"]:
@@ -323,8 +311,8 @@ def build_auth(
                 and context.can_refresh_token()
                 and context.oauth_metadata is None
             ):
-                # Discover the endpoint for the issuer that registered this
-                # client before the SDK sends any saved refresh credentials.
+
+
                 issuer = getattr(context.client_info, "issuer", None)
                 if not issuer:
                     raise AuthorizationRequired(server_name)
@@ -366,7 +354,7 @@ def build_auth(
                     resource_origin = context.get_authorization_base_url(server_url)
                     if issuer.rstrip("/") != resource_origin.rstrip("/"):
                         raise AuthorizationRequired(server_name)
-                    # Legacy same-origin servers may expose only /token.
+
                     context.auth_server_url = issuer
 
             flow = super()._auth_flow(request)
@@ -388,8 +376,8 @@ def build_auth(
         redirect_handler=redirect_handler or refuse_redirect,
         callback_handler=callback_handler or refuse_callback,
     )
-    # The SDK loads saved tokens without restoring their expiry. Seed its
-    # expiry check so persisted finite-lived tokens can refresh after restart.
+
+
     data = _read(owner_id, server_name)
     tokens = data.get("tokens")
     client = data.get("client")
@@ -402,8 +390,8 @@ def build_auth(
         )
     ):
         expires_at = data.get("expires_at", 1.0)
-        # Legacy or malformed timestamps trigger one refresh. Zero means
-        # "no expiry" to the SDK, so use a positive timestamp in the past.
+
+
         provider.context.token_expiry_time = (
             float(expires_at)
             if isinstance(expires_at, (int, float)) and math.isfinite(expires_at) and expires_at > 0
@@ -430,30 +418,22 @@ def refusing_handlers(server_name: str) -> tuple[Any, Any]:
     return _redirect, _callback
 
 
-# ── the interactive flow ──────────────────────────────────────────────────
-
-
 @dataclass(slots=True)
 class _PendingFlow:
     """One consent in progress."""
 
     owner_id: str
     server: str
-    #: Resolved by the callback route with ``(code, state)``.
+
     result: "asyncio.Future[tuple[str, str | None]]"
-    #: Set once the SDK hands us the URL to send the person to.
+
     authorize_url: str = ""
     task: "asyncio.Task[None] | None" = None
 
 
-#: Flows awaiting a callback, keyed by the ``state`` the SDK generated.
-#:
-#: Keyed on ``state`` rather than on ``(owner, server)`` because ``state`` is what
-#: comes back on the redirect, and matching a callback to a flow by anything the
-#: *caller* supplies would let one person's redirect complete another's consent.
 _PENDING: "dict[str, _PendingFlow]" = {}
 
-#: A consent screen left open forever is a leaked task and a leaked pending entry.
+
 FLOW_TIMEOUT_S = 600.0
 
 
@@ -484,8 +464,8 @@ async def begin_authorization(
 
     async def _redirect(authorize_url: str) -> None:
         flow.authorize_url = authorize_url
-        # `state` is inside the URL the SDK built; it is the only value the
-        # provider will echo back, so it is what the callback can be matched on.
+
+
         state = _state_from(authorize_url)
         if not state:
             if not url_ready.done():
@@ -501,9 +481,8 @@ async def begin_authorization(
         return await flow.result
 
     async def _drive() -> None:
-        # Touching the server is what makes the SDK notice it has no token and
-        # start the flow; the request itself is expected to fail or succeed
-        # afterwards and its outcome is not interesting here.
+
+
         import httpx
 
         auth = build_auth(

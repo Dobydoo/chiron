@@ -26,9 +26,7 @@ class CreatorCapability:
     def is_active(self, context: UnifiedContext) -> bool:
         from chiron.services.creations import get_creation_kind
 
-        # A partner turn runs inside a synthetic workspace with no review UI
-        # to show a draft card in, so create mode never activates there even
-        # if a stale ``create_target`` preference somehow reached the turn.
+
         if context.metadata.get("source") == "partner":
             return False
         return get_creation_kind(context.metadata.get("create_target")) is not None
@@ -94,8 +92,8 @@ class CreatorCapability:
 
     def pre_loop_seed(self, context: UnifiedContext) -> str:
         _ = context
-        # Create mode never seeds the conversation with extra text; the
-        # system block alone is enough to steer the loop.
+
+
         return ""
 
 

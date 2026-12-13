@@ -35,8 +35,8 @@ _INTERNAL_DIR = ".chiron"
 
 
 def _owner_id() -> str:
-    # Administrators share the same runtime settings and scope directory.
-    # Token/account IDs must not create different system roots in that scope.
+
+
     return get_current_user().scope.user_id
 
 
@@ -46,7 +46,7 @@ def _utc_now() -> str:
 
 class WorkspaceCatalogMixin:
     if TYPE_CHECKING:
-        # Supplied by ContentWorkspaceService, which owns filesystem access.
+
         @staticmethod
         def _paths() -> Any: ...
         def _default_root(self) -> Path: ...
@@ -70,16 +70,14 @@ class WorkspaceCatalogMixin:
         return self._default_root().parent / "workspaces"
 
     def _session_root(self) -> Path:
-        # Retain access to previously registered session roots and artifacts.
+
         if root := self._deployment_content_root():
             return root / "sessions"
         return self._paths().get_runtime_state_dir() / "session_workspaces"
 
     def _deployment_content_root(self) -> Path | None:
-        # The sidecar already shares /workspace/outputs read-write. Keep
-        # content there without mounting application settings or databases.
-        # The internal directory is excluded from the legacy workspace's
-        # discovery tools; each chat receives only its own leaf as its root.
+
+
         deployment = self._deployment_root()
         if deployment is None:
             return None
@@ -117,8 +115,8 @@ class WorkspaceCatalogMixin:
         return [row for row in rows if row.get("owner_id") == _owner_id()]
 
     def _save_registration(self, row: dict[str, Any]) -> dict[str, Any]:
-        # Serialize first registration across processes, including two requests
-        # registering the same physical folder under different display names.
+
+
         with self._catalog_connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
@@ -181,8 +179,8 @@ class WorkspaceCatalogMixin:
             if workspace_id in rows:
                 continue
             root = self._managed_root() / workspace_id
-            # Publish a built-in only after its initial files are ready.
-            # Concurrent requests must not race the one-time skill import.
+
+
             with self._catalog_connection() as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 if conn.execute(
@@ -252,8 +250,8 @@ class WorkspaceCatalogMixin:
 
     def list_workspaces(self) -> list[dict[str, Any]]:
         self._ensure_builtin_workspaces()
-        # Preserve explicitly selected legacy directories, without making the
-        # old runtime directory the new default conversation workspace.
+
+
         legacy = []
         current = self.current_binding()
         if not current.is_default:
@@ -327,7 +325,7 @@ class WorkspaceCatalogMixin:
                 raise WorkspaceError("The selected workspace folder does not exist.")
         else:
             ensure_private_directory(root)
-        # Reusing a folder must reuse its identity, including legacy artifacts.
+
         for row in self.list_workspaces():
             if Path(row["path"]).resolve() == root:
                 return self.update_workspace(
@@ -445,7 +443,7 @@ class WorkspaceCatalogMixin:
             None,
         )
         if row is None:
-            # Legacy folder ids can still arrive from an older client.
+
             self.binding_by_id(workspace_id)
             row = next(
                 (item for item in self.list_workspaces() if item["workspace_id"] == workspace_id),
@@ -458,8 +456,8 @@ class WorkspaceCatalogMixin:
         return binding
 
     def session_binding(self, session_id: str) -> WorkspaceBinding:
-        # Unbound sessions share the general workspace; output directories are
-        # still separated by capability, session and turn.
+
+
         self.assert_available()
         return self.general_binding()
 
@@ -471,8 +469,8 @@ class WorkspaceCatalogMixin:
         if row is None:
             return
         raw = row[0]
-        # Compare deletes against the original raw bytes; never reserialize
-        # the marker, which would unlock rows rewritten by another migration.
+
+
         try:
             migration = json.loads(raw)
         except ValueError:
@@ -481,16 +479,15 @@ class WorkspaceCatalogMixin:
         pid = migration.get("pid") if isinstance(migration, dict) else None
         if type(pid) is not int or pid <= 0 or migration.get("host") != socket.gethostname():
             raise WorkspaceError(blocked)
-        # Probe outside the DB transaction; probe failures stay unknown.
+
         try:
             state = probe_process_liveness(pid)
         except Exception:
             state = "unknown"
         if state != "dead":
             raise WorkspaceError(blocked)
-        # Copies never replace source data and the catalog commit is atomic,
-        # so an interrupted process can be safely unlocked — but only when
-        # this exact marker is still the one stored.
+
+
         with self._catalog_connection() as conn:
             cursor = conn.execute(
                 "DELETE FROM metadata WHERE key = 'migration' AND value = ?",

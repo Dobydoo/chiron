@@ -50,15 +50,15 @@ def build_security_config(settings: dict[str, Any]) -> Any:
         exempt_ips=tuple(settings["exempt_ips"]),
         whitelist=tuple(settings["whitelist"]) or None,
         blacklist=tuple(settings["blacklist"]),
-        # Process-local state: each uvicorn worker keeps its own counters.
+
         enable_redis=False,
-        # Chiron sets CORS itself (CORSMiddleware) and owns its response headers.
+
         enable_cors=False,
         security_headers={"enabled": False},
-        # Prompts, documents and chat messages are free text, not attack input.
+
         detection_scan_body=False,
-        # Browsers send the page URL as Referer; guard-core 4.4.0 flags localhost and
-        # LAN addresses in it as ssrf (400), so that category stays off.
+
+
         enabled_detection_categories=ALL_DETECTION_CATEGORIES - {"ssrf"},
         enable_agent=False,
     )

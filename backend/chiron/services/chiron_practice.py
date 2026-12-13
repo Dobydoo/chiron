@@ -100,10 +100,10 @@ def _clean_question(raw: Any, index: int) -> dict[str, Any]:
         "attribution": str(raw.get("attribution") or "").strip()[:500],
     }
     if qtype == "listening":
-        # Real recorded audio only, never TTS: the agent researches a
+
         # clearly licensed source (public domain / Creative Commons)
-        # with a verifiable transcript and passes it here. Without
-        # one, listening is not made; offer another question type.
+
+
         if not audio_text or not audio_url or not source["license"] \
                 or not (source["name"] or source["url"]):
             raise ValueError(
@@ -184,9 +184,8 @@ async def save_practice_task(
         raise ValueError("tidak ada soal untuk disimpan")
     if len(questions) > MAX_QUESTIONS:
         raise ValueError(f"maksimal {MAX_QUESTIONS} soal per tugas")
-    # The two practice kinds are mandatory and explicit: the agent
-    # must clarify with an ask_user card before drafting when the
-    # kind (and its required fields) are not already clear.
+
+
     practice_type = (practice_type or "").strip().lower()
     if practice_type not in {"casual", "professional"}:
         raise ValueError(
@@ -228,10 +227,8 @@ async def save_practice_task(
     language = "en" if (language or "en").startswith("en") else "id"
 
     cleaned = [_clean_question(q, i) for i, q in enumerate(questions)]
-    # Download the real recordings now (safety-checked, size-capped)
-    # so the session never depends on the origin staying up. A failed
-    # download fails the save honestly instead of storing a silent
-    # listening question.
+
+
     from chiron.services.chiron_voice_practice import (
         download_audio,
         store_audio,
@@ -319,8 +316,8 @@ async def save_practice_task(
             if entry and entry.get("id") is not None:
                 entry_ids.append(int(entry["id"]))
     except Exception:
-        # A half-written task is worse than none: roll the task
-        # record back so the user never sees a broken entry.
+
+
         remaining = [t for t in _read_tasks(user_id) if t.get("id") != task_id]
         _write_tasks(user_id, remaining)
         raise
@@ -330,9 +327,8 @@ async def save_practice_task(
         raise ValueError("soal tidak bisa disimpan ke notebook")
     task["entry_ids"] = entry_ids
     _write_tasks(user_id, tasks)
-    # Voice metadata (listening script / speaking rubric) lives in
-    # the per-user sidecar; the script must never ride the sanitized
-    # question payload.
+
+
     from chiron.services.chiron_voice_practice import set_question_voice
 
     for q, eid in zip(cleaned, entry_ids):

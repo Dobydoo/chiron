@@ -82,14 +82,14 @@ def resolve_oss_sdk_config() -> tuple[str, dict[str, Any]]:
     headers = getattr(cfg, "extra_headers", None)
 
     if spec.backend == "openai_compat":
-        # PageIndex treats ``openai/...`` as the OpenAI-compatible fast path;
-        # this also preserves gateway model ids such as anthropic/claude-*.
+
+
         backend["api_key"] = api_key or "sk-no-key-required"
     elif api_key:
         backend["api_key"] = api_key
 
     if spec.backend == "anthropic":
-        # litellm appends /v1/messages itself; a base ending in /v1 would 404.
+
         base_url = base_url.rstrip("/").removesuffix("/v1")
     if base_url:
         backend["api_base"] = base_url

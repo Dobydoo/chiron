@@ -24,19 +24,19 @@ from .dataset import EvalCase, EvalDataset
 from .matching import MatchPolicy, RelevanceMatcher, source_text
 from .metrics import QueryMetrics, evaluate_hits
 
-if TYPE_CHECKING:  # ``report`` imports this module's result type.
+if TYPE_CHECKING:
     from .report import EvalReport
 
 logger = logging.getLogger(__name__)
 
-#: Search callable shaped like :func:`chiron.tools.rag_tool.rag_search`.
+
 SearchFn = Callable[..., Awaitable[dict[str, Any]]]
-#: Progress hook: ``(index, total, evaluation)`` after each case.
+
 ProgressFn = Callable[[int, int, "QueryEvaluation"], None]
 
-#: The engine returned ranked citations.
+
 SOURCE_MODE_CITATIONS = "sources"
-#: The engine returned context but no citations; the context is scored as one span.
+
 SOURCE_MODE_CONTEXT = "content"
 
 

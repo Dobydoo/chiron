@@ -77,7 +77,7 @@ async def preview_events(
     queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=16)
 
     async def progress(_message: str):
-        # Upstream progress can contain signed URLs; expose only our own status.
+
         if queue.empty():
             queue.put_nowait({"type": "progress", "phase": "rendering"})
 
@@ -151,7 +151,7 @@ async def preview_events(
     except TimeoutError:
         yield {"type": "error", "code": "timeout"}
     except Exception:
-        # Provider errors may include credentials, request bodies and signed URLs.
+
         yield {"type": "error", "code": "failed"}
     finally:
         task.cancel()

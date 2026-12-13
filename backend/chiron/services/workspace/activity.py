@@ -13,8 +13,8 @@ def acquire_activity(*, exclusive: bool = False):
     from chiron.multi_user.paths import get_account_path_service
 
     root = get_account_path_service().ensure_runtime_state_dir()
-    # A rollback-journal SQLite read transaction is a cross-process shared
-    # lease, including on Windows. Closing the connection releases the lease.
+
+
     handle = sqlite3.connect(
         root / "workspace-activity.sqlite3", timeout=0, check_same_thread=False
     )

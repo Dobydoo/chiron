@@ -1,8 +1,5 @@
-// CiteDialog — the "Kutip" panel. Given a reference (an OpenAlex
-// search result or a Library item carrying reference metadata), it
-// formats the citation in the chosen style via the pure formatter in
-// citations.ts and copies it — rich text (with italics) plus a plain
-// text fallback — with a toast confirming the copy.
+
+
 import { useMemo, useState } from 'react'
 import { Dialog, Dropdown } from './ui'
 import { useT } from './i18n'
@@ -42,7 +39,7 @@ export function CiteDialog({ meta, onClose }: { meta: CitationMeta; onClose: () 
 
   async function copy() {
     try {
-      // Rich copy first so pasting into a document keeps the italics.
+
       const ClipboardItemCtor = (window as unknown as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem
       if (ClipboardItemCtor && navigator.clipboard?.write) {
         const item = new ClipboardItemCtor({

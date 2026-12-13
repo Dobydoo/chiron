@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """Shared staging rule for putting source documents into a KB's ``raw/`` tree.
 
 Both ways of filling a knowledge base — creating one from a docs directory, and

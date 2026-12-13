@@ -39,13 +39,10 @@ logger = logging.getLogger(__name__)
 
 USER_MCP_DIRNAME = "user-mcp"
 
-#: Per-owner ceiling. Deliberately low: these are hosted services a person
-#: actually uses, and every one of them is a live session in the app process.
+
 MAX_SERVERS_PER_OWNER = 8
 
-#: Tool names are namespaced ``mcp_<server>_<tool>`` / ``cli_<app>``, so a
-#: server named after a namespace prefix could forge another provider's tool
-#: name in the model's view.
+
 _RESERVED_NAME_PREFIXES = ("mcp_", "cli_")
 
 _SERVER_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")

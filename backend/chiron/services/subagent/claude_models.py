@@ -28,13 +28,12 @@ logger = logging.getLogger(__name__)
 
 _CACHE_FILE = "claude_models_cache.json"
 
-# Bounds for the capture: total wall-clock, and the terminal geometry (wide
-# enough that description columns don't wrap into the model name).
+
 _CAPTURE_TIMEOUT = 35.0
 _SDK_CAPTURE_TIMEOUT = 15.0
 _COLS, _ROWS = 200, 60
 
-# A picker row: optional cursor marker, an index, then "Name<2+ spaces>desc".
+
 _ROW_RE = re.compile(r"^\s*(?:[❯>›*]\s*)?(\d+)\.\s+(.+?)\s*$")
 _SELECT_MARKERS = "✔✓●◉※"
 
@@ -130,7 +129,7 @@ def _parse_model_screen(text: str) -> list[dict[str, str]]:
             continue
         match = _ROW_RE.match(line)
         if not match:
-            continue  # continuation / blank / footer line
+            continue
         rest = match.group(2)
         parts = re.split(r"\s{2,}", rest.strip(), maxsplit=1)
         name = parts[0].translate({ord(c): None for c in _SELECT_MARKERS}).strip()
@@ -139,7 +138,7 @@ def _parse_model_screen(text: str) -> list[dict[str, str]]:
         if "(disabled)" in low or "unavailable" in desc.lower():
             continue
         if "recommended" in low or low.startswith("default"):
-            continue  # the CLI default — already the UI's empty option
+            continue
         base = re.sub(r"\(.*?\)", "", name).strip().split(" ")[0].lower()
         if base not in {"opus", "sonnet", "haiku", "fable"}:
             continue
@@ -172,13 +171,13 @@ def _capture_model_screen() -> str | None:
     stream = pyte.ByteStream(screen)
     workdir = tempfile.mkdtemp(prefix="dt-claude-model-")
     pid, fd = pty.fork()
-    if pid == 0:  # child: become the claude TUI
+    if pid == 0:
         os.environ["TERM"] = "xterm-256color"
         os.environ["COLUMNS"] = str(_COLS)
         os.environ["LINES"] = str(_ROWS)
         try:
             os.chdir(workdir)
-            os.execvp("claude", ["claude"])  # nosec B606 B607 — PATH-resolved CLI in a forked PTY child, no shell
+            os.execvp("claude", ["claude"])
         except Exception:
             os._exit(127)
 
@@ -197,14 +196,14 @@ def _capture_model_screen() -> str | None:
                     break
                 stream.feed(data)
             packed = "".join(screen.display).replace(" ", "").lower()
-            # 1) Accept the workspace-trust prompt for our temp dir.
+
             if not trusted and "trustthisfolder" in packed:
                 time.sleep(0.3)
                 os.write(fd, b"\r")
                 trusted = True
                 time.sleep(1.3)
                 continue
-            # 2) Once the composer is ready, open the model picker.
+
             if (
                 trusted
                 and not opened
@@ -216,14 +215,14 @@ def _capture_model_screen() -> str | None:
                 opened = True
                 time.sleep(1.5)
                 continue
-            # 3) Let the picker settle, then snapshot.
+
             if opened and "selectmodel" in packed and settled_at is None:
                 settled_at = time.time()
             if settled_at is not None and time.time() - settled_at > 1.2:
                 break
         return "\n".join(screen.display) if opened else None
     finally:
-        for keys in (b"\x1b", b"\x03\x03"):  # Esc, then Ctrl-C twice
+        for keys in (b"\x1b", b"\x03\x03"):
             try:
                 os.write(fd, keys)
             except OSError:

@@ -15,7 +15,7 @@ class ProgressBroadcaster:
     """Manages WebSocket broadcasting of knowledge base progress"""
 
     _instance: Optional["ProgressBroadcaster"] = None
-    _connections: dict[str, set[WebSocket]] = {}  # kb_name -> Set[WebSocket]
+    _connections: dict[str, set[WebSocket]] = {}
     _lock = asyncio.Lock()
 
     @classmethod
@@ -50,18 +50,18 @@ class ProgressBroadcaster:
             if kb_name not in self._connections:
                 return
 
-            # Create list of connections to remove (closed connections)
+
             to_remove = []
 
             for websocket in self._connections[kb_name]:
                 try:
                     await websocket.send_json({"type": "progress", "data": progress})
                 except Exception as e:
-                    # Connection closed or error, mark for removal
+
                     logger.debug(f"Error sending to WebSocket for KB '{kb_name}': {e}")
                     to_remove.append(websocket)
 
-            # Remove closed connections
+
             for ws in to_remove:
                 self._connections[kb_name].discard(ws)
 

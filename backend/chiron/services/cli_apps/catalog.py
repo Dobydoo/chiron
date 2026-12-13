@@ -30,16 +30,16 @@ logger = logging.getLogger(__name__)
 
 CATALOG_PATH = Path(__file__).parent / "vendor" / "catalog.json"
 
-#: Cursor pagination page size ceiling, so one request cannot ask for everything.
+
 MAX_PAGE_SIZE = 60
 
 
 @dataclass(frozen=True, slots=True)
 class CatalogPage:
     entries: tuple[CliAppEntry, ...]
-    #: Empty once the last page has been served.
+
     next_cursor: str
-    #: Matches before pagination.
+
     total: int
 
 
@@ -179,8 +179,8 @@ def _parse(row: Any, *, harness_pin: str) -> CliAppEntry | None:
             install_notes=str(row.get("install_notes") or ""),
         )
     except ValueError as exc:
-        # A row we cannot model is dropped, not fatal: one bad entry in a
-        # re-synced snapshot must not take the whole store offline.
+
+
         logger.warning("dropping CLI app catalog row %r: %s", app_id, exc)
         return None
 

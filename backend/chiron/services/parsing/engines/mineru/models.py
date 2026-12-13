@@ -31,8 +31,7 @@ DOWNLOADER_NAME = "mineru-models-download"
 MODEL_TYPES = ("pipeline", "vlm", "all")
 DOWNLOAD_SOURCES = ("huggingface", "modelscope")
 
-# Buffered log lines kept in memory; older lines are dropped (the cursor
-# protocol keeps clients consistent across trims).
+
 _MAX_LINES = 2000
 _LINE_MIN_INTERVAL = 0.3
 
@@ -118,12 +117,11 @@ class ModelDownloadManager:
             mt = model_type if model_type in MODEL_TYPES else "pipeline"
             src = source if source in DOWNLOAD_SOURCES else "huggingface"
             cmd = [downloader, "-s", src, "-m", mt]
-            # Same contract as the MinerU parse subprocess: the child writes
-            # UTF-8 (its tqdm bars use block characters) and the pump reads
-            # UTF-8, whatever the server's ANSI code page is.
+
+
             env = {**os.environ, **model_env_overrides(src, endpoint), "PYTHONUTF8": "1"}
             try:
-                process = subprocess.Popen(  # nosec B603 — argv from validated resolver
+                process = subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
@@ -173,7 +171,6 @@ class ModelDownloadManager:
                 return {"ok": False, "message": f"Failed to cancel: {exc}"}
         return {"ok": True, "message": ""}
 
-    # ------------------------------------------------------------------
 
     def _pump(self, process: subprocess.Popen) -> None:
         last_emit = 0.0
@@ -183,9 +180,8 @@ class ModelDownloadManager:
                 line = raw_line.strip()
                 if not line:
                     continue
-                # tqdm-style \r progress arrives as many lines per second
-                # (universal newlines); the throttle keeps memory and polling
-                # payloads bounded without losing the narrative.
+
+
                 now = time.monotonic()
                 if now - last_emit < _LINE_MIN_INTERVAL:
                     continue

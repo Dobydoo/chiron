@@ -28,9 +28,7 @@ import json
 import re
 from typing import Any, Iterable
 
-# A real DSML tool-call tag (not prose that merely mentions "tool_calls"): an
-# opening ``<...invoke name="`` or any ``<...DSML...>`` tag. Used to decide
-# whether the content channel is carrying tool-call markup.
+
 DSML_SIGNAL_RE = re.compile(
     r"<[^>]*DSML[^>]*>|<[^>]*?invoke\s+name\s*=\s*\"",
     re.IGNORECASE,
@@ -44,8 +42,8 @@ _PARAM_RE = re.compile(
     r"<[^>]*?parameter\s+name\s*=\s*\"(?P<pname>[^\"]+)\"(?P<attrs>[^>]*)>(?P<pval>.*?)</[^>]*?parameter\s*>",
     re.IGNORECASE | re.DOTALL,
 )
-# The ``<...tool_calls>`` open/close wrapper, stripped from the cleaned text once
-# we have extracted the invokes inside it.
+
+
 _TOOLCALLS_WRAP_RE = re.compile(r"</?[^>]*?tool_calls\s*>", re.IGNORECASE)
 _INVOKE_OPEN_TAG_RE = re.compile(
     r"<[^>]*?invoke\s+name\s*=\s*\"[^\"]+\"[^>]*>",
@@ -55,8 +53,7 @@ _INVOKE_CLOSE_TAG_RE = re.compile(r"</[^>]*?invoke\s*>", re.IGNORECASE)
 _TOOLCALLS_OPEN_TAG_RE = re.compile(r"<(?!/)[^>]*?tool_calls\s*>", re.IGNORECASE)
 _TOOLCALLS_CLOSE_TAG_RE = re.compile(r"</[^>]*?tool_calls\s*>", re.IGNORECASE)
 
-# A malformed HTML-ish fragment should not make the live stream wait forever
-# for a closing ``>``. Real DSML tags are much shorter than this ceiling.
+
 _MAX_PARTIAL_TAG_CHARS = 512
 
 
@@ -112,8 +109,8 @@ class DSMLStreamFilter:
             if tag_end < 0:
                 if len(self._buffer) <= _MAX_PARTIAL_TAG_CHARS:
                     break
-                # This is ordinary prose containing ``<``, not a plausible
-                # DSML tag. Release one character and keep scanning.
+
+
                 visible.append(self._buffer[0])
                 self._buffer = self._buffer[1:]
                 continue
@@ -121,9 +118,8 @@ class DSMLStreamFilter:
             tag = self._buffer[: tag_end + 1]
             if _TOOLCALLS_OPEN_TAG_RE.fullmatch(tag):
                 self._pending_close = _TOOLCALLS_CLOSE_TAG_RE
-                # Keep the entire envelope buffered. We only suppress it once
-                # a complete invoke was parsed; malformed provider output is
-                # released unchanged instead of losing text at the boundary.
+
+
                 continue
             if _INVOKE_OPEN_TAG_RE.fullmatch(tag):
                 self._pending_close = _INVOKE_CLOSE_TAG_RE
@@ -180,9 +176,7 @@ def _coerce_param_value(
     expects_container = bool(schema_types & {"array", "object"})
     explicitly_string = schema_types == {"string"}
 
-    # DeepSeek commonly marks every DSML parameter ``string=true``, including
-    # JSON arrays and objects. A declared container schema wins over that wire
-    # hint. Without a schema, retain the provider's explicit string contract.
+
     if expects_container:
         try:
             parsed = json.loads(stripped)
@@ -196,8 +190,8 @@ def _coerce_param_value(
 
     if _looks_like_string(attrs) or explicitly_string:
         return raw
-    # Unmarked scalars (numbers, bools, JSON objects/arrays) are parsed; on any
-    # failure the raw string is kept verbatim.
+
+
     try:
         return json.loads(raw.strip())
     except Exception:

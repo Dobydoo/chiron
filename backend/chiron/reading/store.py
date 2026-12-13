@@ -71,8 +71,8 @@ POSITION_NAME = "position.json"
 ANNOTATIONS_DIR = "annotations"
 POSITIONS_DIR = "positions"
 BOOKMARKS_DIR = "bookmarks"
-# A ceiling rather than a design limit: bookmarks are a short list a reader
-# scans, and the file is rewritten whole on every change.
+
+
 MAX_BOOKMARKS = 200
 UNIT_REFS_NAME = "unit_refs.json"
 UNITS_DIR = "units"
@@ -83,15 +83,12 @@ RENDER_DIR = "render"
 ASSETS_DIR = "assets"
 REVISIONS_DIR = "revisions"
 
-# Both content hashes and separately minted catalog ids are path-safe. Content
-# directories themselves remain hashes only.
+
 _CONTENT_ID_RE = re.compile(r"^[0-9a-f]{8,64}$")
 _MATERIAL_ID_RE = re.compile(r"^(?:[0-9a-f]{8,64}|rm_[0-9a-f]{12})$")
 _ID_LENGTH = 16
 
-# Hard ceiling on how much unit text one tool call may return, so a model asking
-# for "1-400" cannot blow the turn's context budget. The tool reports the
-# truncation rather than silently trimming.
+
 MAX_READ_CHARS = 60_000
 
 
@@ -177,7 +174,6 @@ class ReadingStore:
         self._locks_guard = threading.Lock()
         self._locks: dict[str, threading.RLock] = {}
 
-    # -- paths ------------------------------------------------------------
 
     @property
     def root(self) -> Path:
@@ -250,7 +246,6 @@ class ReadingStore:
         with lock:
             yield
 
-    # -- ingest -----------------------------------------------------------
 
     def ingest(self, source: Path | str, *, filename: str | None = None) -> MaterialManifest:
         """Extract *source* into the store and return its manifest.
@@ -279,8 +274,7 @@ class ReadingStore:
             except DocumentExtractionError as exc:
                 raise ReadingError(f"{path.name}: failed to read EPUB ({exc})") from exc
 
-        # Content identity and /raw describe the uploaded bytes. The repaired
-        # archive is a separate browser view so an older import keeps its ID.
+
         material_id = content_hash(source_data)
         display_name = (filename or path.name).strip() or path.name
 
@@ -313,9 +307,7 @@ class ReadingStore:
             for index, unit in enumerate(extraction.units, start=1):
                 self._unit_file(stage_dir, index).write_text(unit, encoding="utf-8")
 
-            # Embedded pictures (DOCX/PPTX): bytes under media/, addresses in
-            # media.json. Written before the manifest so a reader that trusts
-            # the manifest never finds a missing image behind it.
+
             media_rows: list[dict[str, Any]] = []
             if extraction.media:
                 media_dir = stage_dir / MEDIA_DIR
@@ -344,11 +336,7 @@ class ReadingStore:
                     render_dir.mkdir(parents=True, exist_ok=True)
                     (render_dir / raw_path.name).write_bytes(data)
 
-            # A PDF page's first text line is not a table of contents. It is
-            # often a figure caption, running header, or reference entry, so
-            # presenting those labels as document structure is actively
-            # misleading. PDFs either keep their native bookmarks or expose no
-            # outline; the client can still offer an honest page navigator.
+
             outline = (
                 extraction.outline
                 if extraction.outline or extraction.render_mode == "pdf"
@@ -375,27 +363,25 @@ class ReadingStore:
                 byte_size=len(source_data),
                 char_count=extraction.char_count,
                 created_at=time.time(),
-                # Compatibility: old clients route this boolean directly to
-                # pdf.js. EPUB dispatch is carried by ``render_mode`` instead.
+
+
                 has_raw_view=extraction.render_mode == "pdf",
                 render_mode=extraction.render_mode,
                 media_count=len(media_rows),
-                # Markdown files are written to be rendered; showing their
-                # source leaves every formula as raw ``$...$``.
+
+
                 content_format=(
                     "web_markdown" if path.suffix.lower() in MARKDOWN_SUFFIXES else "plain_text"
                 ),
             )
-            # Manifest last: its presence is the "this material is usable"
-            # signal, so it must not appear before the units it describes.
+
+
             _atomic_write(
                 stage_dir / MANIFEST_NAME,
                 json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2),
             )
 
-            # A repair or compatible re-ingest keeps user-owned state. EPUB
-            # legacy upgrades with annotations were rejected above because
-            # their old locators cannot be mapped safely to the spine.
+
             state_names: tuple[str, ...] = (ANNOTATIONS_NAME, POSITION_NAME)
             state_dirs: tuple[str, ...] = (
                 ANNOTATIONS_DIR,
@@ -403,15 +389,11 @@ class ReadingStore:
                 BOOKMARKS_DIR,
             )
             if existing is not None and existing.render_mode != "epub":
-                # A legacy text-reader position can point past the shorter
-                # source-faithful spine. Annotations are protected above;
-                # the viewport safely resets to chapter one — which has to
-                # drop the per-material viewports too, not just the legacy
-                # file, or the stale locator simply survives in the new path.
+
+
                 state_names = (ANNOTATIONS_NAME,)
-                # A bookmark is a place the reader chose, so it is kept for the
-                # same reason an annotation is; only the automatic viewport
-                # resets when the spine changes under it.
+
+
                 state_dirs = (ANNOTATIONS_DIR, BOOKMARKS_DIR)
             for state_name in state_names:
                 source_state = material_dir / state_name
@@ -426,9 +408,7 @@ class ReadingStore:
                         dirs_exist_ok=True,
                     )
 
-            # Install the fully written directory in one swap. If the second
-            # rename fails, put the previous material back before surfacing the
-            # error; readers never observe a half-written unit set.
+
             try:
                 if material_dir.exists():
                     os.replace(material_dir, backup_dir)
@@ -471,7 +451,7 @@ class ReadingStore:
                     "so this material cannot be re-extracted."
                 )
 
-            # Validate the new extraction fully before touching the store.
+
             extraction = extract_material(raw_path)
             if len(extraction.units) != existing.unit_count:
                 raise ReadingError(
@@ -480,8 +460,7 @@ class ReadingStore:
                     f"{existing.unit_count}; refusing to shift locators."
                 )
 
-            # Extraction order can rename image-01.png to a different figure.
-            # Carry captions forward only when the image bytes still match.
+
             previous_captions: dict[str, str] = {}
             conflicting_hashes: set[str] = set()
             digest_by_name: dict[str, str | None] = {}
@@ -578,11 +557,7 @@ class ReadingStore:
                 json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2),
             )
 
-            # Keep the original bytes (linked, not duplicated) and every
-            # user-owned side file, exactly as a re-ingest would. Generated
-            # rasters live under assets/; re-extraction does not rewrite them,
-            # so they must be carried across or a web snapshot would lose its
-            # images.
+
             _carry_dir(material_dir / RAW_DIR, stage_dir / RAW_DIR)
             _carry_dir(material_dir / ASSETS_DIR, stage_dir / ASSETS_DIR)
             for state_dir in (ANNOTATIONS_DIR, POSITIONS_DIR, BOOKMARKS_DIR, REVISIONS_DIR):
@@ -675,9 +650,8 @@ class ReadingStore:
                 raw_dir.mkdir(parents=True, exist_ok=True)
                 (raw_dir / _safe_filename(display_name, fallback="material")).write_bytes(raw_data)
             elif carry_source:
-                # Re-ingesting the *same* bytes with better text — a transcript
-                # replacing its placeholder. Linking beats re-reading a
-                # multi-hundred-megabyte upload back through memory.
+
+
                 _carry_dir(material_dir / RAW_DIR, stage_dir / RAW_DIR)
 
             resolved_outline = tuple(outline or synthesise_outline(clean_units))
@@ -735,8 +709,8 @@ class ReadingStore:
                         source_dir = material_dir / dirname
                         if source_dir.is_dir():
                             shutil.copytree(source_dir, revision_dir / dirname)
-                    # Preserve the pre-migration annotations alongside the
-                    # old revision so the previous state survives for audit.
+
+
                     annotations_state = material_dir / ANNOTATIONS_DIR
                     if annotations_state.is_dir():
                         shutil.copytree(annotations_state, revision_dir / ANNOTATIONS_DIR)
@@ -752,9 +726,8 @@ class ReadingStore:
                         stage_dir / state_dir,
                         dirs_exist_ok=True,
                     )
-            # Re-anchor selectors against the new revision's text while the
-            # material directory is still staged. A failure here leaves the
-            # original annotations untouched and the swap still proceeds.
+
+
             if existing is not None:
                 self._reanchor_annotations(stage_dir, manifest.revision)
             try:
@@ -816,7 +789,6 @@ class ReadingStore:
             return False
         return True
 
-    # -- read -------------------------------------------------------------
 
     def _load_manifest(self, material_id: str) -> MaterialManifest | None:
         resolved_id = self._validate_id(material_id)
@@ -931,10 +903,8 @@ class ReadingStore:
             if manifest.render_mode == "epub":
                 entries = self._upgrade_epub_outline(material_id, entries)
             if manifest.render_mode == "pdf":
-                # Migrate legacy PDF imports in place at read time: older
-                # versions persisted one synthesised row per page. Returning
-                # no outline here immediately removes those false contents
-                # without requiring users to re-import their files.
+
+
                 return [] if all(entry.synthesised for entry in entries) else entries
             if entries:
                 return entries
@@ -1209,7 +1179,6 @@ class ReadingStore:
 
         delete_epub_pairings_for_material(self, resolved_id)
 
-    # -- annotations ------------------------------------------------------
 
     def annotations(self, material_id: str) -> list[Annotation]:
         """All annotations, ordered by locator then creation time."""
@@ -1272,8 +1241,8 @@ class ReadingStore:
             for row in rows:
                 quote_selectors = [s for s in row.selectors if isinstance(s, TextQuoteSelector)]
                 if not quote_selectors:
-                    # A numeric position alone cannot be trusted after the text
-                    # changes. Leave it pinned to the archived revision for review.
+
+
                     migrated.append(dataclass_replace(row, resolution="unresolved"))
                     changed = True
                     continue
@@ -1359,12 +1328,8 @@ class ReadingStore:
             unit_text = self.unit_text(material_id, annotation.locator)
         else:
             unit_text = ""
-        # Markdown units are rendered before display, and the browser measures
-        # TextPositionSelectors against that rendered text — a coordinate space
-        # the raw unit cannot reproduce (``**bold**`` loses its asterisks,
-        # ``$x^2$`` becomes KaTeX markup). For those units positions are stored
-        # as sent. Ground the quote in the same conservative Markdown projection
-        # used by chat selections; unsupported math rendering is never guessed.
+
+
         rendered_positions = manifest.content_format == "web_markdown"
         quote_text = rendered_markdown_text(unit_text) if rendered_positions else unit_text
         position_text = ""
@@ -1406,7 +1371,7 @@ class ReadingStore:
                 ),
             )
         elif position_selector and rendered_positions:
-            # Browser offsets are not server offsets. Without a grounded quote
+
             # there is no authoritative text to attach to this position.
             span = _find_quote_span(quote_text, TextQuoteSelector(exact=annotation.quote))
             if span is None:
@@ -1447,7 +1412,6 @@ class ReadingStore:
             self._write_annotations(material_id, existing)
             return stored
 
-    # -- bookmarks ---------------------------------------------------------
 
     def bookmarks(self, material_id: str) -> list[ReadingBookmark]:
         """Every kept place in this material, in reading order."""
@@ -1576,8 +1540,8 @@ def _safe_filename(name: str, *, fallback: str) -> str:
     base = base.strip(". ") or Path(fallback).name or "material"
     if len(base) <= _MAX_FILENAME_CHARS:
         return base
-    # Cut the stem, not the extension: the stored original is found again by
-    # its suffix (a PDF is only re-extracted when the raw file ends in .pdf).
+
+
     suffix = Path(base).suffix
     if len(suffix) > 16:
         suffix = ""

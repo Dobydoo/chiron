@@ -18,10 +18,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
     "version": 1,
-    # About → Updates performs at most one release lookup per process/day.
-    # Operators may disable even that explicit network boundary for offline or
-    # audited deployments; CHIRON_VERSION_CHECK_ENABLED is the deployment
-    # override for read-only settings volumes.
+
+
     "version_check_enabled": True,
     "backend_port": 8001,
     "backend_workers": 1,
@@ -32,25 +30,17 @@ DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
     "cors_origins": [],
     "disable_ssl_verify": False,
     "chat_attachment_dir": "",
-    # Enable the restricted-subprocess code-execution sandbox (the `exec` /
-    # unified `exec` tool the office skills — docx/pdf/pptx/xlsx — run on).
-    # Default on so document generation works out of the box across all
-    # deployment shapes; a stronger backend (runner sidecar / bwrap) still
-    # takes precedence when available. Set false to disable host-side exec.
+
+
     "sandbox_allow_subprocess": True,
-    # Conservative chat -> deep_question routing. Explicit requests only, and
-    # callers can still pass config.auto_route=false for a single turn.
+
+
     "capability_routing_enabled": False,
-    # Which backend serves web_fetch calls (issue #2448): "local" (the
-    # in-process extractor, default) or a registered remote backend such as
-    # "deepseek". Read at call time so a change applies to the next fetch;
-    # validated against the FETCH_PROVIDERS table in _normalize_system.
-    # CHIRON_FETCH_BACKEND is the deployment override.
+
+
     "web_fetch_backend": "local",
-    # Reference policy applied after every web-search provider. This belongs in
-    # runtime JSON so packaged installs and the settings service share one
-    # source of truth; project main.yaml is intentionally not an operator
-    # configuration surface.
+
+
     "web_search_source_filtering": {
         "enabled": True,
         "blocked_domains": [],
@@ -59,52 +49,37 @@ DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
         "use_educational_trusted_domains": False,
         "use_moderation": False,
     },
-    # Chat attachment policy. Size caps gate what the composer accepts and
-    # what the turn runtime / partner upload endpoints extract; the char
-    # budgets bound how much extracted text is inlined into the LLM context
-    # per document / per turn. Enforcement reads these at call time, so
-    # changes apply to the next message — but uploads whose base64 payload
-    # exceeds the WebSocket frame ceiling need a restart (see
-    # ``compute_ws_max_size``, wired at every uvicorn launch point).
+
+
     "chat_attachment_max_file_mb": 20,
     "chat_attachment_max_total_mb": 25,
     "chat_attachment_max_chars_per_doc": 200_000,
     "chat_attachment_max_chars_total": 150_000,
-    # Images the manifest cannot carry across turns are re-attached by the
-    # turn executor instead (#1438). This bounds how many of a conversation's
-    # earlier images ride along on every later turn — a re-sent payload, so
-    # it is a policy like the caps above, not an LLM budget.
+
+
     "chat_prior_image_reinject_max": 4,
     # Opt-in fastapi-guard request screening (chiron/api/security_guard.py).
-    # Off by default: when disabled, the package is never imported and the
-    # middleware stack is unchanged. ``trusted_proxies`` are the only peers
-    # whose X-Forwarded-For is believed; an empty list means the socket peer is
-    # always the client. The rate limit counts every HTTP request from one
-    # client address, so it is sized for the frontend's polling, not for one
-    # call per page view.
+
+
     "security_guard": {
         "enabled": False,
         "rate_limit": 300,
         "rate_limit_window": 60,
         "trusted_proxies": ["127.0.0.1", "::1"],
-        # Skip the rate limit only. The bundled frontend hides browser
-        # addresses, so its traffic arrives as loopback and would share one
-        # bucket; loopback requests that carry X-Forwarded-For still resolve
-        # to, and are limited as, the forwarded client.
+
+
         "exempt_ips": ["127.0.0.1", "::1"],
         "whitelist": [],
         "blacklist": [],
     },
 }
 
-# Clamp bounds for the chat attachment knobs. The MB ceilings are deliberately
-# generous (local deployments parse in-process; the WS frame cap is derived
-# from the total) while still refusing nonsense like 0 or 10^9.
+
 CHAT_ATTACHMENT_MAX_FILE_MB_RANGE = (1, 1024)
 CHAT_ATTACHMENT_MAX_TOTAL_MB_RANGE = (1, 2048)
 CHAT_ATTACHMENT_CHARS_RANGE = (10_000, 5_000_000)
-# Zero is a real choice here — it turns prior-image re-injection off for a
-# deployment whose model or bandwidth cannot afford it.
+
+
 CHAT_PRIOR_IMAGE_REINJECT_RANGE = (0, 20)
 
 DEFAULT_AUTH_SETTINGS: dict[str, Any] = {
@@ -135,21 +110,7 @@ DEFAULT_INTEGRATIONS_SETTINGS: dict[str, Any] = {
     },
 }
 
-# Document parsing settings. The parse layer (chiron/services/parsing)
-# supports several pluggable engines; one is active at a time. The persisted
-# shape is v2::
-#
-#   {"version": 2, "engine": "<name>", "engines": {"text_only": {...},
-#    "mineru": {...}, "docling": {...}, "markitdown": {...}}}
-#
-# Persisted as ``document_parsing.json``. It originally held only MinerU config
-# and was named ``mineru.json``; the file is renamed in place on first load (see
-# ``_migrate_legacy_document_parsing_file``) so existing installs keep their
-# settings. ``load_mineru`` returns the MinerU engine *slice* (flat) so legacy
-# readers keep working; ``load_document_parsing`` returns the whole structure
-# for the multi-engine settings UI. A v1 flat file is migrated into
-# ``engines.mineru`` on first load (and the active engine pinned to "mineru" so
-# existing installs keep their behavior).
+
 DOCUMENT_PARSING_SETTINGS_NAME = "document_parsing"
 _LEGACY_DOCUMENT_PARSING_SETTINGS_NAME = "mineru"
 
@@ -181,36 +142,30 @@ _DOCUMENT_PARSING_ENGINES = frozenset(
         DOCUMENT_PARSING_ENGINE_TIKA,
     }
 )
-# Image formats PyMuPDF4LLM can write extracted page images as.
+
 _PYMUPDF4LLM_IMAGE_FORMATS = frozenset({"png", "jpg", "jpeg", "webp"})
-# How LiteParse presents images in its Markdown. Independent of whether the
-# image bytes are extracted (that is the engine's ``extract_images`` knob).
+
+
 LITEPARSE_IMAGE_MODES = frozenset({"off", "placeholder", "embed"})
-# Fresh installs default to the built-in text extractor so parsing works out of
-# the box without optional parser packages or model weights.
-# Migrated v1 installs keep MinerU (see ``_normalize_document_parsing``).
+
+
 _DEFAULT_DOCUMENT_PARSING_ENGINE = DOCUMENT_PARSING_ENGINE_TEXT_ONLY
 
-# MinerU engine slice. ``mode`` selects a locally-installed MinerU CLI ("local")
-# vs the hosted mineru.net cloud API ("cloud"); cloud needs ``api_token``. Every
-# other field is a parsing knob both backends understand. ``allow_local_model_download``
-# gates the first-parse model pull (default off → no silent multi-GB download).
+
 _DEFAULT_MINERU_ENGINE: dict[str, Any] = {
     "mode": MINERU_MODE_LOCAL,
     "api_base_url": "https://mineru.net",
     "api_token": "",
-    # Optional explicit path to a local MinerU executable. Empty = auto-detect
-    # from PATH. Lets users install MinerU in an isolated env (uv tool / pipx /
-    # separate conda) so its heavy deps never conflict with Chiron's.
+
+
     "local_cli_path": "",
-    # Where local-mode model weights download from. ``model_download_endpoint``
-    # is a custom HuggingFace mirror (HF_ENDPOINT, e.g. https://hf-mirror.com);
-    # empty = the source's official address.
+
+
     "model_download_source": "huggingface",
     "model_download_endpoint": "",
     "model_version": "pipeline",
-    # "auto" lets MinerU auto-detect; any other value is forwarded verbatim
-    # as the API ``language`` hint (e.g. "ch", "en").
+
+
     "language": "auto",
     "enable_formula": True,
     "enable_table": True,
@@ -220,10 +175,7 @@ _DEFAULT_MINERU_ENGINE: dict[str, Any] = {
     "allow_local_model_download": False,
 }
 
-# Docling engine slice. ``mode`` selects the in-process ``docling`` package
-# ("local") or a Docling Serve HTTP server ("remote"; needs ``api_base_url`` and
-# optionally ``api_token``). Local downloads layout/table models on first run,
-# hence the same ``allow_local_model_download`` gate as MinerU local.
+
 _DEFAULT_DOCLING_ENGINE: dict[str, Any] = {
     "mode": DOCLING_MODE_LOCAL,
     "api_base_url": "http://localhost:5001",
@@ -236,26 +188,19 @@ _DEFAULT_DOCLING_ENGINE: dict[str, Any] = {
     "do_picture_description": False,
 }
 
-# markitdown engine slice. Pure-Python, no model downloads. Optionally uses
-# Chiron's VLM to describe images.
+
 _DEFAULT_MARKITDOWN_ENGINE: dict[str, Any] = {
     "enable_llm_image_description": False,
 }
 
-# PyMuPDF4LLM engine slice. Pure-Python on top of PyMuPDF — no model downloads,
-# no CUDA, runs on low-end / GPU-less machines. Unlike text-only/markitdown it
-# can also extract embedded images and rendered vector graphics into the parse's
-# images/ dir. ``image_dpi`` is the render resolution for those images.
+
 _DEFAULT_PYMUPDF4LLM_ENGINE: dict[str, Any] = {
     "write_images": True,
     "image_format": "png",
     "image_dpi": 150,
 }
 
-# LiteParse engine slice. Rust-backed, no model downloads. Like PyMuPDF4LLM it
-# can extract embedded images into the parse's images/ dir. Output format and
-# image directory are fixed by the workdir contract, so neither is a knob here
-# (see engines/liteparse/engine.py). ``max_pages`` 0 means the whole document.
+
 _DEFAULT_LITEPARSE_ENGINE: dict[str, Any] = {
     "image_mode": "placeholder",
     "extract_links": True,
@@ -268,19 +213,17 @@ _DEFAULT_TIKA_ENGINE: dict[str, Any] = {
     "server_url": "http://localhost:9998",
 }
 
-# Built-in text-only engine slice. It deliberately has no knobs: it reuses
-# Chiron's legacy text extractors for PDF / Office / text-like files.
+
 _DEFAULT_TEXT_ONLY_ENGINE: dict[str, Any] = {}
 
-# Legacy flat keys that mark a v1 ``mineru.json`` (these live only at the top
-# level in v1; v2 never writes them there).
+
 _MINERU_ENGINE_KEYS = frozenset(_DEFAULT_MINERU_ENGINE.keys())
 
 DEFAULT_DOCUMENT_PARSING_SETTINGS: dict[str, Any] = {
     "version": 2,
     "engine": _DEFAULT_DOCUMENT_PARSING_ENGINE,
-    # Caption embedded figures with a vision model at ingest, so a text-only
-    # model reading the material can still describe its images.
+
+
     "image_caption": False,
     "image_description_model": None,
     "engines": {
@@ -294,24 +237,16 @@ DEFAULT_DOCUMENT_PARSING_SETTINGS: dict[str, Any] = {
     },
 }
 
-# Backward-compatible alias: the MinerU engine slice. Several call-sites and
-# tests reference ``DEFAULT_MINERU_SETTINGS``; it now denotes the engine slice.
+
 DEFAULT_MINERU_SETTINGS: dict[str, Any] = _DEFAULT_MINERU_ENGINE
 
-# PageIndex cloud RAG engine. A KB indexed with the ``pageindex`` provider
-# ships its documents to the hosted PageIndex service for tree building and
-# reasoning-based retrieval. The SDK owns the official endpoint; the same
-# deployment-level credential is reused by every ``pageindex`` KB.
-# Kept in its own JSON file so the credential lives beside other per-feature
-# settings and never leaks into model/network config.
+
 DEFAULT_PAGEINDEX_SETTINGS: dict[str, Any] = {
     "version": 1,
     "api_key": "",
 }
 
-# Query-rewrite layer for retrieval (``RAGService.search``). Disabled by
-# default so behaviour is unchanged until an operator opts in; ``strategy``
-# reserves the ``multi_query`` slot for a follow-up PR.
+
 DEFAULT_QUERY_REWRITE_SETTINGS: dict[str, Any] = {
     "version": 1,
     "enabled": False,
@@ -321,41 +256,17 @@ DEFAULT_QUERY_REWRITE_SETTINGS: dict[str, Any] = {
     "min_query_chars": 12,
 }
 
-#: Strategies the query-rewrite layer accepts.
+
 QUERY_REWRITE_STRATEGIES = ("off", "standalone")
 
-# Tencent IMA. The credential pair (``client_id`` + ``api_key``, issued at
-# https://ima.qq.com/agent-interface) identifies one IMA account, and every
-# library in that account is reachable with it — so it belongs here, beside the
-# other engine credentials, rather than being retyped for each connected KB.
-# A KB may still carry its own pair to reach a *different* IMA account; that
-# per-KB binding wins (see ``pipelines/ima/config.py``).
+
 DEFAULT_IMA_SETTINGS: dict[str, Any] = {
     "version": 1,
     "client_id": "",
     "api_key": "",
 }
 
-# LlamaIndex local RAG engine. These are the retrieval + chunking knobs the
-# default engine exposes; they were previously hardcoded / env-only. Kept in
-# their own JSON file so the engine's detail page can read/write them.
-#
-# * ``retrieval_profile`` — "hybrid" (BM25 + vector fusion) or "vector" only.
-# * ``top_k`` — default number of chunks a query returns.
-# * ``vector_top_k_multiplier`` / ``bm25_top_k_multiplier`` — how many extra
-#   candidates each child retriever fetches before fusion re-ranks to ``top_k``.
-# * ``reranker_model`` / ``rerank_top_k`` — optional cross-encoder refinement.
-#   An empty model keeps the existing embedding-only ranking.
-# * ``vector_index_type`` — FAISS index type for the next full index build.
-#   HNSW is opt-in and trades exact recall for sub-linear search at scale.
-# * ``chunk_size`` / ``chunk_overlap`` — indexing chunk geometry; changes apply
-#   on the next (re-)index, not retroactively.
-# * ``image_description_concurrency`` / ``image_description_timeout_seconds`` —
-#   bounded multimodal LLM work while indexing image-heavy documents.
-#
-# ``fusion_num_queries`` is intentionally NOT exposed: query generation needs a
-# real LLM, but the fusion retriever runs on a MockLLM, so any value > 1 would
-# silently degrade results. It stays pinned to the dataclass default.
+
 LLAMAINDEX_VECTOR_PROFILE = "vector"
 LLAMAINDEX_HYBRID_PROFILE = "hybrid"
 _LLAMAINDEX_PROFILES = frozenset({LLAMAINDEX_VECTOR_PROFILE, LLAMAINDEX_HYBRID_PROFILE})
@@ -384,13 +295,7 @@ DEFAULT_LLAMAINDEX_SETTINGS: dict[str, Any] = {
     "image_description_timeout_seconds": 60,
 }
 
-# GraphRAG retrieval knobs (microsoft/graphrag). Only query-time params that the
-# engine passes explicitly (engine.py) are exposed; indexing knobs are left to
-# GraphRAG's auto-config on purpose (the settings.yaml bridge is deliberately
-# minimal). ``response_type`` is a free-form GraphRAG answer style; the UI offers
-# presets but any string is accepted. ``community_level`` controls graph
-# traversal granularity (local/drift). ``dynamic_community_selection`` only
-# affects global search.
+
 DEFAULT_GRAPHRAG_SETTINGS: dict[str, Any] = {
     "version": 1,
     "response_type": "Multiple Paragraphs",
@@ -398,13 +303,7 @@ DEFAULT_GRAPHRAG_SETTINGS: dict[str, Any] = {
     "dynamic_community_selection": False,
 }
 
-# LightRAG retrieval + indexing knobs (HKUDS/LightRAG native SDK). ``top_k``
-# is the number of entities/relations the query pulls; ``response_type`` mirrors
-# GraphRAG's. These ride into ``QueryParam`` and the pinned SDK constructor.
-# ``max_concurrent_files`` sizes the native parser worker pool after Chiron
-# has frozen each ParseService result; pre-parsing itself remains serial.
-# Stable catalog references let LightRAG use a dedicated LLM while the global
-# active chat model remains unchanged for ordinary chat.
+
 DEFAULT_LIGHTRAG_SETTINGS: dict[str, Any] = {
     "version": 2,
     "top_k": 60,
@@ -412,16 +311,14 @@ DEFAULT_LIGHTRAG_SETTINGS: dict[str, Any] = {
     "max_concurrent_files": 1,
     "llm_model_max_async": 4,
     "entity_extract_max_gleaning": 1,
-    # Maps to LightRAG's ``default_llm_timeout`` (seconds). LightRAG derives its
-    # worker execution cap as 2x this value, so 240 -> a 480s per-call ceiling.
+
+
     "llm_timeout": 240,
     "llm_profile_id": "",
     "llm_model_id": "",
 }
 
-# LightRAG Server connection defaults. Individual knowledge bases remain free
-# to override the URL/key when they are connected; this account-level slice is
-# the reusable starting point shown on the engine page and in the create flow.
+
 DEFAULT_LIGHTRAG_SERVER_SETTINGS: dict[str, Any] = {
     "version": 1,
     "server_url": "",
@@ -430,12 +327,7 @@ DEFAULT_LIGHTRAG_SERVER_SETTINGS: dict[str, Any] = {
 
 IGNORE_PROCESS_OVERRIDES_ENV = "CHIRON_IGNORE_PROCESS_ENV_OVERRIDES"
 
-# Names of the variables a parent Chiron process rendered out of the settings
-# files, handed to its children so they can tell "our own launcher derived this
-# from system.json" from "an operator set this in the deployment". Without it the
-# launcher's export looks like a deployment override to the backend and the file
-# can never win again: toggling "check for updates" wrote system.json while the
-# live API kept answering with the value captured at startup (#1536).
+
 SETTINGS_DERIVED_ENV_KEYS = "CHIRON_SETTINGS_DERIVED_ENV_KEYS"
 # (process env name, security_guard key) deployment overrides.
 _SECURITY_GUARD_ENV_KEYS = (
@@ -753,12 +645,12 @@ class RuntimeSettingsService:
     def load_lightrag(self) -> dict[str, Any]:
         path = self.path_for("lightrag")
         if path.exists():
-            # Invalid role settings must never become legacy chat-model fallback.
+
             with path.open(encoding="utf-8") as handle:
                 loaded = json.load(handle)
             if not isinstance(loaded, dict):
                 raise ValueError("LightRAG settings must be an object.")
-            # Existing files without a version predate independent roles.
+
             normalized = self._normalize_lightrag(
                 {**DEFAULT_LIGHTRAG_SETTINGS, "version": 1, **loaded}
             )
@@ -821,20 +713,11 @@ class RuntimeSettingsService:
             "AUTH_COOKIE_SECURE": _bool_env(auth["cookie_secure"]),
             "AUTH_PRIVATE_LOGIN_HOSTS": ",".join(auth["private_login_hosts"]),
             "NEXT_PUBLIC_AUTH_ENABLED": _bool_env(auth["enabled"]),
-            # Consumed server-side by the Next.js middleware (web/proxy.ts) at
-            # request time — NOT inlined into the browser bundle. The proxy
-            # rewrites /api/* and /ws/* to CHIRON_API_BASE_URL and uses
+
+
             # CHIRON_AUTH_ENABLED to gate the login redirect. The launcher and
-            # the Docker entrypoint both export these through render_environment,
-            # so the two deployment paths stay in sync. CHIRON_API_BASE_URL is
-            # the address the frontend *server* uses to reach the backend; the
-            # browser itself only ever talks to the frontend origin.
-            #
-            # The fallback is the IPv4 loopback, not "localhost": on a dual-stack
-            # host that name resolves to ::1 first, while uvicorn binds 0.0.0.0
-            # (IPv4 only), so every rewritten /api/* request fails to connect.
-            # The launcher passes the same literal (see runtime/launcher.py), so
-            # both deployment paths agree.
+
+
             "CHIRON_API_BASE_URL": (
                 system["next_public_api_base"]
                 or system["next_public_api_base_external"]
@@ -851,8 +734,8 @@ class RuntimeSettingsService:
     def export_environment(self, *, overwrite: bool = True) -> dict[str, str]:
         env = self.render_environment()
         for key, value in env.items():
-            # Read through the same view the override policy reads, so "the
-            # operator set this" means one thing in both places.
+
+
             current = self.process_env.get(key)
             if (
                 current
@@ -880,9 +763,8 @@ class RuntimeSettingsService:
         if self._ignore_process_overrides():
             return ""
         if key in self._settings_derived_keys:
-            # A parent Chiron process rendered this out of the settings files,
-            # so the files stay in charge and a later save takes effect live
-            # (#1536). An operator-set variable is never on that list.
+
+
             return ""
         value = self.process_env.get(key, "")
         if not value:
@@ -1111,8 +993,8 @@ class RuntimeSettingsService:
         }
 
     def _apply_llamaindex_process_overrides(self, settings: dict[str, Any]) -> dict[str, Any]:
-        # Only the retrieval profile had an env override historically
-        # (CHIRON_RAG_RETRIEVAL_PROFILE / RAG_RETRIEVAL_PROFILE); preserve it.
+
+
         payload = dict(settings)
         if value := (
             self._process_env_value("CHIRON_RAG_RETRIEVAL_PROFILE")
@@ -1129,7 +1011,7 @@ class RuntimeSettingsService:
         if vector_index_type not in _LLAMAINDEX_VECTOR_INDEX_TYPES:
             vector_index_type = LLAMAINDEX_FLAT_VECTOR_INDEX
         chunk_size = _coerce_clamped_int(settings.get("chunk_size"), 512, 64, 8192)
-        # Overlap must stay below the chunk size or chunking degenerates.
+
         chunk_overlap = _coerce_clamped_int(
             settings.get("chunk_overlap"), 50, 0, max(0, chunk_size - 1)
         )
@@ -1165,8 +1047,8 @@ class RuntimeSettingsService:
         }
 
     def _normalize_response_type(self, value: Any) -> str:
-        # GraphRAG/LightRAG accept any answer-style string; just trim + cap so a
-        # pathological value can't blow up a prompt.
+
+
         text = _string(value) or "Multiple Paragraphs"
         return text[:80]
 
@@ -1187,8 +1069,7 @@ class RuntimeSettingsService:
         if type(version) is not int or version not in {1, 2}:
             raise ValueError("Unsupported LightRAG settings version.")
 
-        # Missing means a released, legacy setting. Never turn malformed new
-        # configuration back into a legacy model fallback.
+
         role_models = settings.get("role_models")
         roles = (
             LightRagRoleModels.model_validate(role_models).model_dump()
@@ -1404,7 +1285,7 @@ class RuntimeSettingsService:
             DEFAULT_SYSTEM_SETTINGS["chat_attachment_max_total_mb"],
             *CHAT_ATTACHMENT_MAX_TOTAL_MB_RANGE,
         )
-        # A per-message total below the per-file cap is contradictory; lift it.
+
         max_total_mb = max(max_total_mb, max_file_mb)
         raw_guard = settings.get("security_guard")
         guard = raw_guard if isinstance(raw_guard, dict) else {}
@@ -1463,8 +1344,8 @@ class RuntimeSettingsService:
                 "rate_limit_window": _coerce_clamped_int(
                     guard.get("rate_limit_window"), guard_defaults["rate_limit_window"], 1, 86_400
                 ),
-                # An absent key keeps the loopback default; an explicit empty
-                # list means "trust no proxy".
+
+
                 "trusted_proxies": _host_list(guard["trusted_proxies"])
                 if "trusted_proxies" in guard
                 else list(guard_defaults["trusted_proxies"]),
@@ -1582,8 +1463,6 @@ def get_chat_attachment_limits() -> ChatAttachmentLimits:
     )
 
 
-# uvicorn's default WebSocket frame ceiling. Never derive below it so chat
-# behaves identically to older builds even if the configured totals are tiny.
 _WS_MAX_SIZE_FLOOR = 16 * 1024 * 1024
 
 
@@ -1621,18 +1500,6 @@ def get_ws_max_size() -> int:
     return compute_ws_max_size(get_chat_attachment_limits().max_total_bytes)
 
 
-# Idle keep-alive window for backend HTTP connections — wire into every uvicorn
-# launch. The browser never reaches the backend directly: `web/proxy.ts` rewrites
-# `/api/*` and Next.js forwards over Node's `http.globalAgent`, which pools idle
-# sockets and reaps them on its own 5s `timeout`. uvicorn's `timeout_keep_alive`
-# also defaults to 5s, so both ends armed an identical idle timer on the same
-# socket and raced to close it: when the server's FIN landed on a socket the pool
-# was simultaneously handing to a new request, the request died with `ECONNRESET`
-# and the proxy turned it into a 500 ("Failed to proxy ... socket hang up" ->
-# "Failed to load sessions" in the UI). Any value comfortably above the proxy's
-# 5s reaper leaves the client as the only side that closes an idle connection,
-# which is the safe direction — a pool retiring its own socket removes it before
-# any request can be assigned to it, so the collision cannot happen at all.
 HTTP_KEEP_ALIVE_TIMEOUT = 300
 
 

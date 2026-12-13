@@ -22,8 +22,7 @@ export function GalleryApp() {
       }
     }
     void load()
-    // Gallery is a view over Library files: a delete/restore/purge in
-    // the Library or Trash windows changes what belongs here.
+
     const on = () => void load()
     window.addEventListener('chiron-library-changed', on)
     return () => {

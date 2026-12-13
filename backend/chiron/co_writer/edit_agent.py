@@ -20,7 +20,7 @@ from chiron.tools.web_search import web_search
 
 
 # Resolved per-call so a per-user PathService (set after auth) routes
-# co-writer history/tool-call files under the caller's own workspace.
+
 def _user_dir():
     return get_path_service().get_co_writer_dir()
 
@@ -39,9 +39,6 @@ def ensure_dirs():
     tool_calls_dir().mkdir(parents=True, exist_ok=True)
 
 
-# History is a debugging/audit trail, not a primary store: cap the entry
-# count and clip stored texts so a long-lived workspace can't grow the file
-# (rewritten in full on every operation) without bound.
 _HISTORY_MAX_ENTRIES = 200
 _HISTORY_TEXT_LIMIT = 20_000
 
@@ -159,7 +156,7 @@ class EditAgent(BaseAgent):
             if not context:
                 source = None
 
-        # Build prompts
+
         system_template = self.get_prompt(
             "system",
             "You are an expert editor and writing assistant.\n\nAvailable reference tools:\n{available_tools}",
@@ -190,8 +187,7 @@ class EditAgent(BaseAgent):
         )
         user_prompt += text_template.format(text=text)
 
-        # PageIndex reading belongs inside the edit reasoning loop; traditional
-        # RAG and web sources keep the existing prefetch path above.
+
         self.logger.info(f"Calling LLM for {action}...")
         if pageindex_source and kb_name:
             from chiron.services.rag.pipelines.pageindex.reasoning import (
@@ -227,7 +223,7 @@ class EditAgent(BaseAgent):
                 _chunks.append(_c)
             response = clean_thinking_tags("".join(_chunks), self.binding, self.get_model())
 
-        # Record operation history
+
         append_history(
             {
                 "id": operation_id,
@@ -297,8 +293,8 @@ class EditAgent(BaseAgent):
             return "", None
         self.logger.info(f"Searching Web for: {query}")
         try:
-            # web_search is synchronous network I/O; keep it off the
-            # event loop so concurrent requests aren't stalled.
+
+
             search_result = await asyncio.to_thread(web_search, query)
             context = search_result.get("answer", "")
             self.logger.info(f"Web context found: {len(context)} chars")
@@ -349,7 +345,7 @@ class EditAgent(BaseAgent):
         response = clean_thinking_tags("".join(_chunks), self.binding, self.get_model())
         response = _readable_automark_output(response, text)
 
-        # Record operation history
+
         append_history(
             {
                 "id": operation_id,
@@ -393,7 +389,6 @@ class EditAgent(BaseAgent):
         return "reference" if lang == "en" else "参考资料"
 
 
-# Legacy compatibility - export get_stats pointing to BaseAgent's stats
 def get_stats():
     """Get shared stats tracker for co_writer module."""
     return BaseAgent.get_stats("co_writer")

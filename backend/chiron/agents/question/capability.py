@@ -40,10 +40,8 @@ class DeepQuestionCapability(TurnCapability):
         overrides = context.config_overrides
         mode = str(overrides.get("mode", "custom") or "custom").strip().lower()
         topic = str(overrides.get("topic") or context.user_message or "").strip()
-        # Validate user-fixable input before allocating a workspace or invoking
-        # any provider/parser.  This keeps an empty custom request from
-        # surfacing a low-level filesystem error such as ``Operation not
-        # permitted``.
+
+
         if mode == "custom" and not topic:
             await stream.error(
                 i18n.t(
@@ -59,8 +57,8 @@ class DeepQuestionCapability(TurnCapability):
             output_dir = Path(runtime_workspace.output_dir) / "question_generation"
             output_dir.mkdir(parents=True, exist_ok=True)
         else:
-            # Direct legacy callers that do not construct a TurnRuntimeContext
-            # retain their historical storage path.
+
+
             from chiron.services.path_service import get_path_service
 
             output_dir = get_path_service().get_task_workspace("deep_question", turn_id)
@@ -115,9 +113,8 @@ class DeepQuestionCapability(TurnCapability):
         history_context = str(context.metadata.get("conversation_context_text", "") or "").strip()
 
         if mode != "mimic":
-            # New custom-mode pipeline: explore → plan → per-question quiz loop.
-            # The pipeline owns its own stream.content / stream.result emission;
-            # nothing here to render afterwards.
+
+
             from chiron.agents.question.history import load_session_quiz_history
             from chiron.agents.question.pipeline import QuestionPipeline
             from chiron.agents.question.request_config import (
@@ -159,9 +156,7 @@ class DeepQuestionCapability(TurnCapability):
             )
             return
 
-        # Mimic mode — also runs through QuestionPipeline, but parses the
-        # exam paper into templates first and passes them via
-        # ``templates_override`` so explore + plan are skipped.
+
         await self._run_mimic_mode(
             context=context,
             stream=stream,
@@ -239,10 +234,8 @@ class DeepQuestionCapability(TurnCapability):
                 await stream.thinking(message, source=self.name, stage="exploring")
 
         if pdf_attachment and pdf_attachment.base64:
-            # Bridge MinerU's progress lines (emitted from the parser worker
-            # thread) back onto the event loop so the trace panel streams them
-            # live — model downloads and per-page parsing would otherwise look
-            # like a silent multi-minute hang.
+
+
             loop = asyncio.get_running_loop()
 
             def _parse_progress(line: str) -> None:
@@ -261,9 +254,8 @@ class DeepQuestionCapability(TurnCapability):
                         source=self.name,
                         stage="exploring",
                     )
-                    # The parser reopens the paper by path. Windows refuses that
-                    # while a delete-on-close NamedTemporaryFile still holds it,
-                    # so write the file and close it before parsing.
+
+
                     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
                         temp_pdf = Path(temp_dir) / "paper.pdf"
                         temp_pdf.write_bytes(base64.b64decode(pdf_attachment.base64))
@@ -321,9 +313,8 @@ class DeepQuestionCapability(TurnCapability):
             return
 
         if "[Attached Documents]" in context.user_message:
-            # No paper available — degrade to custom-mode generation but
-            # bias the pipeline toward shadowing the attached source by
-            # prefixing the user message with an explicit instruction.
+
+
             mimic_hint = (
                 "[Mimic the attached source document as closely as possible: "
                 "style, difficulty, structure, and assessed concepts.]\n\n"

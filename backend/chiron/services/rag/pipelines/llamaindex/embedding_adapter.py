@@ -28,9 +28,6 @@ class _IndexingProgress:
     completed_batches: int = 0
 
 
-# An executor thread inherits the indexing operation's context. Keep both the
-# callback and its cumulative count there: a timed-out worker must never pick
-# up a later task's callback from a shared CustomEmbedding instance (#1478).
 _task_progress_callback: ContextVar[Callable[[int, int], None] | None] = ContextVar(
     "llamaindex_progress_callback", default=None
 )

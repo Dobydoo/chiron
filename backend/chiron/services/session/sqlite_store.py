@@ -44,9 +44,8 @@ from .workspace_preferences import upgrade_workspace_preferences
 
 
 def _json_dumps(value: Any) -> str:
-    # default=str: a single non-serializable object inside an event payload
-    # (e.g. a dataclass smuggled into tool args) must degrade to its repr,
-    # never kill message/event persistence for the whole turn.
+
+
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
@@ -63,11 +62,6 @@ def _migration_lock(db_path: Path) -> Iterator[None]:
         yield
 
 
-# Sentinel so ``add_message`` can distinguish "caller wants the legacy
-# auto-pick-latest-message default" from "caller explicitly wants the
-# message attached at the session root (parent = NULL)". Both surface as
-# ``None`` in the public ``parent_message_id`` arg, which is why we need
-# a sentinel separate from None.
 class _Unset:
     pass
 
@@ -98,22 +92,17 @@ def _json_loads(value: str | None, default: Any) -> Any:
         return default
 
 
-# Imported conversations share the session tables with native chats but carry
-# this id prefix as their discriminator (see ``SQLiteSessionStore._WHERE_*``).
 _IMPORTED_ID_PREFIX = "imported_"
 _ID_SAFE = re.compile(r"[^A-Za-z0-9_-]")
 SCORE_TRENDS = frozenset({"new", "improved", "declined", "unchanged"})
-# Stored ``result=''`` is a pre-v2 row: treat it as already graded so wrong
-# lists do not swallow ungraded spectacle rows, and old incorrect rows stay
-# in the wrong filter.
+
+
 _GRADED_RESULT_SQL = "COALESCE(NULLIF(n.result,''),'graded') NOT IN ('ungraded','voided','')"
 _GRADED_RESULT_SQL_UNALIASED = (
     "COALESCE(NULLIF(result,''),'graded') NOT IN ('ungraded','voided','')"
 )
-# An entry whose session sits in the recycle bin is hidden from the question
-# bank until the session is restored. ``{entries}`` names the notebook_entries
-# alias of the surrounding query, so every listing, count and chip applies the
-# same rule.
+
+
 _NOT_RECYCLED_ENTRY_SQL = (
     "NOT EXISTS (SELECT 1 FROM sessions s"
     " WHERE s.id = {entries}.session_id AND s.deleted_at IS NOT NULL)"
@@ -268,14 +257,14 @@ class SQLiteSessionStore:
         try:
             os.replace(legacy_path, self.db_path)
         except OSError:
-            # Fall back to leaving the legacy DB in place if an OS-level move
-            # is not possible; the new DB path will be initialized empty.
+
+
             pass
 
     def _initialize(self) -> None:
         with self._connect() as conn:
-            # WAL permits readers while another worker commits a turn/event
-            # batch.  It is persistent for this database once enabled.
+
+
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(
                 """
@@ -492,8 +481,8 @@ class SQLiteSessionStore:
                 try:
                     conn.execute("ALTER TABLE sessions DROP COLUMN kind")
                 except sqlite3.OperationalError:
-                    # Older SQLite builds may not support DROP COLUMN. The
-                    # application no longer reads or writes this legacy field.
+
+
                     pass
             message_columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(messages)").fetchall()
@@ -502,11 +491,8 @@ class SQLiteSessionStore:
                 conn.execute("ALTER TABLE messages ADD COLUMN metadata_json TEXT DEFAULT '{}'")
             if "parent_message_id" not in message_columns:
                 conn.execute("ALTER TABLE messages ADD COLUMN parent_message_id INTEGER")
-                # Backfill: for every existing session, treat the message stream
-                # as a single linear path — each row's parent is the previous
-                # row (by id) in the same session. Rows with no predecessor stay
-                # NULL. We do this per session in pure Python to avoid relying
-                # on window functions, which older SQLite builds may not have.
+
+
                 sessions_rows = conn.execute("SELECT id FROM sessions").fetchall()
                 for srow in sessions_rows:
                     prev_id: int | None = None
@@ -521,9 +507,8 @@ class SQLiteSessionStore:
                                 (prev_id, mrow[0]),
                             )
                         prev_id = mrow[0]
-            # Always ensure the parent-lookup index exists — covers both
-            # the legacy-migration case (just added the column) and the
-            # fresh-DB case (created above without the index inline).
+
+
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_messages_parent "
                 "ON messages(session_id, parent_message_id)"
@@ -605,8 +590,8 @@ class SQLiteSessionStore:
                 conn.execute(f"ALTER TABLE turns ADD COLUMN {name} {definition}")
         if "assistant_message_id" not in columns:
             conn.execute("ALTER TABLE turns ADD COLUMN assistant_message_id INTEGER")
-            # v1.6.3 already persisted DONE with the assistant row id. Recover
-            # those links once so old traces can be served from turn_events.
+
+
             conn.execute(
                 """
                 UPDATE turns
@@ -687,11 +672,11 @@ class SQLiteSessionStore:
             return
         if "turn_id" not in notebook_cols:
             conn.execute("ALTER TABLE notebook_entries ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''")
-        # SQLite stores table-level UNIQUE constraints as auto-indexes whose
-        # names start with ``sqlite_autoindex_notebook_entries_``; the columns
+
+
         # they cover live in PRAGMA index_info. Detect whether any existing
-        # auto-index still covers only (session_id, question_id) and, if so,
-        # rebuild the table to swap in the new scope.
+
+
         needs_rebuild = False
         for idx_row in conn.execute("PRAGMA index_list(notebook_entries)").fetchall():
             idx_name = idx_row[1]
@@ -984,7 +969,7 @@ class SQLiteSessionStore:
                     is_correct, resolved, bookmarked, followup_session_id,
                     ai_judgment, created_at, updated_at
                 FROM notebook_entries
-                """  # nosec B608 - expressions depend only on inspected schema columns
+                """
             )
             conn.execute("DROP TABLE notebook_entries")
             conn.execute("ALTER TABLE notebook_entries_new RENAME TO notebook_entries")
@@ -1082,7 +1067,7 @@ class SQLiteSessionStore:
                     assessment_type, result, mastery_path_id,
                     knowledge_point_id, occurred_at, assessment_json
                 FROM assessment_attempts
-                """  # nosec B608 - expressions depend only on inspected schema columns
+                """
             )
             conn.execute("DROP TABLE assessment_attempts")
             conn.execute("ALTER TABLE assessment_attempts_new RENAME TO assessment_attempts")
@@ -1127,12 +1112,8 @@ class SQLiteSessionStore:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        # sqlite3.Connection's own context manager commits/rolls back but does
-        # NOT close the connection — so naked `with sqlite3.connect(...)` leaks
-        # one FD per call until GC. Wrap it so each call site gets both
-        # transaction semantics and deterministic close. The inner `with conn`
-        # commits on clean exit and rolls back on exception, so call sites do
-        # NOT need an explicit conn.commit() (any remaining ones are no-ops).
+
+
         conn = sqlite3.connect(self.db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
@@ -1194,8 +1175,8 @@ class SQLiteSessionStore:
         scope = get_workspace_scope()
         workspace_id = scope.workspace_id if scope is not None else ""
         with self._connect() as conn:
-            # #1793: bind a first submission and its conversation atomically,
-            # before the transport can lose the SESSION acknowledgement.
+
+
             conn.execute("BEGIN IMMEDIATE")
             prior = conn.execute(
                 "SELECT * FROM turn_submissions WHERE client_submission_id = ?", (submission_id,)
@@ -1313,7 +1294,7 @@ class SQLiteSessionStore:
                     (replacement_id, workspace_id, digest, session_id),
                 )
                 if old is None:
-                    # The original may still be in a delayed transport queue.
+
                     conn.execute(
                         "INSERT INTO turn_submissions (client_submission_id, workspace_id, request_digest, session_id, superseded_by) VALUES (?, ?, '', ?, ?)",
                         (original_id, workspace_id, session_id, replacement_id),
@@ -1475,7 +1456,7 @@ class SQLiteSessionStore:
         replay_fields: dict[str, Any] = {}
         try:
             with self._connect() as conn:
-                # Serialize the active-turn check and insert across processes.
+
                 conn.execute("BEGIN IMMEDIATE")
                 session = conn.execute(
                     "SELECT id FROM sessions WHERE id = ?", (session_id,)
@@ -1548,8 +1529,8 @@ class SQLiteSessionStore:
                         (resolved_turn_id, submission_id, session_id),
                     )
         except sqlite3.IntegrityError as exc:
-            # The partial unique index wins races where another process inserts
-            # after our read but before our insert.
+
+
             raise ActiveTurnConflict(f"Session already has an active turn: {session_id}") from exc
         return {
             **replay_fields,
@@ -1793,10 +1774,8 @@ class SQLiteSessionStore:
         events: list[dict[str, Any]],
         fencing_token: int | None = None,
     ) -> list[dict[str, Any]]:
-        # Batch variant of _append_turn_event_sync: one transaction for the whole
-        # post-stream flush instead of one fsync'd commit per event. On slow
-        # storage (e.g. NAS spinning disks) per-event commits stretch a turn's
-        # finalisation to minutes while the client spinner keeps running.
+
+
         now = time.time()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -1940,8 +1919,8 @@ class SQLiteSessionStore:
         return cur.rowcount > 0
 
     async def link_turn_message(self, turn_id: str, assistant_message_id: int | str) -> bool:
-        # Widened to match SessionStoreProtocol: PocketBase hands out string
-        # ids, and the coercion below already accepts either spelling.
+
+
         return await self._run(self._link_turn_message_sync, turn_id, int(assistant_message_id))
 
     def _get_message_trace_sync(
@@ -2128,17 +2107,16 @@ class SQLiteSessionStore:
 
             resolved_parent_id: int | None
             if isinstance(parent_message_id, _Unset):
-                # Legacy auto-append path: chain off the latest row in the
-                # session so the linear thread stays connected.
+
+
                 last_row = conn.execute(
                     "SELECT id FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 1",
                     (session_id,),
                 ).fetchone()
                 resolved_parent_id = int(last_row["id"]) if last_row is not None else None
             else:
-                # Caller pinned a parent explicitly — including ``None``,
-                # which means "attach at the session root" (used by edits
-                # of the very first message in a session).
+
+
                 resolved_parent_id = (
                     int(parent_message_id) if parent_message_id is not None else None
                 )
@@ -2163,11 +2141,7 @@ class SQLiteSessionStore:
                 ),
             )
 
-            # Title is no longer derived from the first user message — the
-            # turn runtime calls an LLM to generate a real summary title
-            # once the first user+assistant pair is complete. Until then
-            # the session keeps the default sentinel ``New conversation``
-            # which the frontend renders as a breathing "New chat" chip.
+
             conn.execute(
                 "UPDATE sessions SET updated_at = ? WHERE id = ?",
                 (now, session_id),
@@ -2184,9 +2158,8 @@ class SQLiteSessionStore:
         events: list[dict[str, Any]] | None = None,
         attachments: list[dict[str, Any]] | None = None,
         metadata: dict[str, Any] | None = None,
-        # ``str`` satisfies SessionStoreProtocol (PocketBase parents are string
-        # record ids); on the SQLite backend a non-None parent is always the
-        # integer rowid this store itself returned.
+
+
         parent_message_id: int | str | None | _Unset = _PARENT_AUTO,
     ) -> int:
         return await self._run(
@@ -2219,8 +2192,8 @@ class SQLiteSessionStore:
             prefs = {}
         meta = dict(prefs.get("import") or {})
         changed = False
-        # Only attribution fields propagate on re-import; source/external_id are
-        # part of the dedup identity and never change for a given session.
+
+
         for key in ("agent_id", "agent_name", "source_cwd"):
             value = incoming_import.get(key)
             if value and meta.get(key) != value:
@@ -2249,13 +2222,8 @@ class SQLiteSessionStore:
                 "SELECT preferences_json FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
             if existing is not None:
-                # Idempotent on content: a session imported before keeps its
-                # (possibly already-continued) state — re-importing the same
-                # folder never duplicates rows or clobbers the user's edits.
-                # We do, however, backfill agent attribution (agent_id /
-                # agent_name) so re-syncing re-tags conversations that were
-                # imported before the agent model existed, and an agent rename
-                # propagates. This only touches the ``import`` metadata block.
+
+
                 updated = self._backfill_import_meta_sync(
                     conn, session_id, existing["preferences_json"], preferences
                 )
@@ -2445,9 +2413,9 @@ class SQLiteSessionStore:
             user_msg = msg if role == "user" else paired_msg
             turn_row = None
             if role == "assistant":
-                # An assistant row is linked to the turn that produced it,
+
                 # which stays authoritative when ordering alone cannot tell
-                # (a regenerated answer shares its user row with the old turn).
+
                 turn_row = conn.execute(
                     """
                     SELECT id, status
@@ -2459,9 +2427,8 @@ class SQLiteSessionStore:
                 ).fetchone()
 
             if turn_row is None and user_msg is not None:
-                # Production stamps the owning turn id on the user row
-                # (executor writes metadata.turn_id), including the recovered
-                # worker_lost case that never gets an assistant row.
+
+
                 stamped_turn_id = ""
                 metadata = _json_loads(user_msg["metadata_json"], {})
                 if isinstance(metadata, dict):
@@ -2478,9 +2445,8 @@ class SQLiteSessionStore:
                     ).fetchone()
 
             if turn_row is None and user_msg is not None:
-                # Legacy rows predate the stamp: the owning turn is the last
-                # one created at or before the user row. A turn row is always
-                # written before its user row, so a later turn must never match.
+
+
                 turn_row = conn.execute(
                     """
                     SELECT id, status
@@ -2507,8 +2473,8 @@ class SQLiteSessionStore:
                 }
 
             if role == "assistant" and paired_msg is not None:
-                # Regenerated answers share their question with sibling answers.
-                # Deleting one branch must keep the question those siblings use.
+
+
                 sibling = conn.execute(
                     """
                     SELECT 1 FROM messages
@@ -2538,9 +2504,7 @@ class SQLiteSessionStore:
             if paired_msg is not None:
                 ids_to_delete.append(int(paired_msg["id"]))
 
-            # Splice the deleted rows out of the parent-pointer tree: children
-            # of a deleted row inherit its parent, in descending id order so a
-            # pair's subtree rides up to the pair's parent in one pass (#912).
+
             for mid in sorted(ids_to_delete, reverse=True):
                 conn.execute(
                     """
@@ -2554,7 +2518,7 @@ class SQLiteSessionStore:
                 )
 
             conn.execute(
-                f"DELETE FROM messages WHERE id IN ({','.join('?' * len(ids_to_delete))})",  # nosec B608
+                f"DELETE FROM messages WHERE id IN ({','.join('?' * len(ids_to_delete))})",
                 tuple(ids_to_delete),
             )
             detached_thread_ids = self._detach_threads_for_messages_sync(
@@ -2664,11 +2628,10 @@ class SQLiteSessionStore:
             """,
             (turn_id,),
         ).fetchone()
-        # Preview queries stay bounded even for a very long agentic turn. The
+
         # critical query reserves older terminal/result/card state; the
-        # semantic query fills the remaining tail with tool activity. Both card
-        # channels are named: the generic ask_user one and the mastery course's
-        # own question card, which a settled message cannot render without.
+
+
         columns = "turn_id, seq, type, source, stage, content, metadata_json, timestamp"
         cards = """
             json_extract(metadata_json, '$.ask_user') IS NOT NULL
@@ -2691,7 +2654,7 @@ class SQLiteSessionStore:
                 WHERE turn_id = ? AND ({condition})
                 ORDER BY seq DESC
                 LIMIT ?
-                """,  # nosec B608 - columns/condition are literals; every value binds via ?
+                """,
                 (turn_id, MAX_TRACE_PREVIEW_EVENTS),
             ).fetchall()
             rows_by_seq.update({int(row["seq"]): row for row in rows})
@@ -2705,14 +2668,8 @@ class SQLiteSessionStore:
             "total": total,
             "last_seq": int(stats["last_seq"]),
             "truncated": compacted or total != len(preview),
-            # How long the turn actually took, measured over *every* event
-            # rather than the preview. The preview deliberately keeps only
-            # tool and terminal events, so the moment the turn began — the
-            # ``session`` / ``stage_start`` pair — is never in it. Timing the
-            # preview therefore starts the clock at the first tool call and
-            # silently drops however long the model spent thinking before it,
-            # which for a round that thinks and then answers in one burst is
-            # the whole turn (it renders as "0s").
+
+
             **_trace_bounds(stats["started_at"], stats["ended_at"]),
         }
         return preview, metadata
@@ -2801,7 +2758,7 @@ class SQLiteSessionStore:
         with self._connect() as conn:
             chain: list[dict[str, Any]] = []
             current: int | None = int(leaf_message_id)
-            # Bound the walk defensively in case of corrupted parent pointers.
+
             safety = 10_000
             while current is not None and safety > 0:
                 row = conn.execute(
@@ -2924,8 +2881,8 @@ class SQLiteSessionStore:
                     }
                     for row in rows
                 ]
-            # Branch-aware path walk: include only ancestors (+ leaf) so
-            # sibling branches at any depth are excluded from LLM context.
+
+
             chain: list[dict[str, Any]] = []
             current: int | None = int(leaf_message_id)
             safety = 10_000
@@ -2967,10 +2924,7 @@ class SQLiteSessionStore:
     ) -> list[dict[str, Any]]:
         return await self._run(self._get_messages_for_context_sync, session_id, leaf_message_id)
 
-    # Imported conversations live in the same tables as native chats (so the
-    # chat loop can re-open and continue them) but carry an ``imported_`` id
-    # prefix. That prefix is the discriminator — it travels with the primary
-    # key, so we filter on it instead of adding a column + migration.
+
     _SESSION_SUMMARY_SQL = """
         SELECT
             s.id,
@@ -3013,17 +2967,7 @@ class SQLiteSessionStore:
         LIMIT ? OFFSET ?
     """
 
-    # ``ESCAPE '\'`` makes the underscore in ``imported_`` literal rather than
-    # the LIKE single-char wildcard.
-    #
-    # Reading conversations used to be filtered out here. They were hidden
-    # because a flat "Recents" list mixed them in with ordinary chats and
-    # clicking one dropped the reader into the generic chat surface without
-    # their material — but
-    # hiding them meant a learner had no way back to a reading conversation
-    # except by reopening its collection. The sidebar now files them under
-    # their collection and ``sessionRoute`` sends a click back to the reader,
-    # so they belong in the list like everything else.
+
     _WHERE_NATIVE = r"""
         WHERE s.id NOT LIKE 'imported\_%' ESCAPE '\' AND s.deleted_at IS NULL
     """
@@ -3129,7 +3073,7 @@ class SQLiteSessionStore:
         with self._connect() as conn:
             total = int(
                 conn.execute(
-                    f"SELECT COUNT(*) FROM sessions s WHERE {match_condition}",  # nosec B608
+                    f"SELECT COUNT(*) FROM sessions s WHERE {match_condition}",
                     (normalized, normalized),
                 ).fetchone()[0]
             )
@@ -3201,7 +3145,7 @@ class SQLiteSessionStore:
                 LEFT JOIN best_messages bm ON bm.session_id = s.id
                 GROUP BY s.id
                 ORDER BY s.updated_at DESC, s.id ASC
-                """,  # nosec B608 - match_condition is a module-owned SQL literal
+                """,
                 (
                     normalized,
                     normalized,
@@ -3263,9 +3207,8 @@ class SQLiteSessionStore:
         self, session_id: str, preferences: dict[str, Any], touch: bool = True
     ) -> bool:
         with self._connect() as conn:
-            # The merge below is read-modify-write. IMMEDIATE makes concurrent
-            # preference writers (a turn, a detach, the backfill) serialize
-            # instead of the last writer restoring a stale JSON document.
+
+
             conn.execute("BEGIN IMMEDIATE")
             current = conn.execute(
                 "SELECT preferences_json FROM sessions WHERE id = ?",
@@ -3278,8 +3221,8 @@ class SQLiteSessionStore:
                 **(preferences or {}),
             }
             merged = upgrade_workspace_preferences(merged)
-            # ``touch=False`` records metadata (a link, a migration) without
-            # making the conversation look recently used.
+
+
             cur = conn.execute(
                 """
                 UPDATE sessions
@@ -3353,7 +3296,6 @@ class SQLiteSessionStore:
         session["active_turns"] = await self.list_active_turns(session_id)
         return session
 
-    # ── Notebook entries ──────────────────────────────────────────────
 
     @staticmethod
     def _optional_float(value: Any) -> float | None:
@@ -3439,12 +3381,8 @@ class SQLiteSessionStore:
             if not question or not question_id:
                 continue
             turn_id = (item.get("turn_id") or "").strip()
-            # ``user_answer_images`` is an optional list of records
-            # ``[{id, url, filename, mime_type}, …]``. We serialise it
-            # here so callers that only know about text don't need to
-            # know JSON. ``None`` keeps the existing column value on
-            # UPDATE (avoid clobbering stored images on a partial
-            # upsert that only changes ``is_correct``).
+
+
             images_value = item.get("user_answer_images")
             images_json = _json_dumps(images_value) if isinstance(images_value, list) else None
             source = str(item.get("source") or "deep_question")
@@ -3819,7 +3757,7 @@ class SQLiteSessionStore:
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT assessment_json FROM assessment_attempts "
-                f"WHERE {' AND '.join(clauses)} ORDER BY occurred_at, rowid",  # nosec B608
+                f"WHERE {' AND '.join(clauses)} ORDER BY occurred_at, rowid",
                 tuple(params),
             ).fetchall()
         return [_json_loads(str(row["assessment_json"]), {}) for row in rows]
@@ -3896,7 +3834,7 @@ class SQLiteSessionStore:
             if not wanted:
                 return {}
             placeholders = ",".join("?" for _ in wanted)
-            sql += f" AND question_id IN ({placeholders})"  # nosec B608
+            sql += f" AND question_id IN ({placeholders})"
             params.extend(wanted)
         with self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()
@@ -3981,7 +3919,7 @@ class SQLiteSessionStore:
                 SELECT question_id, assessment_json FROM assessment_attempts
                 WHERE source = 'immersive_reading'
                   AND question_id IN ({placeholders})
-                """  # nosec B608 - fixed SQL columns with bound values
+                """
             rows = conn.execute(
                 query,
                 tuple(wanted),
@@ -4092,7 +4030,7 @@ class SQLiteSessionStore:
                 FROM reading_quiz_rewards
                 WHERE material_id IN ({placeholders})
                 GROUP BY material_id
-                """  # nosec B608 - fixed SQL columns with bound values
+                """
             rows = conn.execute(
                 query,
                 tuple(wanted),
@@ -4170,7 +4108,6 @@ class SQLiteSessionStore:
             "updated_at": float(row["updated_at"]),
         }
 
-    # ---- question bank (notebook_entries) queries -----------------------
 
     @staticmethod
     def _question_bank_filters(query: QuestionBankQuery) -> tuple[str, str, list[Any]]:
@@ -4242,14 +4179,14 @@ class SQLiteSessionStore:
             conditions.append("n.session_id = ?")
             params.append(query.session_id)
         if query.session_ids is not None:
-            # Only the placeholder shape is interpolated; session ids remain
-            # bound parameters. ``IN (NULL)`` is the explicit empty-set case.
+
+
             placeholders = ",".join("?" for _ in query.session_ids) or "NULL"
             conditions.append(f"n.session_id IN ({placeholders})")
             params.extend(query.session_ids)
         if query.search:
-            # ESCAPE so a learner searching for "50%" or "a_b" gets literal
-            # matches instead of the wildcards those characters would be.
+
+
             needle = f"%{_escape_like(query.search)}%"
             conditions.append(
                 "(n.question LIKE ? ESCAPE '\\' OR n.user_answer LIKE ? ESCAPE '\\' "
@@ -4276,7 +4213,7 @@ class SQLiteSessionStore:
             INNER JOIN notebook_categories c ON c.id = ec.category_id
             WHERE ec.entry_id IN ({placeholders})
             ORDER BY c.name
-            """,  # nosec B608 - only `?` placeholders are interpolated; every value binds
+            """,
             tuple(entry_ids),
         ).fetchall()
         grouped: dict[int, list[dict[str, Any]]] = {}
@@ -4299,7 +4236,7 @@ class SQLiteSessionStore:
                  ORDER BY e.reviewed_at DESC, e.rowid DESC LIMIT 1) AS last_answer,
                 (SELECT e.rating FROM practice_review_events e WHERE e.entry_id=r.entry_id
                  ORDER BY e.reviewed_at DESC, e.rowid DESC LIMIT 1) AS last_rating
-                FROM practice_review_state r WHERE r.entry_id IN ({placeholders})""",  # nosec B608
+                FROM practice_review_state r WHERE r.entry_id IN ({placeholders})""",
             entry_ids,
         ).fetchall()
         return {int(row["entry_id"]): dict(row) for row in rows}
@@ -4322,10 +4259,10 @@ class SQLiteSessionStore:
                 n.followup_session_id, n.ai_judgment, n.created_at, n.updated_at
             FROM notebook_entries n
             LEFT JOIN sessions s ON s.id = n.session_id{join_sql}
-        """  # nosec B608 - join_sql/where_sql are literal fragments; every value binds via ?
+        """
         count_sql = (
-            # join_sql/where_sql are literal fragments; every value binds via ?
-            f"SELECT COUNT(*) AS cnt FROM notebook_entries n{join_sql}{where_sql}"  # nosec B608
+
+            f"SELECT COUNT(*) AS cnt FROM notebook_entries n{join_sql}{where_sql}"
         )
         with self._connect() as conn:
             total_row = conn.execute(count_sql, tuple(params)).fetchone()
@@ -4333,8 +4270,8 @@ class SQLiteSessionStore:
             rows = conn.execute(
                 base
                 + where_sql
-                # ``n.id`` breaks ties: a batch upserted in one call shares a
-                # created_at, and an unstable order duplicates/drops rows across pages.
+
+
                 + f" ORDER BY n.created_at {order}, n.id {order} LIMIT ? OFFSET ?",
                 tuple(params) + (query.limit, query.offset),
             ).fetchall()
@@ -4361,10 +4298,10 @@ class SQLiteSessionStore:
                 return [
                     dict(row)
                     for row in conn.execute(
-                        # Only a fixed table alias is substituted into the local predicate.
+
                         "SELECT n.id, substr(n.question, 1, 160) AS question, "
                         "n.session_id, COALESCE(s.title, '') AS session_title, "
-                        "n.created_at, n.updated_at "  # nosec B608
+                        "n.created_at, n.updated_at "
                         "FROM notebook_entries n "
                         "LEFT JOIN sessions s ON s.id = n.session_id WHERE "
                         + _NOT_RECYCLED_ENTRY_SQL.format(entries="n")
@@ -4427,10 +4364,8 @@ class SQLiteSessionStore:
 
     def _question_bank_stats_sync(self, session_ids: Sequence[str] | None = None) -> dict[str, int]:
         with self._connect() as conn:
-            # Same ``None`` vs ``[]`` contract as the listing: absent means "do
-            # not scope", empty means "scoped to nothing". The rail's counts sit
-            # beside the list, so anything the list excludes must not be counted
-            # here either.
+
+
             where = "WHERE " + _NOT_RECYCLED_ENTRY_SQL.format(entries="notebook_entries")
             params: list[str] = []
             if session_ids is not None:
@@ -4520,7 +4455,7 @@ class SQLiteSessionStore:
                 WHERE {where}
                 GROUP BY source, material_id
                 ORDER BY material_title COLLATE NOCASE
-                """,  # nosec B608 - only placeholder shape is interpolated
+                """,
                 params,
             ).fetchall()
         return [dict(row) for row in rows]
@@ -4573,12 +4508,8 @@ class SQLiteSessionStore:
         question_id: str,
         turn_id: str | None = None,
     ) -> dict[str, Any] | None:
-        # A missing turn_id only ever matches the legacy namespace (rows
-        # persisted before turn scoping, migrated with turn_id=''). It must
-        # never fall back to other turns' rows: positional question ids
-        # (``q_1``..``q_N``) repeat across quizzes in one session, so a
-        # cross-turn match would leak a previous quiz's answers into a new
-        # quiz (issues #487 / #677).
+
+
         return self._find_notebook_entry_by_origin_sync(
             "conversation",
             session_id,
@@ -4656,7 +4587,7 @@ class SQLiteSessionStore:
         values = list(fields.values()) + [entry_id]
         with self._connect() as conn:
             cur = conn.execute(
-                f"UPDATE notebook_entries SET {set_clause} WHERE id = ?",  # nosec B608
+                f"UPDATE notebook_entries SET {set_clause} WHERE id = ?",
                 tuple(values),
             )
             conn.commit()
@@ -4674,7 +4605,6 @@ class SQLiteSessionStore:
     async def delete_notebook_entry(self, entry_id: int) -> bool:
         return await self._run(self._delete_notebook_entry_sync, entry_id)
 
-    # ── Notebook categories ────────────────────────────────────────
 
     @staticmethod
     def _name_taken(conn: sqlite3.Connection, name: str, *, excluding: int | None = None) -> bool:
@@ -4711,10 +4641,8 @@ class SQLiteSessionStore:
         self,
         session_ids: Sequence[str] | None = None,
     ) -> list[dict[str, Any]]:
-        # The scope narrows the *count*, never the list: a category the learner
-        # created still exists inside a course that has not filled it yet, and
-        # dropping the row would make it look deleted. Hence the condition rides
-        # on the join instead of a WHERE clause.
+
+
         not_recycled = _NOT_RECYCLED_ENTRY_SQL.format(entries="e")
         join = f"LEFT JOIN notebook_entries e ON e.id = ec.entry_id AND {not_recycled}"
         params: list[str] = []
@@ -4757,8 +4685,8 @@ class SQLiteSessionStore:
     def _rename_category_sync(self, category_id: int, name: str) -> bool:
         cleaned = name.strip()
         with self._connect() as conn:
-            # Without this the UNIQUE index raises straight through the
-            # router as a 500; a name clash is a request problem, not a bug.
+
+
             if self._name_taken(conn, cleaned, excluding=category_id):
                 raise ValueError(f"A category named {cleaned!r} already exists.")
             cur = conn.execute(
@@ -4841,12 +4769,12 @@ class SQLiteSessionStore:
             if exists is None:
                 return 0
             placeholders = ",".join("?" * len(entry_ids))
-            # Filter to entries that really exist: a stale id from the agent
-            # or a concurrently-deleted row must not abort the whole batch.
+
+
             known = [
                 int(r["id"])
                 for r in conn.execute(
-                    f"SELECT id FROM notebook_entries WHERE id IN ({placeholders})",  # nosec B608 - only `?` placeholders are interpolated; every value binds
+                    f"SELECT id FROM notebook_entries WHERE id IN ({placeholders})",
                     tuple(entry_ids),
                 ).fetchall()
             ]

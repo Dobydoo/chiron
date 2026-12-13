@@ -66,7 +66,6 @@ def _tika_class():
     return TikaParser
 
 
-# name -> zero-arg loader returning the engine class.
 _ENGINE_LOADERS: Dict[str, Callable[[], Any]] = {
     DOCUMENT_PARSING_ENGINE_TEXT_ONLY: _text_only_class,
     DOCUMENT_PARSING_ENGINE_MINERU: _mineru_class,
@@ -79,7 +78,7 @@ _ENGINE_LOADERS: Dict[str, Callable[[], Any]] = {
 
 KNOWN_ENGINES = frozenset(_ENGINE_LOADERS)
 
-# Static UI metadata (kept here so list_engines never imports engine deps).
+
 _ENGINE_META: Dict[str, Dict[str, Any]] = {
     DOCUMENT_PARSING_ENGINE_TEXT_ONLY: {
         "name": "Text-only",

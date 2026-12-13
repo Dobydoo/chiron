@@ -68,7 +68,7 @@ async def probe_server(
         return probe
 
     # ``auth_configured`` is LightRAG-specific; its absence means we reached
-    # something that isn't a LightRAG server.
+
     if "auth_configured" not in status:
         probe.error = f"{base_url} responded but does not look like a LightRAG server."
         return probe
@@ -79,7 +79,7 @@ async def probe_server(
     probe.auth_required = bool(status.get("auth_configured"))
 
     if not probe.auth_required:
-        # Open server — nothing to validate. A stray key is simply ignored.
+
         probe.auth_ok = True
         probe.ok = True
         return probe

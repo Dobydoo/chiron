@@ -171,9 +171,8 @@ class KnowledgeTaskStreamManager:
             self._buffer_bytes[task_id] = max(
                 0, self._buffer_bytes.get(task_id, 0) - self._event_bytes(removed)
             )
-        # Keep a single oversized terminal/error event so a subscriber always
-        # observes task completion. Its traceback is clipped to the hard byte
-        # budget rather than retaining an arbitrary multi-megabyte payload.
+
+
         if size > self._MAX_BYTES_PER_TASK:
             compact = {
                 "event": event.get("event", "process_log"),
@@ -261,9 +260,8 @@ class KnowledgeTaskStreamManager:
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=self._HEARTBEAT_SECONDS)
                 except TimeoutError:
-                    # SSE comments are ignored by EventSource but keep every
-                    # intermediary proxy from treating an idle indexing phase
-                    # as a dead connection.
+
+
                     yield ": keep-alive\n\n"
                     continue
                 yield _format_sse(item["event"], item["payload"])

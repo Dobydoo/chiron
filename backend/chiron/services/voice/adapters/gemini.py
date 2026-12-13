@@ -22,7 +22,7 @@ from chiron.services.voice.audio import pcm_to_wav
 from chiron.services.voice.base import BaseTTSAdapter, VoiceProviderError
 from chiron.services.voice.config import TTSConfig
 
-# Gemini speech uses mono PCM16 at this rate, either raw or WAV-contained.
+
 GEMINI_TTS_SAMPLE_RATE = 24000
 _GEMINI_API_HOST = "generativelanguage.googleapis.com"
 
@@ -67,8 +67,8 @@ class GeminiTTSAdapter(BaseTTSAdapter):
             raise VoiceProviderError("Gemini TTS supports WAV or PCM in this adapter.")
         if config.speed is not None:
             raise VoiceProviderError("Gemini TTS has no speed parameter; use voice instructions.")
-        # Style control is prompt-level: the documented way to steer delivery is
-        # to lead the input text with a natural-language direction.
+
+
         spoken = f"{config.instructions}: {text}" if config.instructions else text
         payload: dict[str, Any] = {
             "contents": [{"parts": [{"text": spoken}]}],
@@ -80,8 +80,8 @@ class GeminiTTSAdapter(BaseTTSAdapter):
         base = (config.base_url or "").strip().rstrip("/")
         if not base:
             raise VoiceProviderError("No endpoint URL configured for this provider.")
-        # A connection saved with Gemini's OpenAI-compatible URL still reaches
-        # the native API once the compatibility suffix is dropped.
+
+
         if base.endswith("/openai"):
             base = base[: -len("/openai")]
         url = f"{base}/models/{model_id}:generateContent"
@@ -102,12 +102,12 @@ class GeminiTTSAdapter(BaseTTSAdapter):
             ]
             decoded_parts = []
             for part in inline_parts:
-                # Base64 padding belongs to each part, not to the joined audio.
+
                 data = base64.b64decode(part["data"], validate=True)
                 mime_type = str(part.get("mimeType", "")).split(";", 1)[0].strip().lower()
                 if mime_type == "audio/wav":
-                    # Newer unary Gemini responses already contain a WAV header.
-                    # Decode each container before concatenating separate turns.
+
+
                     with wave.open(io.BytesIO(data), "rb") as wav:
                         if wav.getparams()[:3] != (1, 2, GEMINI_TTS_SAMPLE_RATE):
                             raise ValueError("Unsupported Gemini WAV audio parameters")
@@ -127,7 +127,7 @@ class GeminiTTSAdapter(BaseTTSAdapter):
             wave.Error,
             EOFError,
         ) as exc:
-            # Provider bodies can echo the prompt; never surface them raw.
+
             raise VoiceProviderError(
                 "Gemini TTS returned no audio; check the model, voice and API key."
             ) from exc

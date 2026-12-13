@@ -21,8 +21,7 @@ from dataclasses import dataclass
 from chiron.core.context import UnifiedContext
 from chiron.knowledge.kb_types import IMA_KB_TYPE
 
-# Cached per extension: a tuple of bindings, empty once we have looked and
-# found none. Absence of the key means "not resolved yet".
+
 _CACHE_KEY = "_ima_bindings"
 
 

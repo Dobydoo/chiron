@@ -162,7 +162,7 @@ class OpenAICompatTTSAdapter(BaseTTSAdapter):
         content_type = resp.headers.get("content-type") or _FORMAT_CONTENT_TYPES.get(
             response_format, "application/octet-stream"
         )
-        # Some gateways return JSON content-type with audio; trust the format map.
+
         if "json" in content_type:
             content_type = _FORMAT_CONTENT_TYPES.get(response_format, "audio/mpeg")
         return audio, content_type
@@ -433,14 +433,14 @@ class OpenAICompatSTTAdapter(BaseSTTAdapter):
                 text = data.get("text")
                 if isinstance(text, str):
                     return text.strip()
-                # OpenRouter/chat-style fallback.
+
                 choices = data.get("choices")
                 if isinstance(choices, list) and choices:
                     message = (choices[0] or {}).get("message") or {}
                     if isinstance(message.get("content"), str):
                         return message["content"].strip()
             raise VoiceProviderError("Transcription response had no `text` field.")
-        # response_format=text returns a bare string.
+
         return (resp.text or "").strip()
 
 

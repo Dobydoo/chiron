@@ -1,15 +1,9 @@
-// Privacy & PIN client: status cache shared by the Settings panel,
-// the per-window gates, and the whole-app gate. The server is the
-// source of truth; this module only mirrors its status response and
-// broadcasts changes via a window event.
+
+
 import { useEffect, useState } from 'react'
 
 export type PrivacyScope = 'email' | 'notes' | 'library' | 'gallery' | 'app'
 
-// Auto-lock preference: 'session' (grants live until logout / manual
-// lock / the 12h cap), 'immediate' (grants are revoked when an app
-// window closes or the tab hides), or an idle timeout in seconds
-// (stored as a string, mirroring the server value).
 export type AutoLock = 'immediate' | 'session' | '60' | '300' | '900' | '1800' | '3600'
 
 export interface PrivacyStatus {
@@ -50,12 +44,6 @@ export function privacyChanged(): void {
   window.dispatchEvent(new Event(EVENT))
 }
 
-// A gated endpoint answers 403 {detail:{code:'locked'}} when the
-// server-side grant has lapsed (idle or 12h expiry) while this
-// client's cached status still shows the scope as unlocked. Feed a
-// failed response through here: on a lock response it drops the
-// cached status, so the window gates swap back to the PIN pad
-// instead of the app surfacing a bare "Request failed".
 export function noteLockedResponse(status: number, body: unknown): boolean {
   if (status !== 403) return false
   const detail = (body as { detail?: { code?: unknown } } | null)?.detail
@@ -118,19 +106,6 @@ export async function setAutoLock(value: AutoLock): Promise<boolean> {
     return false
   }
 }
-
-// ---------------------------------------------------------------------------
-// Auto-lock engine (started once by the Shell).
-//
-// - Timed choices: pointer / keyboard activity resets the idle clock.
-//   While any scope is unlocked, a throttled heartbeat (POST /activity)
-//   keeps the server-side grant stamp fresh; once the user has been
-//   idle for the configured span, all grants are revoked (the server
-//   independently expires idle grants on its next guard check too).
-// - 'immediate': per-app grants are revoked by the window manager when
-//   the app window closes; the whole-app grant is revoked here as soon
-//   as the tab loses visibility.
-// ---------------------------------------------------------------------------
 
 let autoLockStarted = false
 

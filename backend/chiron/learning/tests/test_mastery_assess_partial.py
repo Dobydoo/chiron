@@ -97,7 +97,7 @@ async def test_missing_part_is_graded_together_with_the_partial_explanation(path
     evidence = LearningStore().load(path_id).learning_evidence
     assert [item.learner_answer for item in evidence] == [FIRST_HALF, judged[1]]
 
-    # A pass ends it: the next explanation is graded on its own.
+
     await _assess(path_id, kp, UNRELATED, turn="t3")
     assert judged[2] == UNRELATED
 
@@ -107,7 +107,7 @@ async def test_repeated_partials_accumulate_without_grading_a_message_twice(path
     kp, _ = await _build(path_id)
     await _assess(path_id, kp, UNRELATED, turn="t1")
     await _assess(path_id, kp, FIRST_HALF, turn="t2")
-    # A retried turn replays its saved verdict instead of judging again.
+
     await _assess(path_id, kp, FIRST_HALF, turn="t2")
     third = await _assess(path_id, kp, SECOND_HALF, turn="t3")
 

@@ -39,16 +39,12 @@ from chiron.services.fetch.providers import (
 
 logger = logging.getLogger(__name__)
 
-# Deployment override for the fetch backend. Read at call time so a change
-# applies to the next ``web_fetch`` without a restart. Values must name an
-# entry in ``FETCH_PROVIDERS``; anything else falls back to local with a
+
 # warning instead of breaking the tool. Applied both here (read at resolve
-# time) and as a process override on the persisted system setting.
+
 FETCH_BACKEND_ENV = "CHIRON_FETCH_BACKEND"
 
-# Key inside the global system settings (system.json) that persists the
-# operator's choice; the ``web_fetch.backend`` SettingSpec row reads/writes
-# it through the runtime settings service.
+
 FETCH_BACKEND_SETTINGS_KEY = "web_fetch_backend"
 
 

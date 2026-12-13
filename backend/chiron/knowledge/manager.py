@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 Knowledge Base Manager
 
@@ -69,22 +69,16 @@ def _assert_move_id_available(base_dir: Path, name: str) -> None:
 
     workspace_id = workspace_id_for_kb_base_dir(base_dir)
     if workspace_id is None:
-        # A manager targeting a partner's separate directory has no catalog ID.
+
         return
     resource_id = qualified_kb_id(name, workspace_id)
     if canonical_kb_id(resource_id) != resource_id:
         raise ValueError("This knowledge base ID is reserved by an earlier move.")
 
 
-# How long an entry can be missing its KB directory before ``list_knowledge_bases``
-# treats it as a stale orphan. The KB create flow writes the "initializing"
-# config entry before the on-disk folder is created, so a too-short grace would
-# let a list-call mid-creation racy-delete the entry. 60s is comfortably longer
-# than the create handshake while still keeping multi-day zombies out.
 _ORPHAN_PRUNE_GRACE_SECONDS = 60
 
-# External/manual index changes are re-probed within this interval (#1711).
-# Normal indexing writes kb_config.json, which invalidates the snapshot at once.
+
 _CATALOG_CACHE_SECONDS = 2.0
 
 
@@ -122,17 +116,12 @@ def _detect_provider_from_versions(versions: list[dict[str, Any]]) -> str:
     return DEFAULT_PROVIDER
 
 
-# Cross-platform file locking. Writers no longer take locks — every JSON
-# write in this module goes through ``atomic_write_json`` (temp file +
-# ``os.replace``), so readers always see a complete previous or new file.
 @contextmanager
 def file_lock_shared(file_handle):
     """Acquire a shared (read) lock on a file - cross-platform."""
     if sys.platform == "win32":
-        # msvcrt has no shared lock: LK_NBLCK is exclusive and mandatory, so a
-        # second concurrent reader failed at once, read the catalog as empty,
-        # and the next status update saved that over kb_config.json. Writers
-        # replace the file atomically, so a reader needs no lock here.
+
+
         yield
     else:
         import fcntl
@@ -186,9 +175,7 @@ def _reconcile_embedding_flags(knowledge_bases: dict, base_dir: Path | None = No
         if not isinstance(kb_entry, dict):
             continue
 
-        # Connected KBs (Obsidian vaults, linked indexes) are pointers with no
-        # embedding lifecycle we manage — compatibility is checked once at
-        # connect time, never reconciled here.
+
         if is_connected_kb(kb_entry):
             continue
 
@@ -216,7 +203,7 @@ def _reconcile_embedding_flags(knowledge_bases: dict, base_dir: Path | None = No
                     try:
                         published = bound_graph_storage_root(kb_dir, provider, published)
                     except ValueError:
-                        pass  # Check the unmatched published index below.
+                        pass
             lightrag_mismatch = published is not None and not embedding_matches(
                 published, entry_signature(kb_entry)
             )
@@ -277,16 +264,16 @@ def _reconcile_embedding_flags(knowledge_bases: dict, base_dir: Path | None = No
                 mutated_local = True
             if mutated_local:
                 changed = True
-            # Refresh the surfaced version list either way so the UI sees
-            # accurate state.
+
+
             if kb_dir is not None:
                 kb_entry["index_versions"] = inspect_kb_versions(kb_dir, provider)
             continue
 
-        # No matching ready index version on disk.
+
         stored_model = kb_entry.get("embedding_model")
-        # Empty/in-progress version dirs are created before indexing finishes.
-        # They should not mark a brand-new KB as needing re-index.
+
+
         versions = []
         has_ready_version = False
         if kb_dir is not None:
@@ -303,7 +290,7 @@ def _reconcile_embedding_flags(knowledge_bases: dict, base_dir: Path | None = No
         mismatch = (stored_model and stored_model != current_model) or (
             stored_dim is not None and current_dim and stored_dim != current_dim
         )
-        # If ready versions exist but none match active signature, that's also a mismatch.
+
         if has_ready_version:
             mismatch = True
 
@@ -326,16 +313,14 @@ class KnowledgeBaseManager:
         self.base_dir = Path(base_dir)
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
-        # Config file to track knowledge bases
+
         self.config_file = self.base_dir / "kb_config.json"
         self._catalog_lock = RLock()
         self._config_cache = None
         self._info_cache: dict[tuple, tuple] = {}
         self.config = self._load_config()
 
-        # PocketBase sync — enabled when integrations.pocketbase_url is set.
-        # The local JSON file stays the source of truth; PocketBase gets a
-        # mirrored copy for admin-panel visibility and future multi-user access.
+
         from chiron.services.pocketbase_client import is_pocketbase_enabled
 
         self._pb_enabled = is_pocketbase_enabled()
@@ -360,8 +345,8 @@ class KnowledgeBaseManager:
         )
 
     def _load_config(self) -> dict:
-        # The registry is atomic; one stat detects writes by other processes.
-        # Single-flight the expensive reconciliation on slow volumes (#1711).
+
+
         with self._catalog_lock:
             revision = self._catalog_revision()
             cached = self._config_cache
@@ -383,33 +368,26 @@ class KnowledgeBaseManager:
                     with file_lock_shared(f):
                         content = f.read()
                         if not content.strip():
-                            # Empty file, return default
+
                             return {"knowledge_bases": {}}
                         config = json.loads(content)
 
-                # Ensure knowledge_bases key exists
+
                 if "knowledge_bases" not in config:
                     config["knowledge_bases"] = {}
 
-                # Migration: remove old "default" field if present
+
                 if "default" in config:
                     del config["default"]
-                    # Note: Don't save during load to avoid recursion issues
-                    # The next _save_config() call will persist this change
 
-                # Migration: normalize unknown/removed providers to the default
-                # and mark them for rebuild. Known non-default providers are
-                # first-class engines and must be preserved.
+
                 knowledge_bases = config.get("knowledge_bases", {})
                 config_changed = False
                 for kb_name, kb_entry in knowledge_bases.items():
                     if not isinstance(kb_entry, dict):
                         continue
 
-                    # Connected KBs (Obsidian vaults, linked indexes) are
-                    # pointers with no index pipeline — none of the
-                    # provider/embedding normalization below applies. Leave
-                    # their type/external pointer untouched.
+
                     if is_connected_kb(kb_entry):
                         continue
 
@@ -521,14 +499,14 @@ class KnowledgeBaseManager:
                 - file_name: Current file being processed
                 - error: Error message (if status is "error")
         """
-        # Reload config to get latest state
+
         self.config = self._load_config()
 
         if "knowledge_bases" not in self.config:
             self.config["knowledge_bases"] = {}
 
         if name not in self.config["knowledge_bases"]:
-            # Auto-register if not exists
+
             self.config["knowledge_bases"][name] = {
                 "path": name,
                 "description": f"Knowledge base: {name}",
@@ -560,8 +538,8 @@ class KnowledgeBaseManager:
                 index_action = raw_index_action.strip()
 
         if status == "ready":
-            # Ready KBs should look like stable resources in the UI instead of
-            # permanently carrying a "completed" progress banner.
+
+
             kb_config.pop("progress", None)
             kb_config.pop("last_error", None)
             kb_config.pop("last_error_at", None)
@@ -598,8 +576,8 @@ class KnowledgeBaseManager:
                 fp = _get_embedding_fingerprint()
                 if fp:
                     kb_config["embedding_model"], kb_config["embedding_dim"] = fp
-            # Record the active signature + the on-disk version registry so
-            # the UI can render version chips without recomputing.
+
+
             try:
                 from chiron.services.rag.embedding_binding import entry_signature
 
@@ -609,7 +587,7 @@ class KnowledgeBaseManager:
                 kb_dir = self.base_dir / name
                 if kb_dir.is_dir():
                     kb_config["index_versions"] = inspect_kb_versions(kb_dir, provider)
-            except Exception as exc:  # best-effort metadata
+            except Exception as exc:
                 logger.warning(
                     f"Failed to refresh embedding/index metadata for KB '{name}' "
                     f"on ready transition: {exc}"
@@ -662,31 +640,19 @@ class KnowledgeBaseManager:
         3. Scans the directory for existing KBs not yet registered
         4. Auto-registers discovered KBs with valid raw/index structure
         """
-        # Always reload config from file to ensure we have the latest data
+
         self.config = self._load_config()
 
         config_kbs = self.config.get("knowledge_bases", {})
         kb_list: set[str] = set()
         config_changed = False
 
-        # Filter out orphan entries whose KB directory is gone. The on-disk
-        # folder is the source of truth for existence — without it the KB
-        # has no documents, no index, and surfacing it in the UI just shows
-        # zombies that the user can't act on.
-        #
-        # Grace period: a freshly-created KB writes its config entry before
-        # ``create_directory_structure`` mkdir-s the folder (so the UI can
-        # render the "initializing" row immediately). If ``list`` races into
-        # that window we'd prune a perfectly healthy in-flight KB. Skip the
-        # prune when ``updated_at`` is recent enough that an init could still
-        # be wiring things up.
+
         base_exists = self.base_dir.exists()
         grace_cutoff = datetime.now() - timedelta(seconds=_ORPHAN_PRUNE_GRACE_SECONDS)
         for kb_name, kb_entry in list(config_kbs.items()):
-            # Connected KBs (Obsidian vaults, linked indexes) live outside
-            # ``base_dir`` — they have no on-disk KB folder by design, so the
-            # orphan prune below would wrongly delete them. Keep them
-            # unconditionally.
+
+
             if is_connected_kb(kb_entry):
                 kb_list.add(kb_name)
                 continue
@@ -695,8 +661,8 @@ class KnowledgeBaseManager:
             try:
                 directory_missing = base_exists and not kb_dir.exists()
             except OSError as exc:
-                # An unreadable directory is not evidence that the KB is gone.
-                # Keep the entry and let version probing degrade it instead.
+
+
                 logger.warning("Cannot inspect knowledge base '%s': %s", kb_name, exc)
                 kb_list.add(kb_name)
                 continue
@@ -714,8 +680,7 @@ class KnowledgeBaseManager:
                 continue
             kb_list.add(kb_name)
 
-        # Also scan directory for KBs that may not be registered yet
-        # This ensures backward compatibility and auto-discovery
+
         if base_exists:
             try:
                 entries = list(self.base_dir.iterdir())
@@ -731,11 +696,11 @@ class KnowledgeBaseManager:
                 if not is_directory or item.name.startswith(("__", ".")):
                     continue
 
-                # Skip if already in config
+
                 if item.name in kb_list:
                     continue
 
-                # Check if this is a valid KB directory (flat versions or legacy stores)
+
                 rag_storage = item / "rag_storage"
                 from chiron.services.rag.index_versioning import list_kb_versions
 
@@ -746,19 +711,18 @@ class KnowledgeBaseManager:
                         rag_storage.exists() and rag_storage.is_dir()
                     )
                 except OSError as exc:
-                    # One unreadable KB must not take the whole catalogue down;
-                    # skip it, leave it unregistered, and let the next listing
-                    # retry once the filesystem is readable again.
+
+
                     logger.warning("Skipping unreadable knowledge base '%s': %s", item.name, exc)
                     continue
 
                 if is_valid_kb:
-                    # Auto-register this KB to kb_config.json
+
                     kb_list.add(item.name)
                     self._auto_register_kb(item.name)
                     config_changed = True
 
-        # Save config if we pruned orphans or registered new KBs
+
         if config_changed:
             self._save_config()
 
@@ -776,20 +740,20 @@ class KnowledgeBaseManager:
         versions = list_kb_versions(kb_dir)
         detected_provider = _detect_provider_from_versions(versions)
 
-        # Default values
+
         kb_entry: dict[str, Any] = {
             "path": name,
             "description": f"Knowledge base: {name}",
             "updated_at": datetime.now().isoformat(),
         }
 
-        # Try to read metadata.json for existing info (backward compatibility)
+
         metadata_file = kb_dir / "metadata.json"
         if metadata_file.exists():
             try:
                 with open(metadata_file, encoding="utf-8") as f:
                     metadata = json.load(f)
-                # Migrate relevant fields
+
                 if metadata.get("description"):
                     kb_entry["description"] = metadata["description"]
                 if metadata.get("rag_provider"):
@@ -812,7 +776,7 @@ class KnowledgeBaseManager:
             except Exception as e:
                 logger.warning(f"Failed to read metadata.json for '{name}': {e}")
 
-        # Detect rag_provider from storage type if not set
+
         if "rag_provider" not in kb_entry:
             if has_ready_provider_index(kb_dir, detected_provider):
                 kb_entry["rag_provider"] = detected_provider
@@ -829,7 +793,7 @@ class KnowledgeBaseManager:
         else:
             kb_entry["status"] = "unknown"
 
-        # Add to config
+
         if "knowledge_bases" not in self.config:
             self.config["knowledge_bases"] = {}
         self.config["knowledge_bases"][name] = kb_entry
@@ -849,7 +813,7 @@ class KnowledgeBaseManager:
 
         self.config["knowledge_bases"][name] = {"path": name, "description": description}
 
-        # Only set default if explicitly requested
+
         if set_default:
             self.set_default(name)
 
@@ -1089,10 +1053,8 @@ class KnowledgeBaseManager:
         db_path = (db_path or "").strip()
         claimed_by = self._marginnote4_store_owner(name, db_path, knowledge_bases)
         if claimed_by:
-            # Distinct names can still derive one store: the default path keeps
-            # only alphanumerics, `-` and `_`, so "My Lib" and "My/Lib" both
-            # land on My_Lib.db. Sharing it would merge two libraries' objects
-            # and let either one's devices sync into the other.
+
+
             raise ValueError(
                 f"Knowledge base '{claimed_by}' already uses that MarginNote store. "
                 "Pick a name that differs by more than punctuation."
@@ -1178,8 +1140,8 @@ class KnowledgeBaseManager:
             "path": name,
             "type": IMA_KB_TYPE,
             "rag_provider": IMA_PROVIDER,
-            # Written only when this KB overrides the account credentials;
-            # absent means "resolve them from the engine settings".
+
+
             **({"client_id": client_id, "api_key": api_key} if client_id else {}),
             "knowledge_base_id": knowledge_base_id,
             "description": description or f"Tencent IMA: {name}",
@@ -1343,7 +1305,7 @@ class KnowledgeBaseManager:
         if name not in self.list_knowledge_bases():
             raise ValueError(f"Knowledge base not found: {name}")
 
-        # Persist default KB selection via the canonical KB config service.
+
         try:
             from chiron.services.config import get_kb_config_service
 
@@ -1367,7 +1329,7 @@ class KnowledgeBaseManager:
         """
         kb_list = available_names if available_names is not None else self.list_knowledge_bases()
 
-        # Try centralized config first
+
         try:
             from chiron.services.config import get_kb_config_service
 
@@ -1378,7 +1340,7 @@ class KnowledgeBaseManager:
         except Exception:
             pass
 
-        # Fallback to first knowledge base in sorted list
+
         if kb_list:
             return kb_list[0]
 
@@ -1413,7 +1375,7 @@ class KnowledgeBaseManager:
         kb_config = self.config.get("knowledge_bases", {}).get(kb_name, {})
 
         if kb_config:
-            # Build metadata from config
+
             metadata = {
                 "name": kb_name,
                 "description": kb_config.get("description", f"Knowledge base: {kb_name}"),
@@ -1424,28 +1386,27 @@ class KnowledgeBaseManager:
                 "last_indexed_at": kb_config.get("last_indexed_at"),
                 "last_indexed_count": kb_config.get("last_indexed_count"),
                 "last_indexed_action": kb_config.get("last_indexed_action"),
-                # Connected-KB fields (None for ordinary indexed KBs, dropped below).
+
                 "type": kb_config.get("type"),
                 "vault_path": kb_config.get("vault_path"),
                 "external_path": kb_config.get("external_path"),
-                # MarginNote 4 pointer (SQLite store path for synced data).
+
                 "db_path": kb_config.get("db_path"),
-                # LightRAG server pointer (the URL is safe to surface; the API
-                # key deliberately is not).
+
+
                 "server_url": kb_config.get("server_url"),
                 "zim_name": kb_config.get("zim_name"),
                 "zim_title": kb_config.get("zim_title"),
-                # IMA pointer. The library id identifies which IMA knowledge
-                # base this KB reads; the client id and API key are credentials
-                # and are deliberately absent from this allowlist.
+
+
                 "knowledge_base_id": kb_config.get("knowledge_base_id"),
-                # Subagent connection fields (None for non-subagent KBs).
+
                 "agent_kind": kb_config.get("agent_kind"),
                 "cwd": kb_config.get("cwd"),
                 "partner_id": kb_config.get("partner_id"),
             }
             metadata.update(self._embedding_fields(kb_config))
-            # Remove None values
+
             metadata = {k: v for k, v in metadata.items() if v is not None}
             return metadata
 
@@ -1474,7 +1435,7 @@ class KnowledgeBaseManager:
             if cached and cached[0] == revision and time.monotonic() < cached[1]:
                 return deepcopy(cached[2])
             info = self._get_info(name, refresh_config=False, default_name=default_name)
-            # Keep only the current catalog's entries, including connected KBs.
+
             if len(self._info_cache) >= max(1, len(self.config.get("knowledge_bases", {})) * 2):
                 self._info_cache.clear()
             self._info_cache[key] = (
@@ -1507,7 +1468,7 @@ class KnowledgeBaseManager:
             default_name: A pre-resolved default name for bulk callers. This
                 avoids rescanning the knowledge-base list for every item.
         """
-        # Reload config to get latest status
+
         if refresh_config:
             self.config = self._load_config()
 
@@ -1522,8 +1483,7 @@ class KnowledgeBaseManager:
         # Get config from kb_config.json (authoritative source)
         kb_config = self.config.get("knowledge_bases", {}).get(kb_name, {})
 
-        # Connected KBs live outside ``base_dir``; resolve to their external
-        # pointer so the on-disk stats/index-version scan below reflect reality.
+
         external = external_root_of(kb_config)
         kb_dir = Path(external).expanduser() if external else self.base_dir / kb_name
 
@@ -1540,7 +1500,7 @@ class KnowledgeBaseManager:
             live_status = progress.get("stage") not in {"completed", "error"}
         effective_needs_reindex = needs_reindex and not live_status
 
-        # KB might not have a directory yet if still initializing
+
         dir_exists = kb_dir.exists()
         index_versions: list[dict[str, Any]] = []
         has_ready_provider = False
@@ -1553,7 +1513,7 @@ class KnowledgeBaseManager:
             else ""
         )
 
-        # For old KBs without status field, determine status from rag_storage
+
         if effective_needs_reindex:
             status = "needs_reindex"
         elif status == "ready" and not has_ready_provider and provider_error_summary:
@@ -1568,14 +1528,8 @@ class KnowledgeBaseManager:
             and has_ready_provider
             and not (isinstance(progress, dict) and progress.get("stage") == "error")
         ):
-            # A ready index version exists on disk but the persisted status is
-            # still a "live" sentinel — typically because the progress writer
-            # crashed (or the process was killed) after the index was finalised
-            # but before status was promoted to "ready". Recover the actual
-            # state on read so the UI does not show a perpetual processing
-            # banner. The persistent kb_config.json is left untouched; the
-            # next legitimate update_kb_status() call will clean it up.
-            # See issue #418.
+
+
             status = "ready"
             progress = None
         elif not status and dir_exists:
@@ -1612,7 +1566,7 @@ class KnowledgeBaseManager:
             metadata["last_error"] = kb_config.get("last_error")
         if kb_config.get("last_error_at"):
             metadata["last_error_at"] = kb_config.get("last_error_at")
-        # Connected-KB fields, so the UI can badge it and show the path.
+
         if kb_config.get("type"):
             metadata["type"] = kb_config.get("type")
         if kb_config.get("vault_path"):
@@ -1623,11 +1577,11 @@ class KnowledgeBaseManager:
             metadata["db_path"] = kb_config.get("db_path")
         if kb_config.get("agent_kind"):
             metadata["agent_kind"] = kb_config.get("agent_kind")
-        # The server URL is shown read-only in the UI; the API key never leaves
-        # the backend, so it is deliberately not surfaced here.
+
+
         if kb_config.get("server_url"):
             metadata["server_url"] = kb_config.get("server_url")
-        # Same split for IMA: the library id is shown, the credentials are not.
+
         if kb_config.get("knowledge_base_id"):
             metadata["knowledge_base_id"] = kb_config.get("knowledge_base_id")
         if kb_config.get("zim_name"):
@@ -1672,8 +1626,8 @@ class KnowledgeBaseManager:
                 try:
                     snapshot_from_persisted(indexing_policy)
                 except (IndexingPolicyError, ValueError, PermissionError):
-                    # This is local catalog/access validation, not a model health probe.
-                    # Keep credential/provider exception details out of public metadata.
+
+
                     metadata["indexing_model_unavailable"] = True
             for version in index_versions:
                 if isinstance(version.get("indexing_policy"), dict):
@@ -1702,7 +1656,7 @@ class KnowledgeBaseManager:
 
         metadata.update(self._embedding_fields(kb_config))
 
-        # Remove None values
+
         metadata = {k: v for k, v in metadata.items() if v is not None}
 
         info = {
@@ -1714,7 +1668,7 @@ class KnowledgeBaseManager:
             "progress": progress,
         }
 
-        # Count files - handle errors gracefully
+
         raw_dir = kb_dir / "raw" if dir_exists else None
         images_dir = kb_dir / "images" if dir_exists else None
         content_list_dir = kb_dir / "content_list" if dir_exists else None
@@ -1725,9 +1679,8 @@ class KnowledgeBaseManager:
 
         if dir_exists:
             try:
-                # One definition of "a document in a KB", shared with the chat
-                # manifest / ``kb_files`` so a user is never told two different
-                # counts for the same KB (see :mod:`chiron.knowledge.manifest`).
+
+
                 raw_count = sum(1 for _ in iter_kb_documents(raw_dir)) if raw_dir else 0
             except Exception:
                 pass
@@ -1746,7 +1699,7 @@ class KnowledgeBaseManager:
             except Exception:
                 pass
 
-        # Check rag_initialized from provider-owned real output, not metadata alone.
+
         from chiron.services.rag.index_versioning import (
             find_matching_version,
         )
@@ -1766,11 +1719,8 @@ class KnowledgeBaseManager:
             )
             active_match = False
             if matched_entry:
-                # Reuse the probe results already computed for ``index_versions``
-                # instead of probing the matched storage a second time — probing
-                # parses provider-owned files (e.g. the multi-MB LlamaIndex
-                # docstore.json) and is the dominant cost of kb list / the
-                # knowledge API (see issue #859).
+
+
                 matched_path = matched_entry.get("storage_path")
                 active_match = any(
                     entry.get("storage_path") == matched_path and entry.get("ready")
@@ -1792,7 +1742,7 @@ class KnowledgeBaseManager:
             "index_versions": index_versions,
             "active_signature": active_signature.hash() if active_signature else None,
             "active_match": active_match,
-            # Include status and progress in statistics for backward compatibility
+
             "status": status,
             "progress": progress,
         }
@@ -1810,36 +1760,26 @@ class KnowledgeBaseManager:
         Returns:
             True if deleted successfully
         """
-        # Look up against the raw config rather than ``list_knowledge_bases``:
-        # the latter prunes orphan entries (dir missing) as a side effect, so
-        # calling it here would race-delete the entry we are about to clean up
-        # and then raise "not found" on the now-empty config.
+
+
         self.config = self._load_config()
         config_kbs = self.config.get("knowledge_bases", {})
         if name not in config_kbs and not (self.base_dir / name).exists():
             raise ValueError(f"Knowledge base not found: {name}")
 
-        # Resolve the directory directly to stay idempotent: if the on-disk
-        # folder was already removed (e.g. manually rm-rf'd) we still want to
-        # purge the orphaned entry from kb_config.json instead of failing.
+
         kb_dir = self.base_dir / name
         dir_exists = kb_dir.exists()
 
-        # Connected KBs (Obsidian vaults, linked indexes, subagent pointers)
-        # reference the user's own external resource — or, for subagents, no
-        # folder at all. Deleting one must only drop our pointer entry; never
-        # touch what it references, and don't warn about the "missing" folder.
+
         entry = config_kbs.get(name, {})
         connected = is_connected_kb(entry)
         if connected:
             dir_exists = False
-        # One connected kind does own storage we created: a MarginNote library's
-        # synced objects live in a SQLite file under our own data directory, not
-        # in an external resource the user manages. Leaving it behind would also
-        # resurrect every paired device the moment a library of the same name is
-        # connected again.
+
+
         if not confirm:
-            # Ask for confirmation in CLI
+
             print(f"⚠️  Warning: This will permanently delete the knowledge base '{name}'")
             print(f"   Path: {kb_dir}")
             response = input("Are you sure? Type 'yes' to confirm: ")
@@ -1855,21 +1795,16 @@ class KnowledgeBaseManager:
             def _on_rmtree_error(func, path, exc_info):
                 exc = exc_info[1]
                 if isinstance(exc, FileNotFoundError):
-                    # Race: something else removed the entry between walk and unlink.
+
                     return
-                # On Windows (and some bind-mounted filesystems) a read-only bit
-                # or a stale handle from a failed RAG init can block removal.
-                # Clear the read-only bit and retry once; if it still fails, log
-                # and continue so the config entry gets cleaned up regardless —
-                # leaving the KB stuck in the list is worse than orphan files on
-                # disk (issue #370).
+
+
                 try:
                     current_mode = os.stat(path).st_mode
                     writable_mode = current_mode | stat.S_IWRITE
                     if stat.S_ISDIR(current_mode):
-                        # POSIX directories need execute permission to remain
-                        # traversable. Replacing the whole mode with S_IWRITE
-                        # leaves an orphan that even later cleanup cannot enter.
+
+
                         writable_mode |= stat.S_IXUSR
                     os.chmod(path, writable_mode)
                     func(path)
@@ -1885,11 +1820,11 @@ class KnowledgeBaseManager:
                 f"KB directory '{kb_dir}' missing on disk; cleaning up orphaned config entry."
             )
 
-        # Remove from config
+
         if name in self.config.get("knowledge_bases", {}):
             del self.config["knowledge_bases"][name]
 
-        # Update default if this was the default
+
         if self.config.get("default") == name:
             remaining = [n for n in self.config.get("knowledge_bases", {}).keys() if n != name]
             self.config["default"] = sorted(remaining)[0] if remaining else None
@@ -1909,7 +1844,7 @@ class KnowledgeBaseManager:
         try:
             db_path = resolve_db_path(name, metadata=entry)
             db_path.unlink(missing_ok=True)
-            # SQLite's WAL companions, when the last connection left them.
+
             for suffix in ("-wal", "-shm"):
                 db_path.with_name(db_path.name + suffix).unlink(missing_ok=True)
         except Exception as exc:  # noqa: BLE001 - orphan file beats a stuck entry
@@ -1994,7 +1929,7 @@ class KnowledgeBaseManager:
         if kb_name not in self.list_knowledge_bases():
             raise ValueError(f"Knowledge base not found: {kb_name}")
 
-        # Normalize path (cross-platform: handles ~, relative paths, etc.)
+
         folder = Path(folder_path).expanduser().resolve()
 
         if not folder.exists():
@@ -2004,13 +1939,12 @@ class KnowledgeBaseManager:
 
         files = FileTypeRouter.collect_supported_files(folder, recursive=True)
 
-        # Generate folder ID
 
         folder_id = hashlib.md5(  # noqa: S324
             str(folder).encode(), usedforsecurity=False
         ).hexdigest()[:8]
 
-        # Load existing linked folders from metadata
+
         kb_dir = self.base_dir / kb_name
         metadata_file = kb_dir / "metadata.json"
         metadata: dict = {}
@@ -2025,16 +1959,16 @@ class KnowledgeBaseManager:
         if "linked_folders" not in metadata:
             metadata["linked_folders"] = []
 
-        # Check if already linked
+
         existing_ids = [item["id"] for item in metadata.get("linked_folders", [])]
         if folder_id in existing_ids:
-            # If already linked, treat as success (idempotent)
-            # Find and return existing info
+
+
             for item in metadata.get("linked_folders", []):
                 if item["id"] == folder_id:
                     return item
 
-        # Add folder info
+
         folder_info = {
             "id": folder_id,
             "path": str(folder),
@@ -2104,7 +2038,7 @@ class KnowledgeBaseManager:
         new_linked = [f for f in linked if f["id"] != folder_id]
 
         if len(new_linked) == len(linked):
-            return False  # Not found
+            return False
 
         metadata["linked_folders"] = new_linked
 
@@ -2152,7 +2086,7 @@ class KnowledgeBaseManager:
         if kb_name not in self.list_knowledge_bases():
             raise ValueError(f"Knowledge base not found: {kb_name}")
 
-        # Get folder info
+
         folders = self.get_linked_folders(kb_name)
         folder_info = next((f for f in folders if f["id"] == folder_id), None)
 
@@ -2170,7 +2104,7 @@ class KnowledgeBaseManager:
             file_mtime = datetime.fromtimestamp(file_path.stat().st_mtime)
 
             if file_str in synced_files:
-                # Check if modified since last sync
+
                 prev_mtime_str = synced_files[file_str]
                 try:
                     prev_mtime = datetime.fromisoformat(prev_mtime_str)
@@ -2179,7 +2113,7 @@ class KnowledgeBaseManager:
                 except Exception:
                     modified_files.append(file_str)
             else:
-                # New file (not in synced files)
+
                 new_files.append(file_str)
 
         return {
@@ -2228,10 +2162,10 @@ class KnowledgeBaseManager:
 
         for folder in linked:
             if folder["id"] == folder_id:
-                # Record sync timestamp
+
                 folder["last_sync"] = datetime.now().isoformat()
 
-                # Record file modification times
+
                 file_states = folder.get("synced_files", {})
                 for file_path in synced_files:
                     try:
@@ -2244,9 +2178,8 @@ class KnowledgeBaseManager:
                                 mtime = datetime.fromtimestamp(p.stat().st_mtime)
                                 file_states[file_path] = mtime.isoformat()
                     except Exception as exc:
-                        # Recording failed: leave the file un-recorded so the
-                        # next scan re-syncs it instead of trusting a missing
-                        # mtime, and make the degradation visible in logs.
+
+
                         logger.warning(
                             f"Failed to record sync state for '{file_path}' in folder "
                             f"'{folder_id}' of KB '{kb_name}': {exc}"
@@ -2257,9 +2190,6 @@ class KnowledgeBaseManager:
                 atomic_write_json(metadata_file, metadata)
                 break
 
-    # ------------------------------------------------------------------
-    # GitHub source management
-    # ------------------------------------------------------------------
 
     def add_github_source(self, kb_name, repo, branch="main", path="", glob="*.md"):
         """Register a GitHub repo as a document source for a KB."""
@@ -2343,9 +2273,6 @@ class KnowledgeBaseManager:
                 result.append((kb_name, src))
         return result
 
-    # ------------------------------------------------------------------
-    # Web source management
-    # ------------------------------------------------------------------
 
     def add_web_source(
         self,
@@ -2485,25 +2412,25 @@ def main():
 
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 
-    # List command
+
     subparsers.add_parser("list", help="List all knowledge bases")
 
-    # Info command
+
     info_parser = subparsers.add_parser("info", help="Show knowledge base information")
     info_parser.add_argument(
         "name", nargs="?", help="Knowledge base name (default if not specified)"
     )
 
-    # Set default command
+
     default_parser = subparsers.add_parser("set-default", help="Set default knowledge base")
     default_parser.add_argument("name", help="Knowledge base name")
 
-    # Delete command
+
     delete_parser = subparsers.add_parser("delete", help="Delete a knowledge base")
     delete_parser.add_argument("name", help="Knowledge base name")
     delete_parser.add_argument("--force", action="store_true", help="Skip confirmation")
 
-    # Clean RAG command
+
     clean_parser = subparsers.add_parser(
         "clean-rag", help="Clean RAG storage (useful for corrupted data)"
     )

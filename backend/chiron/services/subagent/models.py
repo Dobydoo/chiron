@@ -46,9 +46,7 @@ from chiron.services.subagent.registry import get_backend
 
 logger = logging.getLogger(__name__)
 
-# Claude Code: curated fallback used until a live ``/model`` sync populates the
-# cache (see ``claude_models``). The aliases + ``[1m]`` variants mirror the
-# ``/model`` picker; the UI also accepts a free-text model name.
+
 _CLAUDE_MODELS = (
     ("opus", "Opus (CLI alias)"),
     ("sonnet", "Sonnet (CLI alias)"),
@@ -57,10 +55,10 @@ _CLAUDE_MODELS = (
 )
 _CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
-# Antigravity CLI: ``--effort`` accepts exactly these three.
+
 _ANTIGRAVITY_EFFORTS = ("low", "medium", "high")
 
-# opencode family: ``--variant`` — provider-relative reasoning effort.
+
 _OPENCODE_EFFORTS = ("minimal", "high", "max")
 
 _HERMES_EFFORTS = (
@@ -110,13 +108,13 @@ class BackendOptions:
     version: str = ""
     default_model: str = ""
     models: list[ModelOption] = field(default_factory=list)
-    # Effort scale when it isn't model-specific (Claude Code). For Codex the
+
     # per-model ``efforts`` are authoritative; this is a fallback/union.
     efforts: list[str] = field(default_factory=list)
-    # Whether the UI should allow a free-text model (true when we can't fully
-    # enumerate, e.g. Claude Code aliases + full names).
+
+
     allow_custom_model: bool = False
-    # Freshness of a synced source, if any (Codex cache fetch time).
+
     synced_at: str = ""
     detail: str = ""
 
@@ -147,8 +145,8 @@ def _codex_default_model() -> str:
         text = config.read_text(encoding="utf-8")
     except Exception:
         return ""
-    # The default model is the top-level ``model = "..."`` (ignore nested
-    # ``[profiles.*] model`` by matching only a line-start assignment).
+
+
     match = re.search(r'(?m)^\s*model\s*=\s*"([^"]+)"', text)
     return match.group(1) if match else ""
 
@@ -158,8 +156,8 @@ async def _claude_options() -> BackendOptions:
 
     backend = get_backend("claude_code")
     ok, text = await probe_version([backend.cli_command, "--version"]) if backend else (False, "")
-    # Prefer a live-synced catalog (scraped from ``/model``); fall back to the
-    # curated aliases until the user syncs.
+
+
     cached, synced_at = load_cached_claude_models()
     pairs = [(m["slug"], m["display_name"]) for m in cached] or list(_CLAUDE_MODELS)
     return BackendOptions(
@@ -242,9 +240,8 @@ async def _antigravity_options() -> BackendOptions:
         display_name="Antigravity CLI",
         available=ok,
         version=version if ok else "",
-        # `agy models` prints the live list, and the slugs move with the Gemini
-        # releases behind them; naming a stale set here would be worse than
-        # letting the operator paste the one they ran.
+
+
         models=[],
         efforts=list(_ANTIGRAVITY_EFFORTS),
         allow_custom_model=True,
@@ -259,7 +256,7 @@ async def _kimi_options() -> BackendOptions:
         display_name="Kimi CLI",
         available=ok,
         version=version if ok else "",
-        models=[],  # no model-list surface; free text only
+        models=[],
         efforts=[],
         allow_custom_model=True,
         detail="" if ok else (version or "kimi CLI not found on PATH"),
@@ -274,8 +271,8 @@ async def _grok_options() -> BackendOptions:
         display_name="Grok CLI",
         available=detected.available if detected else False,
         version=detected.version if detected else "",
-        # `grok models` is human-readable and account-specific. Keep the CLI
-        # default or accept a model/effort the operator has verified there.
+
+
         models=[],
         efforts=[],
         allow_custom_model=True,
@@ -307,7 +304,7 @@ async def _list_cli_models(cli_command: str, *, refresh: bool = False) -> list[M
     models: list[ModelOption] = []
     for raw in (out or b"").decode("utf-8", "replace").splitlines():
         slug = raw.strip()
-        # Slugs are provider/model tokens; anything with spaces is decoration.
+
         if not slug or "/" not in slug or " " in slug:
             continue
         models.append(ModelOption(slug=slug, display_name=slug, efforts=list(_OPENCODE_EFFORTS)))
@@ -394,7 +391,6 @@ async def _deepseek_harness_options() -> BackendOptions:
     )
 
 
-# One provider per backend kind — the discovery order is the settings order.
 _PROVIDERS: dict[str, Callable[..., Awaitable[BackendOptions]]] = {
     "claude_code": _claude_options,
     "codex": _codex_options,
@@ -427,7 +423,7 @@ async def sync_backend_options(kind: str) -> BackendOptions:
     if kind == "claude_code":
         from chiron.services.subagent.claude_models import sync_claude_models
 
-        await sync_claude_models()  # writes the cache that _claude_options reads
+        await sync_claude_models()
         return await _claude_options()
     if kind in ("opencode", "mimo"):
         return await _PROVIDERS[kind](refresh=True)

@@ -193,10 +193,7 @@ class ImagegenTool(BaseTool):
             count = 1
         count = max(1, min(count, 4))
 
-        # Chiron fork: when the turn injected a Chiron image context,
-        # generation runs on the user's per-task Image slot (Muse Image
-        # by default) instead of the upstream catalog imagegen service,
-        # and results are also saved into the user's Library.
+
         chiron_ctx = kwargs.get("_chiron_image")
         if isinstance(chiron_ctx, dict) and chiron_ctx.get("user_id"):
             return await self._execute_chiron(
@@ -207,7 +204,7 @@ class ImagegenTool(BaseTool):
 
         try:
             images = await generate_image(prompt, size=size, n=count)
-        except ValueError as exc:  # not configured
+        except ValueError as exc:
             return ToolResult(content=str(exc), success=False)
         except GenerationProviderError as exc:
             logger.warning("imagegen failed: %s", exc)
@@ -310,7 +307,7 @@ class ImagegenTool(BaseTool):
                 kind="image",
             )
 
-        # Save into the user's Library (Gallery reads the same store).
+
         library_ids: list[str] = []
         library_names: list[str] = []
         try:
@@ -342,10 +339,8 @@ class ImagegenTool(BaseTool):
         )
         if library_ids:
             result.metadata["library_ids"] = library_ids
-            # Workspace artifacts carry no URL until a workspace_present
-            # call publishes them. Point each artifact at its Library
-            # copy instead, so the persisted message attachment and the
-            # live chat bubble render the picture directly.
+
+
             rows = result.metadata.get("artifacts") or []
             for row, lib_id in zip(rows, library_ids):
                 if lib_id:
@@ -412,7 +407,7 @@ class VideogenTool(BaseTool):
                 return
             try:
                 await event_sink("tool_log", message)
-            except Exception:  # progress is best-effort; never fail the render
+            except Exception:
                 logger.debug("videogen progress emit failed", exc_info=True)
 
         try:
@@ -422,7 +417,7 @@ class VideogenTool(BaseTool):
                 duration=duration,
                 progress=_progress,
             )
-        except ValueError as exc:  # not configured
+        except ValueError as exc:
             return ToolResult(content=str(exc), success=False)
         except GenerationProviderError as exc:
             logger.warning("videogen failed: %s", exc)

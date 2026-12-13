@@ -51,24 +51,19 @@ from chiron.knowledge.kb_types import (
     external_root_of,
 )
 
-# Documents listed per KB in the system-prompt manifest. Bounded because the
-# manifest rides in every turn's prompt prefix; ``kb_files`` serves the tail.
+
 MANIFEST_NOTE_LIMIT = 20
 
-# ``kb_files`` defaults: generous enough to enumerate an ordinary KB in one
-# call, capped so a pathological KB cannot flood the context window.
+
 KB_FILES_DEFAULT_LIMIT = 200
 KB_FILES_MAX_LIMIT = 1000
 
-# Why a KB's documents cannot be listed. Reason *codes* — the data layer never
-# produces user-facing copy; the renderers localise these.
+
 UNAVAILABLE_REMOTE = "remote"
 UNAVAILABLE_AGENT = "agent"
 UNAVAILABLE_MISSING = "missing"
 
-# KB types that hold no local document set at all: their content lives behind
-# an API. Reporting them as "0 documents" would be a lie, so they are reported
-# as non-enumerable unless a remote reader below can list them for real.
+
 _NON_DOCUMENT_KB_TYPES: dict[str, str] = {
     LIGHTRAG_SERVER_KB_TYPE: UNAVAILABLE_REMOTE,
     IMA_KB_TYPE: UNAVAILABLE_REMOTE,
@@ -76,9 +71,7 @@ _NON_DOCUMENT_KB_TYPES: dict[str, str] = {
     SUBAGENT_KB_TYPE: UNAVAILABLE_AGENT,
 }
 
-# The document names a connected KB's own service can list, plus whether that
-# listing is complete. ``None`` means the inventory could not be read at all, so
-# the KB is reported as non-enumerable — the pre-reader behaviour.
+
 RemoteInventoryReader = Callable[[Mapping[str, Any]], "tuple[list[str], bool] | None"]
 
 
@@ -92,8 +85,6 @@ def _ima_inventory(entry: Mapping[str, Any]) -> tuple[list[str], bool] | None:
     return list(inventory.documents), inventory.complete
 
 
-# Connected KB types whose inventory is readable over their API. Imported lazily
-# inside each reader so this module stays free of service-layer imports.
 _REMOTE_INVENTORY_READERS: dict[str, RemoteInventoryReader] = {
     IMA_KB_TYPE: _ima_inventory,
 }
@@ -224,8 +215,8 @@ def build_manifest(
     if root is None:
         return KbManifest(**manifest_fields, unavailable=_NON_DOCUMENT_KB_TYPES[kb_type])
     if not root.is_dir():
-        # An external folder that moved, or a KB whose indexing never got as far
-        # as creating ``raw/``. Either way the document set is unknown, not empty.
+
+
         return KbManifest(**manifest_fields, unavailable=UNAVAILABLE_MISSING)
 
     all_names = [path.relative_to(root).as_posix() for path in iter_kb_documents(root)]
@@ -294,11 +285,6 @@ def _size_of(path: Path) -> int:
         return 0
 
 
-# ---------------------------------------------------------------------------
-# Rendering. Localised here (not by the caller) so the system-prompt manifest
-# and the tool report describe the same facts in the same words.
-# ---------------------------------------------------------------------------
-
 _STATUS_LABELS: dict[str, dict[str, str]] = {
     "en": {
         "ready": "index ready",
@@ -316,8 +302,7 @@ _STATUS_LABELS: dict[str, dict[str, str]] = {
     },
 }
 
-# Complete sentences, so the manifest note and the tool report can share one
-# wording instead of each phrasing the same fact its own way.
+
 _UNAVAILABLE_LABELS: dict[str, dict[str, str]] = {
     "en": {
         UNAVAILABLE_REMOTE: "Hosted on a remote server; its document list cannot be read.",

@@ -65,10 +65,8 @@ class DeepSolveCapability(TurnCapability):
     async def run(self, context: UnifiedContext, stream: StreamBusProtocol) -> None:
         context.metadata["solve_mode"] = True
         context.metadata["solve_session_id"] = resolve_solve_session_id(context)
-        # Read the solve settings and forward them so the page actually drives
-        # the loop: max_rounds → the loop's round budget, max_replans → the
-        # SolveSession gate (via metadata, read in SolveLoopCapability),
-        # temperature / max_tokens → the LLM calls.
+
+
         try:
             params = get_solve_params()
         except Exception as exc:  # pragma: no cover - defensive config read

@@ -52,8 +52,8 @@ class ProposePartnerTool(BaseTool):
         )
 
     async def execute(self, **kwargs: Any) -> ToolResult:
-        # Lazy by design: importing ``chiron.services`` initializes the
-        # runtime/tool registry, which is itself importing this built-in type.
+
+
         from chiron.services.partners.drafts import PartnerDraftStore
 
         context = kwargs.pop("_partner_authoring_context", None)

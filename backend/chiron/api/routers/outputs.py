@@ -16,9 +16,7 @@ from chiron.services.path_service import PathService
 
 router = APIRouter()
 
-# Video lessons are pages of model-written script. Served under this CSP they
-# run in an opaque origin even when opened directly, never with the API's
-# cookies or same-origin access.
+
 _SANDBOXED_PAGE_CSP = "sandbox allow-scripts allow-popups"
 
 

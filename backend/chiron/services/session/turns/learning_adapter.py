@@ -52,19 +52,17 @@ class LearningTurnAdapter:
         """
         from chiron.learning.storage import LearningStore
 
-        # Liveness is coordinator-owned. A request handled by another worker
-        # must never infer that a persisted running turn is orphaned merely
-        # because no Python task exists in this process.
+
         leased_turn = await self.store.get_turn(lease.turn_id)
         alive = leased_turn is not None and str(leased_turn.get("status") or "") == "running"
         if alive:
             if not await self._is_awaiting_user_reply(lease.turn_id):
-                # Genuinely busy — leave the lease, and let the store report
-                # the conflict to the caller.
+
+
                 return
             await self.cancel_turn(lease.turn_id)
-        # Scoped to the superseded turn id, so a lease already re-taken by
-        # someone else survives.
+
+
         await asyncio.to_thread(
             LearningStore().release_path_lease,
             path_id,
@@ -191,9 +189,8 @@ class LearningTurnAdapter:
         answers = (answer or {}).get("answers")
         if not path_id or not question_id or (not text and answers is None):
             return None
-        # Grading is one deterministic engine operation and this tool is its
-        # only entry point; calling it here keeps that logic in one place
-        # rather than growing a second copy on the runtime side.
+
+
         from chiron.capabilities.mastery.tools import MasteryGradeTool
 
         try:
@@ -222,15 +219,14 @@ class LearningTurnAdapter:
                 path_id=path_id, submission=answer, receipt=payload
             )
         except Exception:
-            # A replay we cannot verify must not become a new answer's verdict.
+
             logger.warning("Could not verify mastery card replay", exc_info=True)
             mismatched = True
         if mismatched:
             await self._publish_mastery_group_rejection(execution, question_id, reason="stale_card")
             return {"question_id": question_id, "reason": "stale_card"}
-        # One complete trace group, the same shape the dispatcher emits for a
-        # tool the model called: a lone result with no terminal status renders
-        # as a row that never stops running.
+
+
         call_id = f"mastery-grade-{execution.turn_id}-{question_id}"
         trace_meta = build_trace_metadata(
             call_id=call_id,
@@ -351,9 +347,8 @@ class LearningTurnAdapter:
             service = await asyncio.to_thread(LearningService)
             active = await asyncio.to_thread(service.store.get_active_interaction, path_id)
             if active is None or active.interaction_id != question_id:
-                # Already answered, already skipped, or superseded. Nothing to
-                # drop, and nothing the card can be told that it does not
-                # already show.
+
+
                 return None
             result = await MasterySkipQuestionTool().execute(
                 _mastery_path_id=path_id,
@@ -371,9 +366,8 @@ class LearningTurnAdapter:
         payload = (result.metadata or {}).get("mastery_skip_question")
         if not result.success or not isinstance(payload, dict):
             return None
-        # The tool reports the interaction it dropped; the card matches on the
-        # id it was posed with, which is the same value. Stated explicitly so
-        # the card can find its own verdict without trusting that.
+
+
         payload = {**payload, "question_id": question_id}
         call_id = f"mastery-skip-{execution.turn_id}-{question_id}"
         trace_meta = build_trace_metadata(

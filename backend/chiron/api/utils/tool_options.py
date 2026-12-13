@@ -84,20 +84,18 @@ async def build_tool_options(
         _describe(name) for name in CONFIGURABLE_BUILTIN_TOOL_NAMES if name not in exclude
     ]
 
-    # Only MCP rows belong in ``mcp_tools``: that list is written into
-    # ``grant.mcp_tools`` / a partner's ``mcp_tools``, and per
+
     # ``runtime.providers.authorize`` a CLI app must be governed by its own grant
-    # field instead — collapsing the two is exactly how a CLI app ends up
+
     # authorised by an MCP whitelist. CLI providers get their own list when they
-    # land; until then they are simply not offered here.
+
     mcp_tools: list[dict[str, Any]] = []
     for tool in registry.deferred_tools():
         try:
             definition = tool.get_definition()
         except Exception as exc:
-            # The definition is the only place a deferred tool's name lives,
-            # so identify the failure by provider and adapter class instead
-            # of dropping it from the options without a trace.
+
+
             kind, provider_id = provider_identity(tool)
             logger.warning(
                 "tool options skipped %s tool %r (provider %r): get_definition() failed: %s",
@@ -113,11 +111,11 @@ async def build_tool_options(
         mcp_tools.append(
             {
                 "name": definition.name,
-                # Adapters written before ``provider_kind`` existed are all MCP,
-                # so an absent kind means "mcp" rather than "unknown".
+
+
                 "kind": kind or "mcp",
                 "provider_id": provider_id,
-                # Legacy alias — drop once no client reads ``server``.
+
                 "server": provider_id,
                 "description": definition.description or "",
                 "description_i18n": {

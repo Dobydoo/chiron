@@ -34,13 +34,11 @@ logger = logging.getLogger(__name__)
 
 GOOGLE_CALENDAR_NAME = "Google Calendar"
 GOOGLE_CALENDAR_COLOR = "#188038"
-# The pre-2026-12 default. A synced calendar still carrying it is
-# migrated to GOOGLE_CALENDAR_COLOR on the next sync; any other colour
-# is a pick the user made with the calendar colour picker and is kept.
+
+
 LEGACY_GOOGLE_CALENDAR_COLOR = "#4285f4"
-# Google's own per-event reminders are not read. Synced events get
-# this single default instead (minutes before the start, the same
-# shape local events use) so they appear in the reminders panel.
+
+
 GOOGLE_DEFAULT_REMINDER_MINUTES = 30
 CONTACTS_SCOPE_MARK = "contacts"
 NEEDS_RECONNECT = "needs_reconnect"
@@ -49,10 +47,7 @@ _TOKEN_URL = "https://oauth2.googleapis.com/token"
 _CAL_BASE = "https://www.googleapis.com/calendar/v3"
 _PEOPLE_URL = "https://people.googleapis.com/v1/people/me/connections"
 
-SWEEP_INTERVAL_SECONDS = 900  # 15 minutes
-
-
-# ── account record helpers (store IO stays in chiron_email) ──────────────
+SWEEP_INTERVAL_SECONDS = 900
 
 
 def _mail():
@@ -75,7 +70,7 @@ def _user_for(user_id: str):
     except Exception:  # noqa: BLE001
         rec = {}
 
-    class _P:  # minimal TokenPayload-shaped adapter
+    class _P:
         pass
 
     p = _P()
@@ -166,9 +161,8 @@ async def _access_token(user_id: str, account: dict) -> str:
     access = str(body.get("access_token") or "")
     if not access:
         raise RuntimeError("Token Google kosong")
-    # The refresh response restates the granted scopes; keep the
-    # account record truthful (accounts connected before scope storage
-    # existed learn their real grant here).
+
+
     granted = str(body.get("scope") or "").split()
     if granted and granted != list(account.get("scopes") or []):
         _update_account(user_id, account["id"], scopes=granted)
@@ -192,9 +186,6 @@ async def _get_json(client: httpx.AsyncClient, url: str, access: str,
     return data if isinstance(data, dict) else {}
 
 
-# ── Calendar ─────────────────────────────────────────────────────────────
-
-
 def _map_event(item: dict) -> dict | None:
     """One Google Calendar event -> EventInput-shaped dict (or None)."""
     if item.get("status") == "cancelled":
@@ -204,10 +195,10 @@ def _map_event(item: dict) -> dict | None:
     title = str(item.get("summary") or "")[:200]
     notes = str(item.get("description") or "")[:5000]
     location = str(item.get("location") or "")[:300]
-    if start.get("date"):  # all-day; Google's end date is exclusive, like ours
+    if start.get("date"):
         s = str(start["date"])
         e = str(end.get("date") or s)
-        if e <= s:  # defensive: a zero-length all-day event still shows
+        if e <= s:
             e = (datetime.fromisoformat(s) + timedelta(days=1)).date().isoformat()
         return {"title": title, "notes": notes, "location": location,
                 "all_day": True, "start": s, "end": e, "tzid": "UTC",
@@ -250,8 +241,8 @@ def _replace_calendar_events(user, calendar_id_hint: str,
             target = store.create_calendar(CreateCalendar(
                 name=GOOGLE_CALENDAR_NAME, color=GOOGLE_CALENDAR_COLOR))["calendar"]
         elif target.color == LEGACY_GOOGLE_CALENDAR_COLOR:
-            # Migrate the old default colour to the new one. Any other
-            # colour is a user pick and survives the full-replace sync.
+
+
             try:
                 target = store.update_calendar(
                     target.id, UpdateCalendar(color=GOOGLE_CALENDAR_COLOR))["calendar"]
@@ -307,9 +298,6 @@ async def _sync_calendar(user_id: str, account: dict) -> dict:
     return {"events": count, "synced_at": stamp}
 
 
-# ── Contacts ─────────────────────────────────────────────────────────────
-
-
 def _contacts_path(user_id: str):
     return _mail()._user_dir(user_id) / "contacts.json"
 
@@ -341,7 +329,7 @@ def _map_contact(person: dict, account_email: str) -> dict | None:
 async def _sync_contacts(user_id: str, account: dict) -> dict:
     scopes = account.get("scopes") or []
     if scopes and not any(CONTACTS_SCOPE_MARK in s for s in scopes):
-        # The stored grant predates the contacts scope; don't even ask.
+
         raise SyncRefused(NEEDS_RECONNECT)
     access = await _access_token(user_id, account)
     params: dict[str, Any] = {
@@ -350,7 +338,7 @@ async def _sync_contacts(user_id: str, account: dict) -> dict:
     }
     people: list[dict] = []
     async with httpx.AsyncClient(timeout=60.0) as client:
-        for _ in range(3):  # at most ~3 pages (3000 contacts)
+        for _ in range(3):
             page = await _get_json(client, _PEOPLE_URL, access, params,
                                    api_label="Kontak Google")
             people.extend(
@@ -388,9 +376,6 @@ def _is_connection_failure(exc: BaseException) -> bool:
     return False
 
 
-# ── Orchestration ────────────────────────────────────────────────────────
-
-
 async def sync_account(user_id: str, account_id: str) -> dict:
     """Sync one Google account per its opt-ins; never raises.
 
@@ -411,10 +396,8 @@ async def sync_account(user_id: str, account_id: str) -> dict:
         elif isinstance(exc, httpx.TimeoutException):
             stored = "Google lambat merespons; sinkron dicoba lagi nanti"
         elif _is_connection_failure(exc):
-            # TLS/certificate and connection problems are plumbing,
-            # not something the user can act on: one plain sentence,
-            # never the raw "[SSL: CERTIFICATE_VERIFY_FAILED] ..."
-            # text the HTTP stack produces.
+
+
             stored = "Tidak bisa tersambung ke Google. Coba lagi nanti."
         else:
             stored = str(exc)[:160] or exc.__class__.__name__
@@ -450,9 +433,6 @@ def search_contacts(user_id: str, q: str, limit: int = 30) -> list[dict]:
     return out
 
 
-# ── Periodic sweep ───────────────────────────────────────────────────────
-
-
 def _sweep_candidates() -> list[tuple[str, str]]:
     """(user_id, account_id) pairs with a Google account to sync."""
     mail = _mail()
@@ -476,8 +456,8 @@ def _sweep_candidates() -> list[tuple[str, str]]:
                 continue
             if not (a.get("sync_calendar", True) or a.get("sync_contacts", True)):
                 continue
-            # A permission refusal only clears by reconnecting; the
-            # sweep leaves those accounts alone instead of hammering.
+
+
             wanted = set()
             if a.get("sync_calendar", True):
                 wanted.add(a.get("calendar_sync_error"))
@@ -508,7 +488,7 @@ async def periodic_google_sync_task() -> None:
         "then every %ss)",
         SWEEP_INTERVAL_SECONDS,
     )
-    await asyncio.sleep(240)  # let the server settle after startup
+    await asyncio.sleep(240)
     while True:
         try:
             summary = await _sweep_once()

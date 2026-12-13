@@ -14,18 +14,18 @@ class Citation:
     """Standardized citation from search results"""
 
     id: int
-    reference: str  # e.g., "[1]"
+    reference: str
     url: str
     title: str = ""
     snippet: str = ""
     date: str = ""
     source: str = ""
-    content: str = ""  # Full content if available
-    # Additional fields for backward compatibility with legacy format
-    type: str = "web"  # Citation type (web, pdf, etc.)
-    icon: str = ""  # Source icon URL
-    website: str = ""  # Website name
-    web_anchor: str = ""  # Web anchor text
+    content: str = ""
+
+    type: str = "web"
+    icon: str = ""
+    website: str = ""
+    web_anchor: str = ""
 
 
 @dataclass
@@ -37,9 +37,9 @@ class SearchResult:
     snippet: str
     date: str = ""
     source: str = ""
-    content: str = ""  # Full content if available (e.g., from Jina)
-    score: float = 0.0  # Relevance score if available
-    # Additional fields for rich results
+    content: str = ""
+    score: float = 0.0
+
     sitelinks: list[dict[str, str]] = field(default_factory=list)
     attributes: dict[str, Any] = field(default_factory=dict)
 
@@ -49,7 +49,7 @@ class WebSearchResponse:
     """Standardized response from any search provider"""
 
     query: str
-    answer: str  # LLM-generated answer or empty for raw SERP providers
+    answer: str
     provider: str
     timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
     model: str = ""
@@ -104,7 +104,7 @@ class WebSearchResponse:
                 for r in self.search_results
             ],
         }
-        # Add any extra metadata that isn't already in the result
+
         for key, value in self.metadata.items():
             if key not in result and key != "finish_reason":
                 result[key] = value

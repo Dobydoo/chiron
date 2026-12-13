@@ -17,8 +17,7 @@ from ..base import BaseSearchProvider
 from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
-# A query is a page load in a real browser: typically 10-25 s, more when the
-# server has to warm up a new browser identity first.
+
 DEFAULT_TIMEOUT = 90
 
 
@@ -61,14 +60,14 @@ class GoogleBrowserScraperProvider(BaseSearchProvider):
         endpoint = f"{_validate_base_url(base_url)}/search.json"
         headers = {"Accept": "application/json"}
         if self.api_key:
-            # The server's optional GBS_API_KEY; a header keeps it out of logged URLs.
+
             headers["Authorization"] = f"Bearer {self.api_key}"
         request_kwargs: dict[str, Any] = {"params": {"q": query}, "headers": headers}
         if self.proxy:
             request_kwargs["proxies"] = {"http": self.proxy, "https": self.proxy}
         resp = requests.get(endpoint, timeout=timeout, **request_kwargs)
         if resp.status_code != 200:
-            # Keep the status for diagnostics, without echoing upstream bodies or keys.
+
             raise requests.HTTPError(
                 f"google-browser-scraper returned HTTP {resp.status_code}.", response=resp
             )
@@ -78,14 +77,14 @@ class GoogleBrowserScraperProvider(BaseSearchProvider):
             raise GoogleBrowserScraperError(
                 "google-browser-scraper did not return valid JSON."
             ) from exc
-        if isinstance(payload, list):  # several pages come back as a list of records
+        if isinstance(payload, list):
             payload = payload[0] if payload else {}
         if not isinstance(payload, dict):
             raise GoogleBrowserScraperError("google-browser-scraper returned an unexpected body.")
         meta = payload.get("search_metadata") or {}
         if meta.get("status") != "Success":
-            # A captcha or a blocked exit is reported, not passed off as "no results",
-            # so web_search can fall through to the next provider.
+
+
             verdict = meta.get("page_verdict") or "error"
             raise GoogleBrowserScraperError(
                 f"google-browser-scraper got no results page ({verdict})."

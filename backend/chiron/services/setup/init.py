@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+
 """
 System Setup and Initialization
 Combines user directory initialization and port configuration management.
@@ -18,11 +18,11 @@ from chiron.services.config.loader import (
 )
 from chiron.services.path_service import get_path_service
 
-# Initialize logger for setup operations
+
 _setup_logger = None
 
 DEFAULT_INTERFACE_SETTINGS = {
-    # "system" follows the OS. "snow" remains the pure-white Default palette.
+
     "theme": "system",
     "language": "en",
     "sidebar_description": "✨ Data Intelligence Lab @ HKU",
@@ -82,14 +82,8 @@ DEFAULT_AGENTS_SETTINGS: dict[str, Any] = {
         "question": {"temperature": 0.7, "max_tokens": 4096},
         "co_writer": {"temperature": 0.7, "max_tokens": 4096},
         "visualize": {"temperature": 0.15, "max_tokens": 16000},
-        # A book spine is one JSON payload holding a concept graph plus every
-        # chapter, and a reasoning model pays for its hidden tokens out of the
-        # same budget. 4096 (the old, unreachable global fallback) truncated
-        # both (#1316). Matched to `research` rather than pushed higher: the
-        # same "long structured output" shape, the same accepted risk against
-        # providers that cap `max_tokens`, and the low-effort retry in
-        # `services/llm/structured_retry.py` is what actually rescues a starved
-        # round.
+
+
         "book": {"temperature": 0.5, "max_tokens": 12000},
         "chat": {
             "temperature": 0.2,
@@ -105,21 +99,17 @@ DEFAULT_AGENTS_SETTINGS: dict[str, Any] = {
     "plugins": {
         "vision_solver": {"temperature": 0.3, "max_tokens": 12000},
         "math_animator": {"temperature": 0.4, "max_tokens": 12000},
-        # A whole Remotion lesson in one reply, plus a reasoning model's thinking.
+
         "video_lesson": {"temperature": 0.5, "max_tokens": 48000},
     },
-    # Settings' "test this model" probe. A reasoning model spends its budget
-    # thinking before it answers, so the 1024 that sufficed for a chat model
-    # returned an empty completion and the probe reported the model broken.
+
+
     "diagnostics": {
         "llm_probe": {"temperature": 0.1, "max_tokens": 4096},
     },
 }
 
-# Per-stage budgets are seeded from the same tables the pipelines read, so a
-# fresh agents.yaml shows every knob that governs a run and Settings can edit
-# it. Derived rather than copied: two lists of the same numbers is how a
-# default and its seed drift apart, which is the shape of #1316.
+
 for _capability, _stages in (
     ("question", DEFAULT_QUESTION_PARAMS),
     ("research", DEFAULT_RESEARCH_PARAMS),
@@ -137,11 +127,6 @@ def _get_setup_logger():
     if _setup_logger is None:
         _setup_logger = logging.getLogger(__name__)
     return _setup_logger
-
-
-# ============================================================================
-# User Directory Initialization
-# ============================================================================
 
 
 def init_user_directories(project_root: Path | None = None) -> None:
@@ -178,12 +163,11 @@ def init_user_directories(project_root: Path | None = None) -> None:
     Args:
         project_root: Project root directory (ignored, kept for API compatibility)
     """
-    # Use PathService for all paths
+
     path_service = get_path_service()
     path_service.ensure_all_directories()
 
-    # Only initialize essential configuration files
-    # Directories will be created on-demand when files are saved
+
     _ensure_essential_settings(path_service)
 
 
@@ -259,13 +243,6 @@ def _write_yaml_if_missing(file_path: Path, payload: dict) -> None:
         _get_setup_logger().warning(f"Failed to create default YAML file {file_path}: {e}")
 
 
-# ============================================================================
-# Port Configuration Management
-# ============================================================================
-# Ports are configured via data/user/settings/system.json.
-# ============================================================================
-
-
 def get_backend_port(project_root: Path | None = None) -> int:
     """
     Get backend port from runtime settings.
@@ -319,9 +296,9 @@ def get_ports(project_root: Path | None = None) -> tuple[int, int]:
 
 
 __all__ = [
-    # User directory initialization
+
     "init_user_directories",
-    # Port configuration
+
     "get_backend_port",
     "get_frontend_port",
     "get_ports",

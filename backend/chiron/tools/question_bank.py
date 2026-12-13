@@ -46,9 +46,7 @@ ACTIONS = ("overview", "list", "organize", "unfile", "bookmark", "record")
 
 FILTERS = ("all", "wrong", "bookmarked", "uncategorized")
 
-# Ceilings. The bank can hold thousands of rows; a listing is a working
-# set for one decision, not a dump. Both are echoed in the rendered text
-# when they bite so the model knows it is seeing a slice.
+
 DEFAULT_LIST_LIMIT = 20
 MAX_LIST_LIMIT = 100
 MAX_ENTRY_IDS = 200
@@ -65,7 +63,7 @@ class QuestionBankOutcome:
     action: str = ""
     text: str = ""
     error: str = ""
-    # Structured echo for the frontend; deliberately small.
+
     summary: dict[str, Any] = field(default_factory=dict)
 
 

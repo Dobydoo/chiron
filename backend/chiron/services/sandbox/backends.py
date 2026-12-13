@@ -82,10 +82,8 @@ class RunnerSidecarBackend(SandboxBackend):
 
     async def exec(self, request: ExecRequest) -> ExecResult:
         payload = {
-            # Both spellings travel. A runner that understands ``argv`` prefers
-            # it and runs without a shell; an older image ignores the unknown
-            # field and executes the equivalent shell string. That keeps a
-            # rolling deploy correct in either order, with no version handshake.
+
+
             "command": request.command,
             "argv": list(request.argv),
             "workdir": request.workdir,
@@ -105,8 +103,8 @@ class RunnerSidecarBackend(SandboxBackend):
                 "max_output_chars": request.limits.max_output_chars,
             },
         }
-        # Allow the HTTP call to outlast the command's own timeout a little so
-        # the runner can report a clean timeout result instead of us aborting.
+
+
         http_timeout = httpx.Timeout(
             request.limits.timeout_s + 15,
             connect=self._connect_timeout_s,
@@ -205,7 +203,7 @@ class BwrapBackend(SandboxBackend):
             "--dev",
             "/dev",
             "--tmpfs",
-            "/tmp",  # nosec B108 — path inside the bwrap mount namespace, not the host
+            "/tmp",
         ]
         for system_dir in self._RO_SYSTEM_DIRS:
             if Path(system_dir).exists():
@@ -213,16 +211,12 @@ class BwrapBackend(SandboxBackend):
         for mount in request.mounts:
             flag = "--ro-bind" if mount.read_only else "--bind"
             argv += [flag, mount.host_path, mount.sandbox_path]
-        # uv-managed venvs can link their interpreter to a versioned runtime
-        # outside /usr. Mount only those concrete runtime roots, never their
-        # shared manager/home parent. Both the resolved and alias destinations
-        # may be needed because venv shebangs preserve the alias path.
+
+
         for source, destination in self._python_runtime_mounts:
             argv += ["--ro-bind", str(source), str(destination)]
-        # Mount only the environment itself, never its workspace or home-dir
-        # parent. Keeping the original absolute path preserves venv shebangs
-        # and direct sys.executable argv while the later mount order ensures a
-        # writable request mount cannot make the environment writable.
+
+
         if self._venv_path is not None and self._venv_path.is_dir():
             venv = str(self._venv_path)
             argv += ["--ro-bind", venv, venv]
@@ -236,12 +230,12 @@ class BwrapBackend(SandboxBackend):
             path_entries = [part for part in base_path.split(os.pathsep) if part != venv_bin]
             env["PATH"] = os.pathsep.join([venv_bin, *path_entries])
             # The mounted environment is authoritative. A model-supplied env
-            # must not redirect Python tooling to an unmounted host path.
+
             env["VIRTUAL_ENV"] = venv
         for key, value in env.items():
             argv += ["--setenv", key, value]
         if request.argv:
-            # No shell in between: bwrap execs the vector directly.
+
             argv += ["--", *request.argv]
         else:
             argv += ["/bin/sh", "-c", request.command]
@@ -267,10 +261,8 @@ class BwrapBackend(SandboxBackend):
     async def health(self) -> tuple[bool, str]:
         if shutil.which(self._bwrap) is None:
             return False, "bwrap not installed"
-        # bwrap needs unprivileged user namespaces; a default-seccomp Docker
-        # container blocks them, so confirm a trivial sandbox actually runs.
-        # A non-zero exit with empty ``error`` still means the sandbox cannot
-        # run (Ubuntu 24.04 loopback RTM_NEWADDR denial is the usual case).
+
+
         probe = ExecRequest(command="true")
         result = await self.exec(probe)
         if result.error or result.exit_code != 0 or result.timed_out:
@@ -288,8 +280,7 @@ class RestrictedSubprocessBackend(SandboxBackend):
 
     level = IsolationLevel.APPLICATION
 
-    # USERPROFILE/TEMP/TMP are the Windows HOME/TMPDIR: without them Path.home()
-    # raises, "~" stays unexpanded, and temp files land in C:\Windows\Temp.
+
     _SAFE_ENV_KEYS = (
         *("PATH", "PATHEXT", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT"),
         *("USERPROFILE", "TEMP", "TMP"),
@@ -354,9 +345,9 @@ class RestrictedSubprocessBackend(SandboxBackend):
 
     @staticmethod
     def _powershell_command(command: str) -> str:
-        # PowerShell 5 defaults to the active console code page.  Force UTF-8
+
         # before running model-authored commands so Chinese output survives the
-        # byte-oriented asyncio pipe consistently.
+
         return (
             "$OutputEncoding = [Console]::OutputEncoding = "
             "[System.Text.UTF8Encoding]::new($false); " + command
@@ -449,8 +440,8 @@ async def _capture_limited(
 
 
 async def _terminate_process_tree(process: asyncio.subprocess.Process) -> None:
-    # A leader can exit while its descendants keep stdout/stderr open.
-    # Its POSIX group must still be terminated on timeout or cancellation.
+
+
     if sys.platform != "win32":
         killed_group = False
         try:
@@ -465,8 +456,7 @@ async def _terminate_process_tree(process: asyncio.subprocess.Process) -> None:
     if process.returncode is not None:
         return
 
-    # ``Process.kill`` only terminates powershell.exe; taskkill's /T flag also
-    # tears down python/compiler children started by it.
+
     try:
         killer = await asyncio.create_subprocess_exec(
             "taskkill",
@@ -480,8 +470,8 @@ async def _terminate_process_tree(process: asyncio.subprocess.Process) -> None:
         with suppress(asyncio.TimeoutError):
             await asyncio.wait_for(killer.wait(), timeout=5.0)
     except OSError:
-        # Extremely unusual (PATH corruption / stripped-down host), but still
-        # return a timeout result instead of masking it.
+
+
         process.kill()
 
 

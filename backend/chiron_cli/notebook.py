@@ -41,7 +41,7 @@ def register(app: typer.Typer) -> None:
         try:
             notebook = client.get_notebook(notebook_id)
         except NotebookCorruptedError as exc:
-            # The file is still on disk; say so instead of dumping a traceback.
+
             console.print(f"[red]Notebook file is damaged:[/] {exc}")
             raise typer.Exit(code=1)
         if notebook is None:

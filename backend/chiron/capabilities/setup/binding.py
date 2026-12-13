@@ -33,12 +33,10 @@ from chiron.core.context import UnifiedContext
 _GAPS_CACHE_KEY = "_setup_gaps"
 _ACTIVE_CACHE_KEY = "_setup_active"
 
-# Capability name the user can select explicitly (the settings-page entry point
-# opens a chat with this preselected).
+
 SETUP_CAPABILITY_NAME = "setup"
 
-# Persisted per user in interface.json: the first-run offer is made once, not
-# at the start of every new conversation.
+
 INTRO_SHOWN_KEY = "setup_intro_shown"
 
 
@@ -148,8 +146,6 @@ def cached_gaps(context: UnifiedContext) -> tuple[SetupGap, ...]:
     return gaps
 
 
-# Intent detection requires an action AND an object, so "配置文件太大了" or
-# "change the subject" cannot pull the capability into an unrelated turn.
 _ACTION_PATTERN = re.compile(
     r"(设置|设定|配置|设好|设成|切换|切成|切到|换成|换到|换个|换掉|改成|改为|改用"
     r"|调整|调成|启用|开启|安装|下载|装上|配一下|连上)"
@@ -166,8 +162,7 @@ _OBJECT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Phrases that are unambiguous on their own — the user naming the act of
-# configuring Chiron itself.
+
 _DIRECT_PATTERN = re.compile(
     r"(帮我配置|帮我设置|自己配置|配置一下\s*chiron|设置一下\s*chiron|初始化配置)"
     r"|(\bconfigure\s+chiron\b|\bset\s?up\s+chiron\b|\bsetup\s+wizard\b)",

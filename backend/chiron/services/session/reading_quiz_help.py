@@ -71,7 +71,7 @@ def update_help(
             raise QuizHelpConflict("This help request has expired. Retry the request.")
         if result is None:
             raise ValueError("A completed help request requires a result.")
-        # Bound durable per-question receipts, including unusually large plugins.
+
         if len(json.dumps(result).encode("utf-8")) > 262_144:
             raise ValueError("The help result is too large to record.")
         question["_help_count"] = int(question.get("_help_count", 0)) + 1
@@ -83,8 +83,8 @@ def update_help(
             },
         }
         receipt.update(state="complete", result=result)
-        # Keep evidence even if the learner regenerates before answering. The
-        # compact event excludes answer keys, selections and model responses.
+
+
         conn.execute(
             "INSERT INTO reading_quiz_help_events "
             "(material_id, locator, question_id, request_id, help_kind, question, created_at) "

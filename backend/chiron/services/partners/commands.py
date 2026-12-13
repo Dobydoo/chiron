@@ -171,8 +171,8 @@ class PartnerCommandHandler:
         return PartnerCommandResult("Started a new conversation. No prior messages to archive.")
 
     def _branch(self, msg: InboundMessage) -> PartnerCommandResult:
-        # Branching to a *copy* needs a new session key, which only the web app
-        # mints; on IM there is one session per chat, so degrade to /new.
+
+
         archived = self.store.archive(msg.session_key)
         if archived:
             return PartnerCommandResult(
@@ -239,8 +239,8 @@ class PartnerCommandHandler:
             return PartnerCommandResult(
                 "Use /model in a linked direct message to manage this partner's model."
             )
-        # Model names and profile wiring are part of partner configuration,
-        # not the permissions granted to everyone who may chat with it.
+
+
         if msg.actor is None and msg.channel != "web":
             return PartnerCommandResult(
                 "Link this chat to the partner owner or an admin with /link before managing models."
@@ -340,9 +340,8 @@ class PartnerCommandHandler:
         elif len(args) == 2:
             profile_options = [row for row in options if row["profile_id"] == args[0]]
             if msg.channel == "feishu" and (msg.metadata or {}).get("_feishu_model_picker_id"):
-                # The callback selected a server-owned option by its stable ID.
-                # Recheck that ID against today's visible catalog, since wire
-                # names can occur more than once within one profile.
+
+
                 choice = next((row for row in profile_options if row["model_id"] == args[1]), None)
             else:
                 wire_matches = [row for row in profile_options if row["model"] == args[1]]

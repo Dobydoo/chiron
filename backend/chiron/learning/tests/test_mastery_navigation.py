@@ -34,7 +34,7 @@ from chiron.tools.mastery_nav import (
 
 
 def _store_init_factory(root: Path):
-    def _init(self, root_arg=None):  # mirrors LearningStore.__init__
+    def _init(self, root_arg=None):
         self._root = Path(root) / "learning"
         self._root.mkdir(parents=True, exist_ok=True)
 
@@ -93,9 +93,6 @@ def _payload(result) -> dict:
     return json.loads(result.content)
 
 
-# ── the atlas read ───────────────────────────────────────────────────────────
-
-
 def test_topic_cards_report_the_gate_counts_and_a_lesson_outline(store):
     _create_topic()
 
@@ -111,13 +108,13 @@ def test_topic_cards_report_the_gate_counts_and_a_lesson_outline(store):
         "Descriptive statistics",
         "Sampling distributions",
     ]
-    # The outline is what a navigator needs; the objectives under each module
-    # are two orders of magnitude more text for the same question.
+
+
     assert "knowledge_points" not in card["modules"][0]
 
 
 def test_a_scratch_path_from_a_chat_is_not_a_destination(store):
-    # An ad-hoc path keyed by session id has no topic metadata and no map.
+
     store.bind_session("session_42", "session_42", owns_path=True)
 
     assert navigation.topic_cards()["topics"] == []
@@ -137,9 +134,6 @@ def test_a_traversal_shaped_id_is_a_miss_not_a_crash(store):
     assert navigation.find_topic("../../etc/passwd") is None
 
 
-# ── resolving what the learner said ──────────────────────────────────────────
-
-
 @pytest.mark.parametrize(
     "reference,expected",
     [
@@ -149,7 +143,7 @@ def test_a_traversal_shaped_id_is_a_miss_not_a_crash(store):
         ("1", "m1"),
         ("2", "m2"),
         ("sampling", "m2"),
-        # The model relays the learner's phrasing, not a bare integer.
+
         ("lesson 1", "m1"),
         ("Module 2", "m2"),
         ("第一课", "m1"),
@@ -167,11 +161,8 @@ def test_a_lesson_resolves_by_id_name_fragment_or_number(store, reference, expec
 
 
 def test_a_lesson_number_resolves_against_zero_based_order() -> None:
-    # Production assigns ``order`` 0-based (topic_generation uses
-    # ``order=len(modules)``; service/outline_revision use ``enumerate`` from 0),
-    # while a learner's "lesson N" is 1-based. The order-equality lookup must
-    # account for that, or "lesson 1" lands on the second lesson. Uses a literal
-    # topic shaped like the stored one, with 0-based order.
+
+
     topic = {
         "modules": [
             {"module_id": "m1", "name": "Descriptive statistics", "order": 0},
@@ -187,10 +178,8 @@ def test_a_lesson_number_resolves_against_zero_based_order() -> None:
 
 
 def test_a_name_fragment_resolves_to_the_most_specific_module() -> None:
-    # When one module name is a substring of another, a phrase that contains
-    # the longer name must resolve to the longer (more specific) module, not to
-    # whichever shorter match comes first in iteration order. Otherwise the
-    # hand-off card advertises the wrong lesson.
+
+
     topic = {
         "modules": [
             {"module_id": "m1", "name": "Limits", "order": 0},
@@ -200,8 +189,7 @@ def test_a_name_fragment_resolves_to_the_most_specific_module() -> None:
 
     assert navigation.resolve_module(topic, "Limits and Continuity chapter")["module_id"] == "m2"
 
-    # And in the other direction: a bare fragment resolves to the tightest
-    # containing name rather than a longer one that merely contains it too.
+
     topic2 = {
         "modules": [
             {"module_id": "a", "name": "Introduction to Limits", "order": 0},
@@ -222,9 +210,6 @@ def test_an_unknown_lesson_resolves_to_nothing(store):
     assert navigation.resolve_module(topic, "") is None
 
 
-# ── the mount gate ───────────────────────────────────────────────────────────
-
-
 def test_the_gate_creates_no_store_for_a_learner_who_has_never_studied(tmp_path, monkeypatch):
     monkeypatch.setattr(
         LearningStore,
@@ -242,9 +227,6 @@ def test_the_gate_opens_once_a_topic_exists(store, monkeypatch):
     assert navigation.learner_has_topics() is False
     _create_topic()
     assert navigation.learner_has_topics() is True
-
-
-# ── the tools ────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
@@ -305,7 +287,7 @@ async def test_open_session_produces_a_hand_off_with_the_lesson_named(store, ses
     assert payload["kind"] == "open"
     assert payload["session_id"] == session["id"]
     assert payload["session_title"] == "Sampling questions"
-    # "lesson 1" is the learner's phrasing; the card must carry the real name.
+
     assert payload["module_id"] == "m1"
     assert payload["module_name"] == "Descriptive statistics"
     assert payload["opening_message"] == "Take me back through lesson 1"
@@ -324,8 +306,7 @@ async def test_open_session_refuses_a_conversation_from_another_topic(store, ses
         session_id=stray["id"],
     )
 
-    # Landing there would put the learner in front of a tutor that knows
-    # nothing about what this chat just promised them.
+
     assert result.success is False
     assert "no conversation" in result.content
 
@@ -368,8 +349,7 @@ async def test_an_invented_lesson_is_refused_with_the_real_outline(store):
 
     result = await MasteryNewSessionTool().execute(path_id="stats_101", module="regression")
 
-    # A card advertising a lesson the topic does not have is worse than no
-    # card: the learner clicks it and the tutor teaches something else.
+
     assert result.success is False
     assert "Descriptive statistics" in result.content
     assert "Sampling distributions" in result.content

@@ -28,7 +28,7 @@ import httpx
 
 ILINK_APP_ID = "bot"
 
-# Personal-WeChat bots are ``bot_type=3`` in the iLink API.
+
 BOT_TYPE_PERSONAL = "3"
 
 QR_ENDPOINT = "ilink/bot/get_bot_qrcode"
@@ -42,8 +42,8 @@ class QrCode:
     """A freshly issued login code: the id to poll, and what to render."""
 
     qrcode_id: str
-    #: What the phone must scan. The API calls it ``qrcode_img_content``; it
-    #: falls back to the id itself, which is what the channel has always drawn.
+
+
     scan_payload: str
 
 
@@ -125,7 +125,7 @@ def interpret_status(payload: Any) -> QrOutcome:
             user_id=str(payload.get("ilink_user_id") or ""),
         )
     if status == "scaned_but_redirect":
-        # Scanned, but the login moved hosts: keep waiting, poll elsewhere.
+
         return QrOutcome(
             status="scanned",
             poll_base_url=normalize_host(str(payload.get("redirect_host") or "")),

@@ -95,10 +95,7 @@ class AzureOpenAIProvider(LLMProvider):
         if extra_headers:
             headers.update(extra_headers)
 
-        # The ``/openai/v1`` surface supersedes ``?api-version=``, so a classic
-        # dated version configured for the probe's URL would be rejected here.
-        # Only ``preview`` is forwarded, since Azure still gates preview-only
-        # Responses features behind it.
+
         default_query = (
             {"api-version": "preview"} if (api_version or "").strip().lower() == "preview" else None
         )

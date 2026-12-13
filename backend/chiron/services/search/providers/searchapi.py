@@ -23,7 +23,7 @@ from ..base import BaseSearchProvider
 from ..types import Citation, SearchResult, WebSearchResponse
 from . import register_provider
 
-# mode -> SearchApi engine
+
 _ENGINES: dict[str, str] = {
     "search": "google",
     "news": "google_news",
@@ -76,7 +76,7 @@ class SearchApiProvider(BaseSearchProvider):
             if kwargs.get(key):
                 params[key] = kwargs[key]
         headers = {
-            # The key travels only in the header, never in the URL.
+
             "Authorization": f"Bearer {self.api_key}",
             "Accept": "application/json",
             "User-Agent": "Chiron",
@@ -147,12 +147,12 @@ def _parse_row(mode: str, row: dict[str, Any]) -> SearchResult:
             title=title,
             url=url,
             snippet=snippet,
-            # ``iso_date`` is absolute; ``date`` is Google's "8 hours ago".
+
             date=str(row.get("iso_date") or row.get("date") or ""),
             source=str(row.get("source") or "Google News"),
         )
     if mode == "scholar":
-        # Keyed like Serper's scholar rows so the shared academic template renders them.
+
         attributes: dict[str, Any] = {}
         authors = [
             author.get("name")

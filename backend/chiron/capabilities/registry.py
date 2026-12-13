@@ -53,7 +53,7 @@ BUILTIN_LOOP_CAPABILITY_SPECS: tuple[LoopCapabilitySpec, ...] = tuple(
     for name, spec in module["loops"].items()
 )
 
-# Compatibility surface: the descriptors remain zero-argument callables.
+
 LOOP_EXTENSION_FACTORIES: tuple[LoopFactory, ...] = cast(
     tuple[LoopFactory, ...], BUILTIN_LOOP_CAPABILITY_SPECS
 )
@@ -152,7 +152,6 @@ def discover_external_loop_capabilities():
     )
 
 
-# Preserve the public reset hook while checking plugin revocation on every discovery.
 discover_external_loop_capabilities.cache_clear = _discover_external_loop_capabilities.cache_clear  # type: ignore[attr-defined]
 
 
