@@ -211,7 +211,7 @@ function PdfBook({ fileId }: { fileId: string }) {
   const left = img(page)
   const right = spread ? img(page + 1) : ''
 
-  const PAD_X = 10, PAD_Y = 14
+  const PAD_X = stage.w > 0 && stage.w <= 640 ? 46 : 64, PAD_Y = 14
   const availW = Math.max(0, stage.w - PAD_X * 2)
   const availH = Math.max(0, stage.h - PAD_Y * 2)
   const aL = aspectsRef.current.get(page) ?? pageAspect
@@ -542,6 +542,7 @@ interface EpubRendition {
   next: () => void
   prev: () => void
   on: (event: string, cb: (loc: { start: { cfi: string; percentage: number } }) => void) => void
+  resize: (width: number, height: number) => void
   themes: {
     register: (name: string, rules: Record<string, Record<string, string>>) => void
     select: (name: string) => void
@@ -561,6 +562,51 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ])
 }
 
+
+interface CurlState { dir: 1 | -1; fx: number; fy: number; cx: number; cy: number; w: number; h: number; reduced: boolean }
+type Pt = { x: number; y: number }
+
+function clipPolygon(poly: Pt[], keep: (p: Pt) => number): Pt[] {
+  const out: Pt[] = []
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % poly.length]
+    const da = keep(a)
+    const db = keep(b)
+    if (da >= 0) out.push(a)
+    if ((da >= 0) !== (db >= 0)) {
+      const t = da / (da - db)
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+    }
+  }
+  return out
+}
+
+function curlPolygons(c: CurlState): { flap: Pt[]; corner: Pt[]; fold: [Pt, Pt] | null } {
+  const rect: Pt[] = [{ x: 0, y: 0 }, { x: c.w, y: 0 }, { x: c.w, y: c.h }, { x: 0, y: c.h }]
+  const mx = (c.fx + c.cx) / 2
+  const my = (c.fy + c.cy) / 2
+  const nx = c.cx - c.fx
+  const ny = c.cy - c.fy
+  const len = Math.hypot(nx, ny) || 1
+  const ux = nx / len
+  const uy = ny / len
+  const corner = clipPolygon(rect, (p) => (p.x - mx) * ux + (p.y - my) * uy)
+  const reflected = corner.map((p) => {
+    const d = (p.x - mx) * ux + (p.y - my) * uy
+    return { x: p.x - 2 * d * ux, y: p.y - 2 * d * uy }
+  })
+  let flap = clipPolygon(reflected, (p) => p.x)
+  flap = clipPolygon(flap, (p) => c.w - p.x)
+  flap = clipPolygon(flap, (p) => p.y)
+  flap = clipPolygon(flap, (p) => c.h - p.y)
+  const onLine = corner.filter((p) => Math.abs((p.x - mx) * ux + (p.y - my) * uy) < 1.5)
+  const fold: [Pt, Pt] | null = onLine.length >= 2 ? [onLine[0], onLine[onLine.length - 1]] : null
+  return { flap, corner, fold }
+}
+
+const pts = (poly: Pt[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+
 function EpubBook({ fileId }: { fileId: string }) {
   const { t } = useT()
   const [theme] = useTheme()
@@ -570,19 +616,48 @@ function EpubBook({ fileId }: { fileId: string }) {
   themeRef.current = theme
   const hostRef = useRef<HTMLDivElement>(null)
   const rendRef = useRef<EpubRendition | null>(null)
+  const displayedRef = useRef(false)
+  const sizeRef = useRef({ w: 0, h: 0 })
   const [err, setErr] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [progress, setProgress] = useState<number | null>(0)
   const [label, setLabel] = useState(() => translate(activeLang(), 'reader.loadingBook'))
-  const touchX = useRef<number | null>(null)
+  const [curl, setCurl] = useState<CurlState | null>(null)
+  const dragRef = useRef<{ id: number; startX: number; startY: number; dir: 0 | 1 | -1; active: boolean } | null>(null)
+  const curlRef = useRef<CurlState | null>(null)
+  const settleRef = useRef(0)
 
   useEffect(() => {
     rendRef.current?.themes.select(theme)
   }, [theme])
 
+  // epubjs only listens to browser-window resize; Chiron windows are
+  // floating divs, so observe the host and resize the rendition ourselves.
+  // Rendition.resize redisplays the current CFI, preserving position.
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    let timer: number | undefined
+    const apply = () => {
+      const w = Math.floor(host.clientWidth)
+      const h = Math.floor(host.clientHeight)
+      if (w < 50 || h < 50) return
+      if (Math.abs(w - sizeRef.current.w) <= 1 && Math.abs(h - sizeRef.current.h) <= 1) return
+      sizeRef.current = { w, h }
+      if (displayedRef.current) rendRef.current?.resize(w, h)
+    }
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(apply, 90)
+    })
+    ro.observe(host)
+    return () => { window.clearTimeout(timer); ro.disconnect() }
+  }, [])
+
   useEffect(() => {
     let book: EpubBookHandle | null = null
     let cancelled = false
+    displayedRef.current = false
     setErr('')
     setProgress(0)
     setLabel(tRef.current('reader.loadingBook'))
@@ -617,14 +692,26 @@ function EpubBook({ fileId }: { fileId: string }) {
         if (cancelled || !hostRef.current) return
         if (!cancelled) setProgress(null)
         book = (ePub as (d: ArrayBuffer) => unknown)(buf) as EpubBookHandle
-        const rendition = book.renderTo(hostRef.current, { width: '100%', height: '100%', flow: 'paginated' })
+        const host = hostRef.current
+        const initW = Math.max(50, Math.floor(host.clientWidth))
+        const initH = Math.max(50, Math.floor(host.clientHeight))
+        sizeRef.current = { w: initW, h: initH }
+        const rendition = book.renderTo(host, { width: initW, height: initH, flow: 'paginated', spread: 'none' })
         rendRef.current = rendition
+        const imgRules = {
+          width: 'auto !important', height: 'auto !important',
+          'max-width': '100% !important', 'max-height': '100% !important',
+          'object-fit': 'contain !important', display: 'block !important',
+          'margin-left': 'auto !important', 'margin-right': 'auto !important',
+        }
         rendition.themes.register('dark', {
-          body: { background: '#211d17 !important', color: '#ece5d8 !important' },
+          body: { background: '#211d17 !important', color: '#ece5d8 !important', 'touch-action': 'none' },
           a: { color: '#e0a458 !important' },
+          img: imgRules, svg: imgRules,
         })
         rendition.themes.register('light', {
-          body: { background: '#fffdf7 !important', color: '#26221c !important' },
+          body: { background: '#fffdf7 !important', color: '#26221c !important', 'touch-action': 'none' },
+          img: imgRules, svg: imgRules,
         })
         rendition.themes.select(themeRef.current)
         rendition.on('relocated', (loc) => {
@@ -640,26 +727,160 @@ function EpubBook({ fileId }: { fileId: string }) {
           if (!saved?.cfi) throw new Error('display failed')
           await withTimeout(rendition.display(undefined), 20000)
         }
+        displayedRef.current = true
+        const hostNow = hostRef.current
+        if (hostNow) {
+          const w = Math.floor(hostNow.clientWidth)
+          const h = Math.floor(hostNow.clientHeight)
+          if (w >= 50 && h >= 50 && (Math.abs(w - sizeRef.current.w) > 1 || Math.abs(h - sizeRef.current.h) > 1)) {
+            sizeRef.current = { w, h }
+            rendition.resize(w, h)
+          }
+        }
         if (!cancelled) setLabel((cur) => (cur === tRef.current('reader.loadingBook') ? tRef.current('reader.epubHint') : cur))
       } catch {
         if (!cancelled) { setProgress(null); setErr(tRef.current('reader.epubFail')) }
       }
     })()
-    return () => { cancelled = true; rendRef.current = null; book?.destroy() }
+    return () => { cancelled = true; displayedRef.current = false; rendRef.current = null; book?.destroy() }
   }, [fileId, attempt])
 
-  const turn = (dir: 1 | -1) => { if (dir === 1) rendRef.current?.next(); else rendRef.current?.prev() }
+  const turn = useCallback((dir: 1 | -1) => { if (dir === 1) rendRef.current?.next(); else rendRef.current?.prev() }, [])
+
+  const applyCurl = (c: CurlState | null) => { curlRef.current = c; setCurl(c) }
+
+  const settleCurl = (turnPage: boolean) => {
+    const c = curlRef.current
+    if (!c) return
+    if (c.reduced) {
+      applyCurl(null)
+      if (turnPage) turn(c.dir)
+      return
+    }
+    const from = { x: c.fx, y: c.fy }
+    const to = turnPage
+      ? { x: c.dir === 1 ? -c.w * 0.25 : c.w * 1.25, y: c.fy }
+      : { x: c.cx, y: c.cy }
+    const t0 = performance.now()
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 260)
+      const e = 1 - Math.pow(1 - k, 3)
+      applyCurl({ ...c, fx: from.x + (to.x - from.x) * e, fy: from.y + (to.y - from.y) * e })
+      if (k < 1) settleRef.current = requestAnimationFrame(step)
+      else {
+        if (turnPage) turn(c.dir)
+        window.setTimeout(() => applyCurl(null), 40)
+      }
+    }
+    settleRef.current = requestAnimationFrame(step)
+  }
+
+  type PointerLike = { clientX: number; clientY: number; pointerId: number; pointerType: string; button: number }
+  const hostPoint = (e: PointerLike, frame?: HTMLIFrameElement) => {
+    const host = hostRef.current
+    if (!host) return null
+    const hr = host.getBoundingClientRect()
+    let x = e.clientX - hr.left
+    let y = e.clientY - hr.top
+    if (frame) {
+      const fr = frame.getBoundingClientRect()
+      x = fr.left - hr.left + e.clientX
+      y = fr.top - hr.top + e.clientY
+    }
+    return { x, y, w: hr.width, h: hr.height }
+  }
+
+  const pointerDown = (e: PointerLike, frame?: HTMLIFrameElement) => {
+    if (err || progress !== null || curlRef.current) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const pt = hostPoint(e, frame)
+    if (!pt) return
+    dragRef.current = { id: e.pointerId, startX: pt.x, startY: pt.y, dir: 0, active: false }
+  }
+
+  const pointerMove = (e: PointerLike, frame?: HTMLIFrameElement) => {
+    const drag = dragRef.current
+    if (!drag || drag.id !== e.pointerId) return
+    const pt = hostPoint(e, frame)
+    if (!pt) return
+    const dx = pt.x - drag.startX
+    const dy = pt.y - drag.startY
+    if (!drag.active) {
+      if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.15) return
+      drag.active = true
+      drag.dir = dx < 0 ? 1 : -1
+      window.getSelection()?.removeAllRanges()
+      hostRef.current?.querySelectorAll('iframe').forEach((f) => {
+        try { f.contentDocument?.getSelection()?.removeAllRanges(); if (f.contentDocument?.body) f.contentDocument.body.style.userSelect = 'none' } catch {  }
+      })
+    }
+    const dir = drag.dir as 1 | -1
+    const cx = dir === 1 ? pt.w : 0
+    const cy = Math.max(0, Math.min(pt.h, drag.startY))
+    applyCurl({
+      dir, cx, cy, w: pt.w, h: pt.h,
+      fx: cx + dx,
+      fy: Math.max(-pt.h * 0.2, Math.min(pt.h * 1.2, cy + dy * 0.6)),
+      reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    })
+  }
+
+  const pointerUp = (e: PointerLike) => {
+    const drag = dragRef.current
+    dragRef.current = null
+    if (!drag || drag.id !== e.pointerId || !drag.active) return
+    hostRef.current?.querySelectorAll('iframe').forEach((f) => {
+      try { if (f.contentDocument?.body) f.contentDocument.body.style.userSelect = '' } catch {  }
+    })
+    const c = curlRef.current
+    if (!c) return
+    const pastMiddle = c.dir === 1 ? c.fx < c.w / 2 : c.fx > c.w / 2
+    settleCurl(pastMiddle)
+  }
+
+  const keyTurn = (e: { key: string; target: EventTarget | null; preventDefault: () => void }) => {
+    const el = e.target as HTMLElement | null
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+    if (e.key === 'ArrowRight') { e.preventDefault(); turn(1) }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1) }
+  }
+
+  const handlerRef = useRef({ pointerDown, pointerMove, pointerUp, keyTurn })
+  handlerRef.current = { pointerDown, pointerMove, pointerUp, keyTurn }
+
+  // Pointer and keyboard events inside the epub iframe never reach the
+  // stage, so bind them on each section document as it appears.
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const bind = () => {
+      host.querySelectorAll('iframe').forEach((frame) => {
+        const doc = frame.contentDocument
+        if (!doc?.documentElement || doc.documentElement.dataset.curlBound) return
+        doc.documentElement.dataset.curlBound = '1'
+        doc.addEventListener('pointerdown', (e) => handlerRef.current.pointerDown(e, frame))
+        doc.addEventListener('pointermove', (e) => { if (dragRef.current?.active) e.preventDefault(); handlerRef.current.pointerMove(e, frame) })
+        doc.addEventListener('pointerup', (e) => handlerRef.current.pointerUp(e))
+        doc.addEventListener('pointercancel', (e) => handlerRef.current.pointerUp(e))
+        doc.addEventListener('keydown', (e) => handlerRef.current.keyTurn(e))
+      })
+    }
+    bind()
+    const mo = new MutationObserver(bind)
+    mo.observe(host, { childList: true, subtree: true })
+    const timer = window.setInterval(bind, 700)
+    return () => { mo.disconnect(); window.clearInterval(timer); cancelAnimationFrame(settleRef.current) }
+  }, [])
+
 
   return (
     <div className="epub-reader">
-      <div className="epub-stage"
-        onTouchStart={(e) => { touchX.current = e.touches[0].clientX }}
-        onTouchEnd={(e) => {
-          if (touchX.current === null) return
-          const dx = e.changedTouches[0].clientX - touchX.current
-          if (Math.abs(dx) > 48) turn(dx < 0 ? 1 : -1)
-          touchX.current = null
-        }}>
+      <div className="epub-stage" tabIndex={0}
+        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) pointerDown(e) }}
+        onPointerMove={(e) => { if (dragRef.current?.active) e.preventDefault(); pointerMove(e) }}
+        onPointerUp={(e) => pointerUp(e)}
+        onPointerCancel={(e) => pointerUp(e)}
+        onKeyDown={(e) => keyTurn(e)}>
         <div ref={hostRef} className="epub-host" />
         {progress !== null && !err && (
           <div className="epub-loading" role="status">
@@ -673,6 +894,29 @@ function EpubBook({ fileId }: { fileId: string }) {
             <button className="btn-primary small" onClick={() => setAttempt((a) => a + 1)}>{t('common.retry')}</button>
           </div>
         )}
+        {curl && !curl.reduced && (() => {
+          const { flap, corner, fold } = curlPolygons(curl)
+          const p = curl.dir === 1 ? (curl.w - curl.fx) / curl.w : curl.fx / curl.w
+          return (
+            <svg className="epub-curl" viewBox={`0 0 ${curl.w} ${curl.h}`} preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="epub-curl-back" gradientUnits="userSpaceOnUse" x1={curl.fx} y1={curl.fy} x2={curl.cx} y2={curl.cy}>
+                  <stop offset="0%" stopColor={theme === 'dark' ? '#332c21' : '#efe6d2'} />
+                  <stop offset="55%" stopColor={theme === 'dark' ? '#2a251d' : '#f7f1e2'} />
+                  <stop offset="100%" stopColor={theme === 'dark' ? '#211d17' : '#fffdf7'} />
+                </linearGradient>
+                <linearGradient id="epub-curl-shade" gradientUnits="userSpaceOnUse" x1={curl.fx} y1={curl.fy} x2={curl.cx} y2={curl.cy}>
+                  <stop offset="0%" stopColor="#000" stopOpacity="0" />
+                  <stop offset="100%" stopColor="#000" stopOpacity={0.14 + 0.22 * Math.max(0, Math.min(1, p))} />
+                </linearGradient>
+              </defs>
+              <polygon points={pts(corner)} fill="url(#epub-curl-shade)" />
+              <polygon points={pts(flap)} fill="url(#epub-curl-back)" />
+              {fold && <line x1={fold[0].x} y1={fold[0].y} x2={fold[1].x} y2={fold[1].y} stroke="rgba(0,0,0,.28)" strokeWidth="2" />}
+              {fold && <line x1={fold[0].x} y1={fold[0].y} x2={fold[1].x} y2={fold[1].y} stroke="rgba(255,255,255,.35)" strokeWidth="1" transform={`translate(${curl.dir === 1 ? 2 : -2} 0)`} />}
+            </svg>
+          )
+        })()}
         <button className="reader-nav reader-nav-prev" aria-label={t('reader.prev')} title={t('reader.prev')}
           onClick={() => turn(-1)}>
           <Icon name="chevron-left" size={22} />
