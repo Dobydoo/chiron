@@ -111,6 +111,8 @@ interface Msg {
 
   practiceTask?: { id: string; title: string; count: number }
   thinking?: string
+  liveNarration?: string
+  liveNarrationSeq?: number
   activity?: ActivityStep[]
   pendingInput?: PendingInput
   askCard?: AskCardData
@@ -1285,6 +1287,7 @@ export function ChatApp() {
 
   const segBreakRef = useRef(false)
   const streamTextRef = useRef('')
+  const narrationSeqRef = useRef(0)
   const resultResponseRef = useRef('')
 
   const turnActiveRef = useRef(false)
@@ -1536,6 +1539,7 @@ export function ChatApp() {
           return { ...msg, activity: acts.map((s, i) => (i === idx ? { ...s, status: 'done' as const } : s)) }
         }
         const flushNarration = () => {
+          // Bubble keeps showing this narration until the next segment replaces it.
           const step = narrationStep(nextId(), streamTextRef.current, tRef.current)
           streamTextRef.current = ''
           segBreakRef.current = false
@@ -1723,8 +1727,13 @@ export function ChatApp() {
           }
         }
         if (t === 'content' && typeof m.content === 'string' && isAnswerContent(meta)) {
+          const newSegment = !streamTextRef.current.trim() && !!m.content.trim()
+          if (newSegment) narrationSeqRef.current += 1
           streamTextRef.current = appendContent(streamTextRef.current, m.content, segBreakRef.current)
           if (m.content) segBreakRef.current = false
+          const live = streamTextRef.current
+          const seq = narrationSeqRef.current
+          if (live.trim()) patchLast((msg) => ({ ...msg, liveNarration: live, liveNarrationSeq: seq }))
         }
         if (t === 'result') {
           if (meta.outline_preview) {
@@ -1742,6 +1751,7 @@ export function ChatApp() {
                   ...last,
                   outline,
                   text: last.text || tRef.current('chat.outlineIntro'),
+                  liveNarration: undefined,
                 }
               }
               return copy
@@ -1775,6 +1785,7 @@ export function ChatApp() {
             return {
               ...expirePending(closeActives(x)),
               text: finalTextFor(x),
+              liveNarration: undefined,
               streaming: false,
               failed: 'answer' as const,
               ...(isBudget ? { budgetExceeded: true } : {}),
@@ -1871,6 +1882,7 @@ export function ChatApp() {
             return {
               ...expirePending(closeActives(x)),
               text: finalTextFor(x),
+              liveNarration: undefined,
               streaming: false,
               ...(turnFailed ? { failed: 'answer' as const } : { failed: undefined }),
               ...(isBudget ? { budgetExceeded: true } : {}),
@@ -2414,7 +2426,7 @@ export function ChatApp() {
                       <ThinkingBlock msg={m} onToggle={() => toggleThinking(i)} t={t} />
                     </div>
                   )}
-                  {!(m.role === 'assistant' && m.streaming && !m.text && !m.attachments?.length && !m.practiceTask && !m.outline) && (
+                  {!(m.role === 'assistant' && m.streaming && !m.text && !m.liveNarration && !m.attachments?.length && !m.practiceTask && !m.outline) && (
                   <div style={{ marginBottom: m.outline ? 6 : 14, display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
                     <div className={m.role === 'assistant' && m.text && !m.streaming ? 'bubble-final' : undefined} style={{
                       maxWidth: '82%', padding: '10px 13px', borderRadius: 14, fontSize: 'var(--font-base)', lineHeight: 1.6,
@@ -2452,8 +2464,10 @@ export function ChatApp() {
                           </button>
                         </span>
                       )}
-                      {m.role === 'assistant' && m.text
-                        ? <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />
+                      {m.role === 'assistant' && (m.text || (m.streaming && m.liveNarration))
+                        ? <div key={m.text ? 'final' : m.liveNarrationSeq}
+                            className={`md${m.text ? '' : ' bubble-narration'}`}
+                            dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text || m.liveNarration || '') }} />
                         : m.text
                           ? m.text
                           : m.streaming

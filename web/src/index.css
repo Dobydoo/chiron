@@ -2447,9 +2447,10 @@ input[type="range"].sb-range { width: 100%; accent-color: var(--accent); cursor:
 .fade-up { animation: fadeUp 0.45s ease both; }
 .msg-in { animation: fadeUp 0.28s ease both; }
 .bubble-final { animation: fadeUp 0.35s ease both; }
+.bubble-narration { animation: fadeUp 0.3s ease both; }
 .tl-full.narration { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) {
-  .bubble-final { animation: none; }
+  .bubble-final, .bubble-narration { animation: none; }
 }
 
 .collapse-wrap {
