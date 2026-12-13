@@ -68,11 +68,11 @@ quota and no middleman.
 
   | Platform | Package |
   | --- | --- |
-  | 🐧 Debian / Ubuntu | `.deb` |
-  | 🎩 Fedora | `.rpm` |
-  | 🏹 Arch Linux | `.pkg.tar.zst` |
-  | 🐧 Other Linux | `.AppImage` |
-  | 🪟 Windows | NSIS installer `.exe` |
+  | 🐧 Debian / Ubuntu | `chiron-0.1.0-debian-ubuntu-amd64.deb` |
+  | 🎩 Fedora | `chiron-0.1.0-fedora-x86_64.rpm` |
+  | 🏹 Arch Linux | `chiron-0.1.0-arch-x86_64.pkg.tar.zst` |
+  | 🐧 Other Linux | `chiron-0.1.0-appimage-x86_64.AppImage` |
+  | 🪟 Windows | `chiron-0.1.0-windows-x64-setup.exe` |
 
   First launch asks one question: connect to your server, or run
   everything locally. Local mode needs Python 3.11 or newer; the

@@ -1,0 +1,82 @@
+name: Rename release assets
+
+# One-off tidy-up: renames the desktop installers already attached to
+# an existing release to the uniform lowercase pattern, without
+# changing their contents. Triggered by a commit whose message
+# contains [rename-release-assets <tag>], or manually.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag whose assets to rename, without v"
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.head_commit.message, '[rename-release-assets')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Rename desktop assets on the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_INPUT: ${{ inputs.tag }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          TAG="${TAG_INPUT}"
+          if [ -z "${TAG}" ]; then
+            TAG="$(printf '%s' "${COMMIT_MESSAGE}" | sed -n 's/.*\[rename-release-assets \([0-9][0-9.]*\)\].*/\1/p')"
+          fi
+          if [ -z "${TAG}" ]; then
+            echo "::error::No release tag resolved."
+            exit 1
+          fi
+          echo "Renaming desktop assets on release ${TAG}"
+          mkdir -p assets && cd assets
+          # old name -> uniform name, per distributor
+          rename_asset() {
+            local old="$1" new="$2"
+            if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+                 --json assets --jq '.assets[].name' | grep -qx "${new}"; then
+              echo "${new} already present; skipping"
+              return
+            fi
+            gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+              --pattern "${old}" --dir .
+            mv "${old}" "${new}"
+            gh release upload "${TAG}" "${new}" \
+              --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release delete-asset "${TAG}" "${old}" \
+              --repo "${GITHUB_REPOSITORY}" --yes
+            echo "renamed ${old} -> ${new}"
+          }
+          rename_asset "Chiron_${TAG}_amd64.deb" \
+            "chiron-${TAG}-debian-ubuntu-amd64.deb"
+          rename_asset "Chiron-${TAG}-1.x86_64.rpm" \
+            "chiron-${TAG}-fedora-x86_64.rpm"
+          rename_asset "chiron-desktop-${TAG}-1-x86_64.pkg.tar.zst" \
+            "chiron-${TAG}-arch-x86_64.pkg.tar.zst"
+          rename_asset "Chiron_${TAG}_amd64.AppImage" \
+            "chiron-${TAG}-appimage-x86_64.AppImage"
+          rename_asset "Chiron_${TAG}_x64-setup.exe" \
+            "chiron-${TAG}-windows-x64-setup.exe"
+          # Refresh the desktop checksum file with the new names; the
+          # installer contents are untouched, so hashes carry over.
+          rm -f SHA256SUMS-desktop.txt
+          sha256sum -- chiron-"${TAG}"-*.* > SHA256SUMS-desktop.txt
+          cat SHA256SUMS-desktop.txt
+          gh release upload "${TAG}" SHA256SUMS-desktop.txt \
+            --repo "${GITHUB_REPOSITORY}" --clobber
+          echo "Assets now on release ${TAG}:"
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --json assets --jq '.assets[].name' | sort

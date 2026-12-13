@@ -29,11 +29,11 @@ docker run -d --name chiron --restart unless-stopped \
 
 Installers for five platforms are attached to this release:
 
-- **Debian / Ubuntu** — `.deb` package, install with your software center or `sudo apt install ./Chiron_0.1.0_amd64.deb`.
-- **Fedora** — `.rpm` package, install with `sudo dnf install ./Chiron-0.1.0-1.x86_64.rpm`.
-- **Arch Linux** — `.pkg.tar.zst` package, install with `sudo pacman -U chiron-desktop-0.1.0-1-x86_64.pkg.tar.zst`.
-- **AppImage** — for other Linux distributions; make it executable, then run it. It still needs WebKitGTK 4.1 and GTK 3 on the system.
-- **Windows** — NSIS installer (`.exe`), run it and follow the setup steps.
+- **Debian / Ubuntu** — `.deb` package, install with your software center or `sudo apt install ./chiron-0.1.0-debian-ubuntu-amd64.deb`.
+- **Fedora** — `.rpm` package, install with `sudo dnf install ./chiron-0.1.0-fedora-x86_64.rpm`.
+- **Arch Linux** — `.pkg.tar.zst` package, install with `sudo pacman -U chiron-0.1.0-arch-x86_64.pkg.tar.zst`.
+- **AppImage** — `chiron-0.1.0-appimage-x86_64.AppImage` for other Linux distributions; make it executable, then run it. It still needs WebKitGTK 4.1 and GTK 3 on the system.
+- **Windows** — `chiron-0.1.0-windows-x64-setup.exe`, run it and follow the setup steps.
 
 Good to know before you start:
 

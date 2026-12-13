@@ -203,6 +203,24 @@ jobs:
         working-directory: desktop
         run: cargo tauri build --bundles ${{ matrix.bundles }}
 
+      # Uniform lowercase asset names across every distributor, so the
+      # release asset list reads as one pattern instead of each
+      # bundler's own naming scheme.
+      - name: Rename bundles to the uniform asset pattern
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
+          B=desktop/src-tauri/target/release/bundle
+          if [ "${{ matrix.platform }}" = "linux" ]; then
+            mv "$B"/deb/*.deb "$B/deb/chiron-${VERSION}-debian-ubuntu-amd64.deb"
+            mv "$B"/rpm/*.rpm "$B/rpm/chiron-${VERSION}-fedora-x86_64.rpm"
+            mv "$B"/appimage/*.AppImage "$B/appimage/chiron-${VERSION}-appimage-x86_64.AppImage"
+          else
+            mv "$B"/nsis/*.exe "$B/nsis/chiron-${VERSION}-windows-x64-setup.exe"
+          fi
+          ls -lh "$B"/*/*
+
       # One artifact per distributor, so each download is unambiguous.
       - name: Upload Debian/Ubuntu package
         if: matrix.platform == 'linux'
@@ -310,6 +328,15 @@ jobs:
           chown -R builder:builder "${GITHUB_WORKSPACE}"
           su builder -s /bin/bash -c \
             "cd '${GITHUB_WORKSPACE}/packaging/arch' && HOME=/home/builder makepkg --force --noconfirm"
+          ls -lh packaging/arch/*.pkg.tar.zst
+
+      - name: Rename Arch package to the uniform asset pattern
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
+          mv packaging/arch/*.pkg.tar.zst \
+            "packaging/arch/chiron-${VERSION}-arch-x86_64.pkg.tar.zst"
           ls -lh packaging/arch/*.pkg.tar.zst
 
       - name: Upload Arch package
