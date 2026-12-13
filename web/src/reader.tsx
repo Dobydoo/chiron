@@ -85,7 +85,10 @@ function PdfBook({ fileId }: { fileId: string }) {
   const cacheRef = useRef(new Map<number, string>())
   const [, force] = useState(0)
   const wrapRef = useRef<HTMLDivElement>(null)
-  const sheetRef = useRef<HTMLDivElement>(null)
+  const [pdfCurl, setPdfCurl] = useState<(CurlState & { front: string; reveal: string; frontX: number; frontW: number; revealX: number; revealW: number; target: number }) | null>(null)
+  const pdfCurlRef = useRef<typeof pdfCurl>(null)
+  const pdfDragRef = useRef<{ id: number; startX: number; startY: number; dir: 0 | 1 | -1; active: boolean } | null>(null)
+  const pdfSettleRef = useRef(0)
   const saveTimer = useRef<number | undefined>(undefined)
 
   const [stage, setStage] = useState({ w: 0, h: 0 })
@@ -173,43 +176,127 @@ function PdfBook({ fileId }: { fileId: string }) {
 
   const img = (n: number) => cacheRef.current.get(n) ?? ''
 
+  const applyPdfCurl = (c: typeof pdfCurl) => { pdfCurlRef.current = c; setPdfCurl(c) }
+
+  const animatePdfCurlTo = (c: NonNullable<typeof pdfCurl>, toFx: number, turnPage: boolean, dur: number) => {
+    const landing = (fx: number) => Math.abs(fx - toFx) <= c.w * 0.1
+    let turned = false
+    const doTurn = () => { if (turnPage && !turned) { turned = true; setPage(c.target) } }
+    if (landing(c.fx)) doTurn()
+    const fromFx = c.fx
+    const fromFy = c.fy
+    const t0 = performance.now()
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur)
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+      const fx = fromFx + (toFx - fromFx) * e
+      const fy = fromFy + (c.cy - fromFy) * e - Math.sin(k * Math.PI) * c.h * 0.03
+      applyPdfCurl({ ...c, fx, fy })
+      if (landing(fx)) doTurn()
+      if (k < 1) pdfSettleRef.current = requestAnimationFrame(step)
+      else { doTurn(); window.setTimeout(() => { applyPdfCurl(null); setFlipping(false) }, 30) }
+    }
+    pdfSettleRef.current = requestAnimationFrame(step)
+  }
+
+  // Same curl geometry as EPUB: the flap is the turning page reflected
+  // across the fold (mirrored text), the corner reveals the page beneath.
+  const buildPdfCurl = async (dir: 1 | -1, fx: number, fy: number) => {
+    if (!doc) return null
+    const target = !spread ? page + dir : dir === 1 ? (page === 1 ? 2 : page + 2) : (page === 2 ? 1 : page - 2)
+    if (target < 1 || target > numPages) return null
+    const g = geometryRef.current
+    const w = g.leftW + g.rightW
+    const h = g.pageH
+    if (w < 50 || h < 50) return null
+    const frontPage = dir === 1 ? (spread && page > 1 ? page + 1 : page) : page
+    const revealPage = dir === 1 ? (spread ? target + 1 : target) : (spread && target === 1 ? 0 : target)
+    const [front, reveal] = await Promise.all([
+      renderPage(frontPage),
+      revealPage >= 1 && revealPage <= numPages ? renderPage(revealPage) : Promise.resolve(''),
+      renderPage(target),
+      spread && target + 1 <= numPages ? renderPage(target + 1) : Promise.resolve(''),
+    ])
+    const rightRect = { x: g.leftW, w: g.rightW }
+    const leftRect = { x: 0, w: g.leftW }
+    const frontRect = spread && dir === 1 ? rightRect : leftRect
+    const revealRect = spread && dir === 1 ? rightRect : leftRect
+    const cx = dir === 1 ? w : 0
+    return {
+      dir, cx, cy: Math.max(0, Math.min(h, fy)), fx, fy, w, h,
+      ox: frontRect.x, pw: frontRect.w, reduced: false,
+      front, reveal, frontX: frontRect.x, frontW: frontRect.w,
+      revealX: revealRect.x, revealW: revealRect.w, target,
+    } as NonNullable<typeof pdfCurl>
+  }
+
   const flip = useCallback(async (dir: 1 | -1) => {
-    if (!doc || flipping) return
+    if (!doc || flipping || pdfCurlRef.current) return
     const target = !spread ? page + dir : dir === 1 ? (page === 1 ? 2 : page + 2) : (page === 2 ? 1 : page - 2)
     if (target < 1 || target > numPages) return
-    const sheet = sheetRef.current
-    if (!sheet) { setPage(target); return }
-
-    const front = dir === 1 ? await renderPage(spread && page > 1 ? page + 1 : page) : await renderPage(page)
-    const back = dir === 1 ? await renderPage(target) : await renderPage(spread && target > 1 ? target + 1 : target)
-    if (spread && dir === 1 && target > 1) await renderPage(target + 1)
-    if (spread && dir === -1) await renderPage(target)
-    const frontEl = sheet.children[0] as HTMLElement
-    const backEl = sheet.children[1] as HTMLElement
-    frontEl.style.backgroundImage = `url(${front})`
-    backEl.style.backgroundImage = `url(${back})`
-    sheet.style.display = 'block'
-
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setPage(target); return }
     const g = geometryRef.current
-    if (spread) {
-      sheet.style.left = `${dir === 1 ? g.leftW : 0}px`
-      sheet.style.width = `${dir === 1 ? g.rightW : g.leftW}px`
-    } else {
-      sheet.style.left = '0px'; sheet.style.width = `${g.leftW}px`
-    }
-    sheet.style.transformOrigin = dir === 1 ? 'left center' : 'right center'
+    const w = g.leftW + g.rightW
     setFlipping(true)
-
-    setPage(target)
-    const anim = sheet.animate(
-      [{ transform: 'rotateY(0deg)' }, { transform: `rotateY(${dir === 1 ? -180 : 180}deg)` }],
-      { duration: 640, easing: 'cubic-bezier(.3,.65,.3,1)', fill: 'forwards' },
-    )
-    await anim.finished.catch(() => undefined)
-    sheet.style.display = 'none'
-    sheet.style.transform = ''
-    setFlipping(false)
+    const c = await buildPdfCurl(dir, dir === 1 ? w : 0, g.pageH * 0.85)
+    if (!c) { setFlipping(false); setPage(target); return }
+    applyPdfCurl(c)
+    requestAnimationFrame(() => animatePdfCurlTo(c, dir === 1 ? 0 : w, true, 640))
   }, [doc, flipping, page, spread, numPages, renderPage])
+
+  const pdfPointerDown = (e: React.PointerEvent) => {
+    if (!doc || flipping || pdfCurlRef.current) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    pdfDragRef.current = { id: e.pointerId, startX: e.clientX - rect.left, startY: e.clientY - rect.top, dir: 0, active: false }
+  }
+  const pdfPointerMove = (e: React.PointerEvent) => {
+    const drag = pdfDragRef.current
+    if (!drag || drag.id !== e.pointerId) return
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const dx = x - drag.startX
+    const dy = y - drag.startY
+    const g = geometryRef.current
+    const w = g.leftW + g.rightW
+    const bookLeft = (rect.width - w) / 2
+    const bookTop = (rect.height - g.pageH) / 2
+    if (!drag.active) {
+      if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.15) return
+      drag.active = true
+      drag.dir = dx < 0 ? 1 : -1
+      const dir = drag.dir
+      const startFy = Math.max(0, Math.min(g.pageH, drag.startY - bookTop))
+      void buildPdfCurl(dir, dir === 1 ? w + dx : dx, startFy + dy * 0.6).then((c) => {
+        if (c && pdfDragRef.current === drag) { setFlipping(true); applyPdfCurl(c) }
+      })
+      return
+    }
+    const c = pdfCurlRef.current
+    if (!c) return
+    e.preventDefault()
+    applyPdfCurl({
+      ...c,
+      fx: c.cx + dx,
+      fy: Math.max(-c.h * 0.2, Math.min(c.h * 1.2, c.cy + dy * 0.6)),
+    })
+    void bookLeft
+  }
+  const pdfPointerUp = (e: React.PointerEvent) => {
+    const drag = pdfDragRef.current
+    pdfDragRef.current = null
+    if (!drag || drag.id !== e.pointerId || !drag.active) return
+    const c = pdfCurlRef.current
+    if (!c) { setFlipping(false); return }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      applyPdfCurl(null); setFlipping(false)
+      if (c.dir === 1 ? c.fx < c.w / 2 : c.fx > c.w / 2) setPage(c.target)
+      return
+    }
+    const pastMiddle = c.dir === 1 ? c.fx < c.w / 2 : c.fx > c.w / 2
+    animatePdfCurlTo(c, pastMiddle ? (c.dir === 1 ? 0 : c.w) : c.cx, pastMiddle, 340)
+  }
 
   const flipRef = useRef(flip)
   flipRef.current = flip
@@ -254,8 +341,10 @@ function PdfBook({ fileId }: { fileId: string }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--canvas)', position: 'relative' }}>
-      <div ref={wrapRef} style={{ flex: 1, position: 'relative', overflow: 'hidden' }}
+      <div ref={wrapRef} className="pdf-stage" style={{ flex: 1, position: 'relative', overflow: 'hidden', touchAction: 'none', userSelect: 'none' }}
         tabIndex={0}
+        onPointerDown={pdfPointerDown} onPointerMove={pdfPointerMove}
+        onPointerUp={pdfPointerUp} onPointerCancel={pdfPointerUp}
         onKeyDown={(e) => { if (e.key === 'ArrowRight') void flip(1); if (e.key === 'ArrowLeft') void flip(-1) }}>
         <div style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: `${PAD_Y}px ${PAD_X}px` }}>
           {measured && (
@@ -271,10 +360,33 @@ function PdfBook({ fileId }: { fileId: string }) {
               {
 
 }
-              <div ref={sheetRef} style={{ display: 'none', position: 'absolute', top: 0, bottom: 0, transformStyle: 'preserve-3d', zIndex: 5, pointerEvents: 'none' }}>
-                <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden', boxShadow: 'inset -28px 0 34px -18px rgba(0,0,0,.35), inset 18px 0 24px -18px rgba(0,0,0,.18)' }} />
-                <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', boxShadow: 'inset 28px 0 34px -18px rgba(0,0,0,.35), inset -18px 0 24px -18px rgba(0,0,0,.18)' }} />
-              </div>
+              {pdfCurl && (() => {
+                const geo = curlPolygons(pdfCurl)
+                const pageImg = (url: string, x: number, w: number) => (
+                  <div style={{ position: 'absolute', left: x, top: 0, width: w, height: pdfCurl.h, background: '#fff', overflow: 'hidden' }}>
+                    {url && <img src={url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />}
+                  </div>
+                )
+                return (
+                  <>
+                    <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 4, pointerEvents: 'none', overflow: 'hidden', clipPath: clipPath(geo.corner) }}>
+                      {pageImg(pdfCurl.reveal, pdfCurl.revealX, pdfCurl.revealW)}
+                    </div>
+                    <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none', overflow: 'hidden', clipPath: clipPath(geo.flap), filter: 'drop-shadow(0 6px 14px rgba(0,0,0,.28))' }}>
+                      <div style={{ position: 'absolute', inset: 0, transformOrigin: '0 0', transform: reflectionMatrix(pdfCurl) }}>
+                        {pageImg(pdfCurl.front, pdfCurl.frontX, pdfCurl.frontW)}
+                      </div>
+                      <div style={{ position: 'absolute', inset: 0, background: foldShade(pdfCurl, false) }} />
+                    </div>
+                    <svg aria-hidden="true" viewBox={`0 0 ${pdfCurl.w} ${pdfCurl.h}`} preserveAspectRatio="none"
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 6, pointerEvents: 'none' }}>
+                      <polygon points={pts(geo.flap)} fill="rgba(0,0,0,.10)" transform={`translate(${pdfCurl.dir === 1 ? -16 : 16} 8)`} />
+                      {geo.fold && <line x1={geo.fold[0].x} y1={geo.fold[0].y} x2={geo.fold[1].x} y2={geo.fold[1].y} stroke="rgba(0,0,0,.30)" strokeWidth="2" />}
+                      {geo.fold && <line x1={geo.fold[0].x} y1={geo.fold[0].y} x2={geo.fold[1].x} y2={geo.fold[1].y} stroke="rgba(255,255,255,.38)" strokeWidth="1" transform={`translate(${pdfCurl.dir === 1 ? 2 : -2} 0)`} />}
+                    </svg>
+                  </>
+                )
+              })()}
             </div>
           )}
         </div>
@@ -568,7 +680,7 @@ interface EpubRendition {
   display: (target?: string) => Promise<void>
   next: () => void
   prev: () => void
-  on: (event: string, cb: (loc: { start: { cfi: string; percentage: number; index?: number } }) => void) => void
+  on: (event: string, cb: (loc: { start: { cfi: string; percentage: number; index?: number }; end?: { cfi: string } }) => void) => void
   resize: (width: number, height: number) => void
   themes: {
     register: (name: string, rules: Record<string, Record<string, string>>) => void
@@ -634,6 +746,75 @@ function curlPolygons(c: CurlState): { flap: Pt[]; corner: Pt[]; fold: [Pt, Pt] 
 
 const pts = (poly: Pt[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
 
+const clipPath = (poly: Pt[]) => (poly.length >= 3 ? `polygon(${poly.map((p) => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(',')})` : 'polygon(0 0,0 0,0 0)')
+
+// Reflection across the fold line (the perpendicular bisector of the
+// corner-to-finger segment). Applying it to a snapshot of the current
+// spread makes the flap show the turning page's own text mirrored, the
+// way the underside of a lifting sheet reads in Apple Books.
+function reflectionMatrix(c: CurlState): string {
+  const mx = (c.fx + c.cx) / 2
+  const my = (c.fy + c.cy) / 2
+  const nx = c.cx - c.fx
+  const ny = c.cy - c.fy
+  const len = Math.hypot(nx, ny) || 1
+  const ux = nx / len
+  const uy = ny / len
+  const a = 1 - 2 * ux * ux
+  const b = -2 * ux * uy
+  const d = 1 - 2 * uy * uy
+  const m = mx * ux + my * uy
+  return `matrix(${a.toFixed(5)},${b.toFixed(5)},${b.toFixed(5)},${d.toFixed(5)},${(2 * m * ux).toFixed(2)},${(2 * m * uy).toFixed(2)})`
+}
+
+// Paper shading across the flap: bright near the fold crest, darker
+// toward the lifted corner, following the drag direction.
+function foldShade(c: CurlState, dark: boolean): string {
+  const ang = (Math.atan2(c.cy - c.fy, c.cx - c.fx) * 180) / Math.PI + 90
+  const hi = dark ? 'rgba(255,240,210,.14)' : 'rgba(255,255,255,.55)'
+  const lo = dark ? 'rgba(0,0,0,.34)' : 'rgba(96,74,40,.17)'
+  return `linear-gradient(${ang.toFixed(1)}deg, ${lo} 0%, rgba(0,0,0,0) 38%, ${hi} 72%, rgba(0,0,0,0) 92%)`
+}
+
+// Snapshot a rendition host as live DOM: each section iframe is rebuilt
+// at the same offset and size with its document copied, so text, cover
+// art, and theme render exactly as on screen. Blob resource URLs from
+// epubjs stay valid in the clone; scripts stay off via sandbox.
+function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: number }, w: number, h: number, bg: string): HTMLDivElement {
+  const wrap = document.createElement('div')
+  wrap.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;background:${bg};pointer-events:none`
+  host.querySelectorAll('iframe').forEach((frame) => {
+    const rect = frame.getBoundingClientRect()
+    const doc = frame.contentDocument
+    if (!doc?.documentElement || rect.width < 10 || rect.height < 10) return
+    const clone = document.createElement('iframe')
+    clone.setAttribute('sandbox', 'allow-same-origin')
+    clone.setAttribute('aria-hidden', 'true')
+    clone.style.cssText = `position:absolute;left:${(rect.left - origin.left).toFixed(1)}px;top:${(rect.top - origin.top).toFixed(1)}px;width:${rect.width.toFixed(1)}px;height:${rect.height.toFixed(1)}px;border:0;pointer-events:none;background:${bg}`
+    clone.srcdoc = `<!DOCTYPE html>${doc.documentElement.outerHTML}`
+    wrap.appendChild(clone)
+  })
+  return wrap
+}
+
+function registerReaderThemes(rendition: EpubRendition) {
+  const imgRules = {
+    width: 'auto !important', height: 'auto !important',
+    'max-width': '100% !important', 'max-height': '100% !important',
+    'object-fit': 'contain !important', display: 'block !important',
+    'margin-left': 'auto !important', 'margin-right': 'auto !important',
+  }
+  rendition.themes.register('dark', {
+    body: { background: '#211d17 !important', color: '#ece5d8 !important', 'touch-action': 'none' },
+    a: { color: '#e0a458 !important' },
+    img: imgRules, svg: imgRules,
+  })
+  rendition.themes.register('light', {
+    body: { background: '#fffdf7 !important', color: '#26221c !important', 'touch-action': 'none' },
+    img: imgRules, svg: imgRules,
+  })
+}
+
 function EpubBook({ fileId }: { fileId: string }) {
   const { t } = useT()
   const [theme] = useTheme()
@@ -655,12 +836,22 @@ function EpubBook({ fileId }: { fileId: string }) {
   const [spread, setSpreadState] = useState(false)
   const setSpread = (v: boolean) => { spreadRef.current = v; setSpreadState(v) }
   const [atCover, setAtCover] = useState(false)
-  const dragRef = useRef<{ id: number; startX: number; startY: number; dir: 0 | 1 | -1; active: boolean } | null>(null)
+  const dragRef = useRef<{ id: number; startX: number; startY: number; dir: 0 | 1 | -1; active: boolean; hasTarget?: boolean } | null>(null)
   const curlRef = useRef<CurlState | null>(null)
   const settleRef = useRef(0)
+  const bufRef = useRef<ArrayBuffer | null>(null)
+  const locationRef = useRef<{ start: string; end: string; index: number }>({ start: '', end: '', index: -1 })
+  const shadowRef = useRef<{ book: EpubBookHandle; rendition: EpubRendition; host: HTMLDivElement; loc: string; waiters: Array<() => void> } | null>(null)
+  const revealLayerRef = useRef<HTMLDivElement>(null)
+  const flapInnerRef = useRef<HTMLDivElement>(null)
+  const flapCacheRef = useRef<{ key: string; node: HTMLDivElement } | null>(null)
+  const revealCacheRef = useRef<{ key: string; node: HTMLDivElement } | null>(null)
+  const prepTokenRef = useRef(0)
+  const [snap, setSnap] = useState({ flap: false, reveal: false })
 
   useEffect(() => {
     rendRef.current?.themes.select(theme)
+    shadowRef.current?.rendition.themes.select(theme)
   }, [theme])
 
   // epubjs only listens to browser-window resize; Chiron windows are
@@ -678,6 +869,7 @@ function EpubBook({ fileId }: { fileId: string }) {
       sizeRef.current = { w, h }
       setSpread(w >= READER_SPREAD_MIN_WIDTH)
       if (displayedRef.current) rendRef.current?.resize(w, h)
+      shadowRef.current?.rendition.resize(w, h)
     }
     const ro = new ResizeObserver(() => {
       window.clearTimeout(timer)
@@ -723,6 +915,7 @@ function EpubBook({ fileId }: { fileId: string }) {
           throw new Error('not an epub archive')
         }
         if (cancelled || !hostRef.current) return
+        bufRef.current = buf
         if (!cancelled) setProgress(null)
         book = (ePub as (d: ArrayBuffer) => unknown)(buf) as EpubBookHandle
         const host = hostRef.current
@@ -732,23 +925,10 @@ function EpubBook({ fileId }: { fileId: string }) {
         setSpread(initW >= READER_SPREAD_MIN_WIDTH)
         const rendition = book.renderTo(host, { width: initW, height: initH, flow: 'paginated', spread: 'auto', minSpreadWidth: READER_SPREAD_MIN_WIDTH })
         rendRef.current = rendition
-        const imgRules = {
-          width: 'auto !important', height: 'auto !important',
-          'max-width': '100% !important', 'max-height': '100% !important',
-          'object-fit': 'contain !important', display: 'block !important',
-          'margin-left': 'auto !important', 'margin-right': 'auto !important',
-        }
-        rendition.themes.register('dark', {
-          body: { background: '#211d17 !important', color: '#ece5d8 !important', 'touch-action': 'none' },
-          a: { color: '#e0a458 !important' },
-          img: imgRules, svg: imgRules,
-        })
-        rendition.themes.register('light', {
-          body: { background: '#fffdf7 !important', color: '#26221c !important', 'touch-action': 'none' },
-          img: imgRules, svg: imgRules,
-        })
+        registerReaderThemes(rendition)
         rendition.themes.select(themeRef.current)
         rendition.on('relocated', (loc) => {
+          locationRef.current = { start: loc.start.cfi, end: loc.end?.cfi ?? '', index: loc.start.index ?? -1 }
           setAtCover((loc.start.index ?? -1) === 0)
           setLabel(tRef.current('reader.epubPosition', { pct: (Math.round((loc.start.percentage ?? 0) * 1000) / 10).toFixed(0) }))
           void saveReadingPosition(fileId, { cfi: loc.start.cfi, fraction: loc.start.percentage })
@@ -774,26 +954,131 @@ function EpubBook({ fileId }: { fileId: string }) {
           }
         }
         if (!cancelled) setLabel((cur) => (cur === tRef.current('reader.loadingBook') ? tRef.current('reader.epubHint') : cur))
+        // Shadow rendition of the same book, kept offscreen at the same
+        // size. Before a turn it is parked on the neighbouring spread so
+        // the page under the fold can be revealed during the curl.
+        try {
+          const stage = stageRef.current
+          if (!cancelled && stage && bufRef.current) {
+            const shadowHost = document.createElement('div')
+            shadowHost.className = 'epub-shadow-host'
+            shadowHost.setAttribute('aria-hidden', 'true')
+            stage.appendChild(shadowHost)
+            const shadowBook = (ePub as (d: ArrayBuffer) => unknown)(bufRef.current.slice(0)) as EpubBookHandle
+            const { w: sw, h: sh } = sizeRef.current
+            const shadowRendition = shadowBook.renderTo(shadowHost, { width: sw, height: sh, flow: 'paginated', spread: 'auto', minSpreadWidth: READER_SPREAD_MIN_WIDTH })
+            registerReaderThemes(shadowRendition)
+            shadowRendition.themes.select(themeRef.current)
+            const shadow = { book: shadowBook, rendition: shadowRendition, host: shadowHost, loc: '', waiters: [] as Array<() => void> }
+            shadowRendition.on('relocated', (loc) => {
+              shadow.loc = loc.start.cfi
+              shadow.waiters.splice(0).forEach((fn) => fn())
+            })
+            shadowRef.current = shadow
+            await withTimeout(shadowBook.ready, 20000).catch(() => undefined)
+            if (!cancelled && locationRef.current.start) {
+              await withTimeout(shadowRendition.display(locationRef.current.start), 10000).catch(() => undefined)
+            }
+          }
+        } catch {  }
       } catch {
         if (!cancelled) { setProgress(null); setErr(tRef.current('reader.epubFail')) }
       }
     })()
-    return () => { cancelled = true; displayedRef.current = false; rendRef.current = null; book?.destroy() }
+    return () => {
+      cancelled = true; displayedRef.current = false; rendRef.current = null; book?.destroy()
+      shadowRef.current?.book.destroy()
+      shadowRef.current?.host.remove()
+      shadowRef.current = null
+      flapCacheRef.current = null
+      revealCacheRef.current = null
+    }
   }, [fileId, attempt])
 
   const turn = useCallback((dir: 1 | -1) => { if (dir === 1) rendRef.current?.next(); else rendRef.current?.prev() }, [])
 
-  const applyCurl = (c: CurlState | null) => { curlRef.current = c; setCurl(c) }
+  const applyCurl = (c: CurlState | null) => {
+    curlRef.current = c
+    setCurl(c)
+    if (!c) {
+      prepTokenRef.current++
+      flapCacheRef.current?.node.remove()
+      revealCacheRef.current?.node.remove()
+      setSnap({ flap: false, reveal: false })
+    }
+  }
 
-  // Animate the fold; the rendition turns the moment the fold crosses the
-  // spine, so the page underneath is revealed progressively as the sheet
-  // lands on the other side, like a real book.
+  const pageBg = () => (themeRef.current === 'dark' ? '#211d17' : '#fffdf7')
+
+  // Build the two snapshot layers for a turn: the flap (current spread,
+  // reflected across the fold at render time) and the reveal (the
+  // neighbouring spread from the shadow rendition, shown under the
+  // fold). Resolves false when there is no page in that direction.
+  const prepareCurl = async (dir: 1 | -1): Promise<boolean> => {
+    const host = hostRef.current
+    const stage = stageRef.current
+    if (!host || !stage) return false
+    const token = ++prepTokenRef.current
+    const { w, h } = sizeRef.current
+    const loc = locationRef.current
+    const stageRect = stage.getBoundingClientRect()
+    const flapKey = `${loc.start}|${w}x${h}|${themeRef.current}`
+    if (flapCacheRef.current?.key !== flapKey) {
+      flapCacheRef.current = { key: flapKey, node: cloneHostSnapshot(host, stageRect, w, h, pageBg()) }
+    }
+    if (flapInnerRef.current) {
+      flapInnerRef.current.appendChild(flapCacheRef.current.node)
+      setSnap((s) => ({ ...s, flap: true }))
+    }
+    const revealKey = `${dir}|${loc.start}|${w}x${h}|${themeRef.current}`
+    if (revealCacheRef.current?.key === revealKey) {
+      if (revealLayerRef.current) {
+        revealLayerRef.current.appendChild(revealCacheRef.current.node)
+        setSnap((s) => ({ ...s, reveal: true }))
+      }
+      return true
+    }
+    const shadow = shadowRef.current
+    if (!shadow || !loc.start) return true
+    try {
+      const waitRelocated = () => new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 1500)
+        shadow.waiters.push(() => { window.clearTimeout(timer); resolve() })
+      })
+      if (shadow.loc !== loc.start) {
+        const pending = waitRelocated()
+        await withTimeout(shadow.rendition.display(loc.start), 6000)
+        await pending
+      }
+      const pending = waitRelocated()
+      if (dir === 1) shadow.rendition.next(); else shadow.rendition.prev()
+      await pending
+      if (token !== prepTokenRef.current) return true
+      if (!shadow.loc || shadow.loc === loc.start) return false
+      // Give the shadow section a frame to lay out before cloning it.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      if (token !== prepTokenRef.current) return true
+      const node = cloneHostSnapshot(shadow.host, shadow.host.getBoundingClientRect(), w, h, pageBg())
+      revealCacheRef.current = { key: revealKey, node }
+      if (revealLayerRef.current) {
+        revealLayerRef.current.appendChild(node)
+        setSnap((s) => ({ ...s, reveal: true }))
+      }
+      return true
+    } catch {
+      return true
+    }
+  }
+
+  // Animate the fold. The reveal layer already shows the next spread
+  // under the fold, so the rendition itself only turns as the sheet is
+  // about to land; swapping earlier would change the page under the
+  // still-visible flap.
   const animateCurlTo = (c: CurlState, toFx: number, turnPage: boolean, dur: number) => {
-    const spine = c.w / 2
-    const crossed = (fx: number) => (c.dir === 1 ? fx <= spine : fx >= spine)
+    const landing = (fx: number) => Math.abs(fx - toFx) <= c.w * 0.1
     let turned = false
     const doTurn = () => { if (turnPage && !turned) { turned = true; turn(c.dir) } }
-    if (crossed(c.fx)) doTurn()
+    if (landing(c.fx)) doTurn()
     const fromFx = c.fx
     const fromFy = c.fy
     const t0 = performance.now()
@@ -803,7 +1088,7 @@ function EpubBook({ fileId }: { fileId: string }) {
       const fx = fromFx + (toFx - fromFx) * e
       const fy = fromFy + (c.cy - fromFy) * e - Math.sin(k * Math.PI) * c.h * 0.03
       applyCurl({ ...c, fx, fy })
-      if (crossed(fx)) doTurn()
+      if (landing(fx)) doTurn()
       if (k < 1) settleRef.current = requestAnimationFrame(step)
       else { doTurn(); window.setTimeout(() => applyCurl(null), 30) }
     }
@@ -828,6 +1113,7 @@ function EpubBook({ fileId }: { fileId: string }) {
 
   const animateTurn = (dir: 1 | -1) => {
     if (err || progress !== null || curlRef.current) return
+    if (dir === -1 && locationRef.current.index === 0) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { turn(dir); return }
     const { w, h } = sizeRef.current
     if (w < 50 || h < 50) { turn(dir); return }
@@ -835,7 +1121,15 @@ function EpubBook({ fileId }: { fileId: string }) {
     const cy = h * 0.85
     const c: CurlState = { dir, cx, cy, fx: cx, fy: cy, w, h, ...pageGeom(dir, w), reduced: false }
     applyCurl(c)
-    requestAnimationFrame(() => animateCurlTo(c, dir === 1 ? 0 : w, true, 640))
+    void (async () => {
+      const hasTarget = await Promise.race([
+        prepareCurl(dir),
+        new Promise<boolean>((r) => window.setTimeout(() => r(true), 700)),
+      ])
+      if (!curlRef.current) return
+      if (!hasTarget) { applyCurl(null); return }
+      animateCurlTo(curlRef.current, dir === 1 ? 0 : w, true, 640)
+    })()
   }
 
   type PointerLike = { clientX: number; clientY: number; pointerId: number; pointerType: string; button: number }
@@ -872,6 +1166,7 @@ function EpubBook({ fileId }: { fileId: string }) {
       if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.15) return
       drag.active = true
       drag.dir = dx < 0 ? 1 : -1
+      void prepareCurl(drag.dir).then((ok) => { drag.hasTarget = ok })
       window.getSelection()?.removeAllRanges()
       hostRef.current?.querySelectorAll('iframe').forEach((f) => {
         try { f.contentDocument?.getSelection()?.removeAllRanges(); if (f.contentDocument?.body) f.contentDocument.body.style.userSelect = 'none' } catch {  }
@@ -898,7 +1193,7 @@ function EpubBook({ fileId }: { fileId: string }) {
     const c = curlRef.current
     if (!c) return
     const pastMiddle = c.dir === 1 ? c.fx < c.w / 2 : c.fx > c.w / 2
-    settleCurl(pastMiddle)
+    settleCurl(pastMiddle && drag.hasTarget !== false)
   }
 
   const keyTurn = (e: { key: string; target: EventTarget | null; preventDefault: () => void }) => {
@@ -976,29 +1271,36 @@ function EpubBook({ fileId }: { fileId: string }) {
             <button className="btn-primary small" onClick={() => setAttempt((a) => a + 1)}>{t('common.retry')}</button>
           </div>
         )}
-        {curl && !curl.reduced && (() => {
-          const { flap, corner, fold } = curlPolygons(curl)
-          const p = curl.dir === 1 ? (curl.w - curl.fx) / curl.w : curl.fx / curl.w
+        {(() => {
+          const active = curl && !curl.reduced ? curl : null
+          const geo = active ? curlPolygons(active) : null
+          const p = active ? (active.dir === 1 ? (active.w - active.fx) / active.w : active.fx / active.w) : 0
           return (
-            <svg className="epub-curl" viewBox={`0 0 ${curl.w} ${curl.h}`} preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="epub-curl-back" gradientUnits="userSpaceOnUse" x1={curl.fx} y1={curl.fy} x2={curl.cx} y2={curl.cy}>
-                  <stop offset="0%" stopColor={theme === 'dark' ? '#3a3327' : '#e7dbc0'} />
-                  <stop offset="45%" stopColor={theme === 'dark' ? '#2e2820' : '#f4ecd9'} />
-                  <stop offset="82%" stopColor={theme === 'dark' ? '#241f18' : '#fdfaf1'} />
-                  <stop offset="100%" stopColor={theme === 'dark' ? '#1c1813' : '#efe5cf'} />
-                </linearGradient>
-                <linearGradient id="epub-curl-shade" gradientUnits="userSpaceOnUse" x1={curl.fx} y1={curl.fy} x2={curl.cx} y2={curl.cy}>
-                  <stop offset="0%" stopColor="#000" stopOpacity="0" />
-                  <stop offset="100%" stopColor="#000" stopOpacity={0.14 + 0.22 * Math.max(0, Math.min(1, p))} />
-                </linearGradient>
-              </defs>
-              <polygon points={pts(corner)} fill="url(#epub-curl-shade)" />
-              <polygon points={pts(flap)} fill="rgba(0,0,0,.18)" transform={`translate(${curl.dir === 1 ? -10 : 10} 6)`} />
-              <polygon points={pts(flap)} fill="url(#epub-curl-back)" />
-              {fold && <line x1={fold[0].x} y1={fold[0].y} x2={fold[1].x} y2={fold[1].y} stroke="rgba(0,0,0,.28)" strokeWidth="2" />}
-              {fold && <line x1={fold[0].x} y1={fold[0].y} x2={fold[1].x} y2={fold[1].y} stroke="rgba(255,255,255,.35)" strokeWidth="1" transform={`translate(${curl.dir === 1 ? 2 : -2} 0)`} />}
-            </svg>
+            <>
+              <div ref={revealLayerRef} className="epub-curl-layer" aria-hidden="true"
+                style={{ display: active && snap.reveal ? 'block' : 'none', clipPath: geo ? clipPath(geo.corner) : undefined }} />
+              <div className="epub-curl-layer epub-curl-flap" aria-hidden="true"
+                style={{ display: active ? 'block' : 'none', clipPath: geo ? clipPath(geo.flap) : undefined }}>
+                <div ref={flapInnerRef} className="epub-curl-flap-inner"
+                  style={{ display: snap.flap ? 'block' : 'none', transform: active ? reflectionMatrix(active) : undefined }} />
+                {active && !snap.flap && <div className="epub-curl-flap-fallback" />}
+                {active && <div className="epub-curl-flap-shade" style={{ background: foldShade(active, theme === 'dark') }} />}
+              </div>
+              {active && geo && (
+                <svg className="epub-curl" viewBox={`0 0 ${active.w} ${active.h}`} preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="epub-curl-shade" gradientUnits="userSpaceOnUse" x1={active.fx} y1={active.fy} x2={active.cx} y2={active.cy}>
+                      <stop offset="0%" stopColor="#000" stopOpacity="0" />
+                      <stop offset="100%" stopColor="#000" stopOpacity={snap.reveal ? 0.02 + 0.06 * Math.max(0, Math.min(1, p)) : 0.14 + 0.22 * Math.max(0, Math.min(1, p))} />
+                    </linearGradient>
+                  </defs>
+                  <polygon points={pts(geo.corner)} fill="url(#epub-curl-shade)" />
+                  <polygon points={pts(geo.flap)} fill="rgba(0,0,0,.10)" transform={`translate(${active.dir === 1 ? -16 : 16} 8)`} />
+                  {geo.fold && <line x1={geo.fold[0].x} y1={geo.fold[0].y} x2={geo.fold[1].x} y2={geo.fold[1].y} stroke="rgba(0,0,0,.30)" strokeWidth="2" />}
+                  {geo.fold && <line x1={geo.fold[0].x} y1={geo.fold[0].y} x2={geo.fold[1].x} y2={geo.fold[1].y} stroke="rgba(255,255,255,.38)" strokeWidth="1" transform={`translate(${active.dir === 1 ? 2 : -2} 0)`} />}
+                </svg>
+              )}
+            </>
           )
         })()}
       </div>

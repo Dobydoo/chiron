@@ -4122,7 +4122,13 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
   pointer-events: none; z-index: 3;
 }
 .epub-stage { touch-action: none; outline: none; }
-.epub-curl { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+.epub-curl { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
+.epub-shadow-host { position: absolute; inset: 0; visibility: hidden; pointer-events: none; z-index: -1; }
+.epub-curl-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.epub-curl-flap { z-index: 5; filter: drop-shadow(0 6px 14px rgba(0,0,0,.28)); }
+.epub-curl-flap-inner { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.epub-curl-flap-fallback { position: absolute; inset: 0; background: linear-gradient(100deg, #e7dbc0, #fdfaf1 55%, #efe5cf); }
+.epub-curl-flap-shade { position: absolute; inset: 0; pointer-events: none; }
 .epub-loading {
   position: absolute; inset: 0; z-index: 5; display: grid; place-content: center;
   justify-items: center; gap: 12px; padding: 24px; text-align: center;
