@@ -4114,7 +4114,7 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
 .reader-nav-next { right: 10px; }
 .epub-reader { display: flex; flex-direction: column; height: 100%; background: var(--canvas); }
 .epub-stage { flex: 1; position: relative; min-height: 0; }
-.epub-host { position: absolute; inset: 0 56px; transition: transform .35s ease; }
+.epub-host { position: absolute; inset: 0; transition: transform .35s ease; }
 .epub-host.cover-right { transform: translateX(50%); }
 .epub-stage.spread::after {
   content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
@@ -4122,7 +4122,7 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
   pointer-events: none; z-index: 3;
 }
 .epub-stage { touch-action: none; outline: none; }
-.epub-curl { position: absolute; inset: 0 56px; width: calc(100% - 112px); height: 100%; z-index: 4; pointer-events: none; }
+.epub-curl { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
 .epub-loading {
   position: absolute; inset: 0; z-index: 5; display: grid; place-content: center;
   justify-items: center; gap: 12px; padding: 24px; text-align: center;
@@ -4133,18 +4133,29 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
 .epub-loading-bar { width: min(280px, 70vw); height: 8px; border-radius: 99px; background: var(--surface2); overflow: hidden; }
 .epub-loading-bar span { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width .3s ease; }
 .epub-footer {
-  padding: 7px 14px; border-top: 1px solid var(--border); font-size: 12.5px;
-  color: var(--muted); text-align: center; background: var(--titlebar);
+  padding: 6px 14px; border-top: 1px solid var(--border); font-size: 12.5px;
+  color: var(--muted); background: var(--titlebar);
+  display: flex; align-items: center; justify-content: center; gap: 14px;
 }
+.epub-footer-label { min-width: 110px; text-align: center; }
+.reader-nav-bottom {
+  width: 36px; height: 30px; border-radius: 9px; flex-shrink: 0;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border);
+  transition: transform .16s ease, background .16s ease, opacity .16s ease;
+}
+.reader-nav-bottom:hover:not(:disabled), .reader-nav-bottom:focus-visible { transform: scale(1.07); }
+.reader-nav-bottom:active:not(:disabled) { transform: scale(.95); }
+.reader-nav-bottom:disabled { opacity: .3; cursor: default; }
 @media (max-width: 640px) {
   .reader-nav { width: 34px; height: 52px; border-radius: 10px; }
   .reader-nav-prev { left: 4px; }
   .reader-nav-next { right: 4px; }
-  .epub-host { inset: 0 42px; }
-  .epub-curl { inset: 0 42px; width: calc(100% - 84px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reader-nav, .epub-loading-bar span, .epub-host { transition: none; }
+  .reader-nav, .reader-nav-bottom, .epub-loading-bar span, .epub-host { transition: none; }
+  .reader-nav-bottom:hover:not(:disabled), .reader-nav-bottom:active:not(:disabled) { transform: none; }
   .reader-nav:hover:not(:disabled), .reader-nav:focus-visible,
   .reader-nav:active:not(:disabled) { transform: translateY(-50%); }
   .epub-loading { animation: none; }

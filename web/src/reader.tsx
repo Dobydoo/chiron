@@ -203,13 +203,31 @@ function PdfBook({ fileId }: { fileId: string }) {
     setPage(target)
     const anim = sheet.animate(
       [{ transform: 'rotateY(0deg)' }, { transform: `rotateY(${dir === 1 ? -180 : 180}deg)` }],
-      { duration: 560, easing: 'cubic-bezier(.3,.65,.3,1)', fill: 'forwards' },
+      { duration: 640, easing: 'cubic-bezier(.3,.65,.3,1)', fill: 'forwards' },
     )
     await anim.finished.catch(() => undefined)
     sheet.style.display = 'none'
     sheet.style.transform = ''
     setFlipping(false)
   }, [doc, flipping, page, spread, numPages, renderPage])
+
+  const flipRef = useRef(flip)
+  flipRef.current = flip
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const el = document.activeElement as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (document.querySelector('.dialog-backdrop')) return
+      const win = wrapRef.current?.closest('.win')
+      if (win?.classList.contains('unfocused')) return
+      e.preventDefault()
+      void flipRef.current(e.key === 'ArrowRight' ? 1 : -1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   if (err) return <div className="app-pad"><p className="err">{err}</p></div>
   if (!doc) return <div className="app-pad"><p>{t('reader.loadingBook')}</p></div>
@@ -218,7 +236,7 @@ function PdfBook({ fileId }: { fileId: string }) {
   const left = coverSpread ? '' : img(page)
   const right = spread ? img(coverSpread ? 1 : page + 1) : ''
 
-  const PAD_X = stage.w > 0 && stage.w <= 640 ? 46 : 64, PAD_Y = 14
+  const PAD_X = stage.w > 0 && stage.w <= 640 ? 14 : 28, PAD_Y = 14
   const availW = Math.max(0, stage.w - PAD_X * 2)
   const availH = Math.max(0, stage.h - PAD_Y * 2)
   const aL = aspectsRef.current.get(coverSpread ? 1 : page) ?? pageAspect
@@ -254,29 +272,31 @@ function PdfBook({ fileId }: { fileId: string }) {
 
 }
               <div ref={sheetRef} style={{ display: 'none', position: 'absolute', top: 0, bottom: 0, transformStyle: 'preserve-3d', zIndex: 5, pointerEvents: 'none' }}>
-                <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden' }} />
-                <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }} />
+                <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden', boxShadow: 'inset -28px 0 34px -18px rgba(0,0,0,.35), inset 18px 0 24px -18px rgba(0,0,0,.18)' }} />
+                <div style={{ position: 'absolute', inset: 0, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundColor: '#fff', backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', boxShadow: 'inset 28px 0 34px -18px rgba(0,0,0,.35), inset -18px 0 24px -18px rgba(0,0,0,.18)' }} />
               </div>
             </div>
           )}
         </div>
-        {}
-        <button className="reader-nav reader-nav-prev" aria-label={t('reader.prev')} title={t('reader.prev')}
-          onClick={() => void flip(-1)} disabled={page <= 1 || flipping}>
-          <Icon name="chevron-left" size={22} />
-        </button>
-        <button className="reader-nav reader-nav-next" aria-label={t('reader.next')} title={t('reader.next')}
-          onClick={() => void flip(1)} disabled={(spread ? (page === 1 ? 2 : page + 2) : page + 1) > numPages || flipping}>
-          <Icon name="chevron-right" size={22} />
-        </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderTop: '1px solid var(--border)', background: 'var(--titlebar)' }}>
         <button className="btn-ghost" style={{ height: 32 }} onClick={() => setSigning(true)}>
           <Icon name="square-pen" size={15} />{t('sign.open')}
         </button>
-        <span style={{ flex: 1, textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>
-          {t('reader.pageOf', { label: spread && page > 1 && page + 1 <= numPages ? `${page}–${page + 1}` : String(page), total: numPages })}
+        <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
+          <button className="reader-nav-bottom" aria-label={t('reader.prev')} title={t('reader.prev')}
+            onClick={() => void flip(-1)} disabled={page <= 1 || flipping}>
+            <Icon name="chevron-left" size={18} />
+          </button>
+          <span style={{ fontSize: 13, color: 'var(--muted)', minWidth: 110, textAlign: 'center' }}>
+            {t('reader.pageOf', { label: spread && page > 1 && page + 1 <= numPages ? `${page}–${page + 1}` : String(page), total: numPages })}
+          </span>
+          <button className="reader-nav-bottom" aria-label={t('reader.next')} title={t('reader.next')}
+            onClick={() => void flip(1)} disabled={(spread ? (page === 1 ? 2 : page + 2) : page + 1) > numPages || flipping}>
+            <Icon name="chevron-right" size={18} />
+          </button>
         </span>
+        <span style={{ width: 92 }} />
       </div>
       {signing && (
         <SignatureStudio fileId={fileId} numPages={numPages} initialPage={page}
@@ -570,7 +590,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 
-interface CurlState { dir: 1 | -1; fx: number; fy: number; cx: number; cy: number; w: number; h: number; reduced: boolean }
+interface CurlState { dir: 1 | -1; fx: number; fy: number; cx: number; cy: number; w: number; h: number; ox: number; pw: number; reduced: boolean }
 type Pt = { x: number; y: number }
 
 function clipPolygon(poly: Pt[], keep: (p: Pt) => number): Pt[] {
@@ -590,7 +610,7 @@ function clipPolygon(poly: Pt[], keep: (p: Pt) => number): Pt[] {
 }
 
 function curlPolygons(c: CurlState): { flap: Pt[]; corner: Pt[]; fold: [Pt, Pt] | null } {
-  const rect: Pt[] = [{ x: 0, y: 0 }, { x: c.w, y: 0 }, { x: c.w, y: c.h }, { x: 0, y: c.h }]
+  const rect: Pt[] = [{ x: c.ox, y: 0 }, { x: c.ox + c.pw, y: 0 }, { x: c.ox + c.pw, y: c.h }, { x: c.ox, y: c.h }]
   const mx = (c.fx + c.cx) / 2
   const my = (c.fy + c.cy) / 2
   const nx = c.cx - c.fx
@@ -622,6 +642,8 @@ function EpubBook({ fileId }: { fileId: string }) {
   const themeRef = useRef(theme)
   themeRef.current = theme
   const hostRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const spreadRef = useRef(false)
   const rendRef = useRef<EpubRendition | null>(null)
   const displayedRef = useRef(false)
   const sizeRef = useRef({ w: 0, h: 0 })
@@ -630,7 +652,8 @@ function EpubBook({ fileId }: { fileId: string }) {
   const [progress, setProgress] = useState<number | null>(0)
   const [label, setLabel] = useState(() => translate(activeLang(), 'reader.loadingBook'))
   const [curl, setCurl] = useState<CurlState | null>(null)
-  const [spread, setSpread] = useState(false)
+  const [spread, setSpreadState] = useState(false)
+  const setSpread = (v: boolean) => { spreadRef.current = v; setSpreadState(v) }
   const [atCover, setAtCover] = useState(false)
   const dragRef = useRef<{ id: number; startX: number; startY: number; dir: 0 | 1 | -1; active: boolean } | null>(null)
   const curlRef = useRef<CurlState | null>(null)
@@ -762,6 +785,31 @@ function EpubBook({ fileId }: { fileId: string }) {
 
   const applyCurl = (c: CurlState | null) => { curlRef.current = c; setCurl(c) }
 
+  // Animate the fold; the rendition turns the moment the fold crosses the
+  // spine, so the page underneath is revealed progressively as the sheet
+  // lands on the other side, like a real book.
+  const animateCurlTo = (c: CurlState, toFx: number, turnPage: boolean, dur: number) => {
+    const spine = c.w / 2
+    const crossed = (fx: number) => (c.dir === 1 ? fx <= spine : fx >= spine)
+    let turned = false
+    const doTurn = () => { if (turnPage && !turned) { turned = true; turn(c.dir) } }
+    if (crossed(c.fx)) doTurn()
+    const fromFx = c.fx
+    const fromFy = c.fy
+    const t0 = performance.now()
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur)
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+      const fx = fromFx + (toFx - fromFx) * e
+      const fy = fromFy + (c.cy - fromFy) * e - Math.sin(k * Math.PI) * c.h * 0.03
+      applyCurl({ ...c, fx, fy })
+      if (crossed(fx)) doTurn()
+      if (k < 1) settleRef.current = requestAnimationFrame(step)
+      else { doTurn(); window.setTimeout(() => applyCurl(null), 30) }
+    }
+    settleRef.current = requestAnimationFrame(step)
+  }
+
   const settleCurl = (turnPage: boolean) => {
     const c = curlRef.current
     if (!c) return
@@ -770,22 +818,24 @@ function EpubBook({ fileId }: { fileId: string }) {
       if (turnPage) turn(c.dir)
       return
     }
-    const from = { x: c.fx, y: c.fy }
-    const to = turnPage
-      ? { x: c.dir === 1 ? -c.w * 0.25 : c.w * 1.25, y: c.fy }
-      : { x: c.cx, y: c.cy }
-    const t0 = performance.now()
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / 260)
-      const e = 1 - Math.pow(1 - k, 3)
-      applyCurl({ ...c, fx: from.x + (to.x - from.x) * e, fy: from.y + (to.y - from.y) * e })
-      if (k < 1) settleRef.current = requestAnimationFrame(step)
-      else {
-        if (turnPage) turn(c.dir)
-        window.setTimeout(() => applyCurl(null), 40)
-      }
-    }
-    settleRef.current = requestAnimationFrame(step)
+    animateCurlTo(c, turnPage ? (c.dir === 1 ? 0 : c.w) : c.cx, turnPage, 340)
+  }
+
+  const pageGeom = (dir: 1 | -1, w: number) => {
+    if (!spreadRef.current) return { ox: 0, pw: w }
+    return dir === 1 ? { ox: w / 2, pw: w / 2 } : { ox: 0, pw: w / 2 }
+  }
+
+  const animateTurn = (dir: 1 | -1) => {
+    if (err || progress !== null || curlRef.current) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { turn(dir); return }
+    const { w, h } = sizeRef.current
+    if (w < 50 || h < 50) { turn(dir); return }
+    const cx = dir === 1 ? w : 0
+    const cy = h * 0.85
+    const c: CurlState = { dir, cx, cy, fx: cx, fy: cy, w, h, ...pageGeom(dir, w), reduced: false }
+    applyCurl(c)
+    requestAnimationFrame(() => animateCurlTo(c, dir === 1 ? 0 : w, true, 640))
   }
 
   type PointerLike = { clientX: number; clientY: number; pointerId: number; pointerType: string; button: number }
@@ -831,7 +881,7 @@ function EpubBook({ fileId }: { fileId: string }) {
     const cx = dir === 1 ? pt.w : 0
     const cy = Math.max(0, Math.min(pt.h, drag.startY))
     applyCurl({
-      dir, cx, cy, w: pt.w, h: pt.h,
+      dir, cx, cy, w: pt.w, h: pt.h, ...pageGeom(dir, pt.w),
       fx: cx + dx,
       fy: Math.max(-pt.h * 0.2, Math.min(pt.h * 1.2, cy + dy * 0.6)),
       reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -854,12 +904,31 @@ function EpubBook({ fileId }: { fileId: string }) {
   const keyTurn = (e: { key: string; target: EventTarget | null; preventDefault: () => void }) => {
     const el = e.target as HTMLElement | null
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
-    if (e.key === 'ArrowRight') { e.preventDefault(); turn(1) }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1) }
+    if (e.key === 'ArrowRight') { e.preventDefault(); animateTurn(1) }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); animateTurn(-1) }
   }
 
   const handlerRef = useRef({ pointerDown, pointerMove, pointerUp, keyTurn })
   handlerRef.current = { pointerDown, pointerMove, pointerUp, keyTurn }
+
+  // Arrow keys must work wherever focus sits in the active reader window:
+  // clicking the book focuses the epub iframe, clicking the titlebar or a
+  // footer button leaves focus outside the stage, so a stage-only handler
+  // silently never fired. Listen globally, gated to the focused window.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const el = document.activeElement as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (document.querySelector('.dialog-backdrop')) return
+      const win = stageRef.current?.closest('.win')
+      if (win?.classList.contains('unfocused')) return
+      handlerRef.current.keyTurn(e)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Pointer and keyboard events inside the epub iframe never reach the
   // stage, so bind them on each section document as it appears.
@@ -888,8 +957,8 @@ function EpubBook({ fileId }: { fileId: string }) {
 
   return (
     <div className="epub-reader">
-      <div className={`epub-stage${spread ? ' spread' : ''}`} tabIndex={0}
-        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) pointerDown(e) }}
+      <div ref={stageRef} className={`epub-stage${spread ? ' spread' : ''}`} tabIndex={0}
+        onPointerDown={(e) => { stageRef.current?.focus({ preventScroll: true }); if (!(e.target as HTMLElement).closest('button')) pointerDown(e) }}
         onPointerMove={(e) => { if (dragRef.current?.active) e.preventDefault(); pointerMove(e) }}
         onPointerUp={(e) => pointerUp(e)}
         onPointerCancel={(e) => pointerUp(e)}
@@ -914,9 +983,10 @@ function EpubBook({ fileId }: { fileId: string }) {
             <svg className="epub-curl" viewBox={`0 0 ${curl.w} ${curl.h}`} preserveAspectRatio="none" aria-hidden="true">
               <defs>
                 <linearGradient id="epub-curl-back" gradientUnits="userSpaceOnUse" x1={curl.fx} y1={curl.fy} x2={curl.cx} y2={curl.cy}>
-                  <stop offset="0%" stopColor={theme === 'dark' ? '#332c21' : '#efe6d2'} />
-                  <stop offset="55%" stopColor={theme === 'dark' ? '#2a251d' : '#f7f1e2'} />
-                  <stop offset="100%" stopColor={theme === 'dark' ? '#211d17' : '#fffdf7'} />
+                  <stop offset="0%" stopColor={theme === 'dark' ? '#3a3327' : '#e7dbc0'} />
+                  <stop offset="45%" stopColor={theme === 'dark' ? '#2e2820' : '#f4ecd9'} />
+                  <stop offset="82%" stopColor={theme === 'dark' ? '#241f18' : '#fdfaf1'} />
+                  <stop offset="100%" stopColor={theme === 'dark' ? '#1c1813' : '#efe5cf'} />
                 </linearGradient>
                 <linearGradient id="epub-curl-shade" gradientUnits="userSpaceOnUse" x1={curl.fx} y1={curl.fy} x2={curl.cx} y2={curl.cy}>
                   <stop offset="0%" stopColor="#000" stopOpacity="0" />
@@ -924,22 +994,25 @@ function EpubBook({ fileId }: { fileId: string }) {
                 </linearGradient>
               </defs>
               <polygon points={pts(corner)} fill="url(#epub-curl-shade)" />
+              <polygon points={pts(flap)} fill="rgba(0,0,0,.18)" transform={`translate(${curl.dir === 1 ? -10 : 10} 6)`} />
               <polygon points={pts(flap)} fill="url(#epub-curl-back)" />
               {fold && <line x1={fold[0].x} y1={fold[0].y} x2={fold[1].x} y2={fold[1].y} stroke="rgba(0,0,0,.28)" strokeWidth="2" />}
               {fold && <line x1={fold[0].x} y1={fold[0].y} x2={fold[1].x} y2={fold[1].y} stroke="rgba(255,255,255,.35)" strokeWidth="1" transform={`translate(${curl.dir === 1 ? 2 : -2} 0)`} />}
             </svg>
           )
         })()}
-        <button className="reader-nav reader-nav-prev" aria-label={t('reader.prev')} title={t('reader.prev')}
-          onClick={() => turn(-1)}>
-          <Icon name="chevron-left" size={22} />
+      </div>
+      <div className="epub-footer">
+        <button className="reader-nav-bottom" aria-label={t('reader.prev')} title={t('reader.prev')}
+          onClick={() => animateTurn(-1)}>
+          <Icon name="chevron-left" size={18} />
         </button>
-        <button className="reader-nav reader-nav-next" aria-label={t('reader.next')} title={t('reader.next')}
-          onClick={() => turn(1)}>
-          <Icon name="chevron-right" size={22} />
+        <span className="epub-footer-label">{err ? t('reader.epubFail') : label}</span>
+        <button className="reader-nav-bottom" aria-label={t('reader.next')} title={t('reader.next')}
+          onClick={() => animateTurn(1)}>
+          <Icon name="chevron-right" size={18} />
         </button>
       </div>
-      <div className="epub-footer">{err ? t('reader.epubFail') : label}</div>
     </div>
   )
 }
