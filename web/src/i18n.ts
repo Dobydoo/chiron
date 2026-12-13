@@ -232,6 +232,8 @@ const STRINGS_A = {
   'chat.copyFailed': S('Gagal menyalin jawaban', 'Could not copy the answer'),
   'chat.regenerate': S('Jawab ulang', 'Regenerate'),
   'chat.resend': S('Kirim ulang', 'Resend'),
+  'chat.sending': S('Mengirim', 'Sending'),
+  'chat.sent': S('Terkirim', 'Sent'),
   'chat.failedSend': S('Gagal terkirim', 'Failed to send'),
   'chat.failedAnswer': S('Gagal menjawab', 'Failed to answer'),
   'chat.tokensTotal': S('{count} token', '{count} tokens'),

@@ -124,6 +124,7 @@ interface Msg {
   usage?: TokenUsage
 
   failed?: 'send' | 'answer'
+  sendState?: 'sending' | 'sent' | 'failed'
   retry?: TurnRetry
 
   startedAt?: number
@@ -497,10 +498,18 @@ function useFollowScroll(dep: string, active: boolean, open: boolean) {
   return { ref, handlers }
 }
 
+function seedAssistant(t: TFunc): Msg {
+  return {
+    role: 'assistant', text: '', streaming: true, thinking: '',
+    activity: [{ id: uid(), kind: 'stage', label: t('chat.thinking'), status: 'active', group: 'thinking' }],
+    startedAt: Date.now(), showActivity: true, showThinking: true,
+  }
+}
+
 function ThinkingBlock({ msg, onToggle, t }: { msg: Msg; onToggle: () => void; t: TFunc }) {
   const open = !!msg.showThinking
   const follow = useFollowScroll(msg.thinking ?? '', !!msg.streaming, open)
-  if (!msg.thinking) return null
+  if (!msg.thinking && !msg.streaming) return null
   return (
     <div className="think-card">
       <button type="button" className="think-head" onClick={onToggle} aria-expanded={open}>
@@ -512,7 +521,14 @@ function ThinkingBlock({ msg, onToggle, t }: { msg: Msg; onToggle: () => void; t
       </button>
       <div className={`collapse-wrap${open ? ' open' : ''}`}>
         <div className="collapse-inner">
-          <div className="think-body" ref={follow.ref} {...follow.handlers}>{msg.thinking}</div>
+          {msg.thinking
+            ? <div className="think-body" ref={follow.ref} {...follow.handlers}>{msg.thinking}</div>
+            : (
+              <div className="think-waiting" aria-label={t('chat.thinking')}>
+                <span className="think-skeleton" style={{ width: '72%' }} />
+                <span className="think-skeleton" style={{ width: '48%' }} />
+              </div>
+            )}
         </div>
       </div>
     </div>
@@ -542,8 +558,16 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
     .join('|')
   const follow = useFollowScroll(activitySignature, streaming, open)
   if (count === 0) {
-
-    if (streaming || (!msg.usage && !msg.durationMs)) return null
+    if (streaming) {
+      return (
+        <div className="activity-summary static" aria-live="polite">
+          <img className="tl-centaur sm" src={reducedMotion ? stillUrl : runUrl} alt="" aria-hidden="true" />
+          <span>{t('chat.thinking')}{msg.startedAt ? ` · ${fmtDuration(Math.max(0, now - msg.startedAt), lang)}` : ''}</span>
+          <span className="mini-dots"><span /><span /><span /></span>
+        </div>
+      )
+    }
+    if (!msg.usage && !msg.durationMs) return null
     return (
       <div className="activity-summary static">
         <Icon name="check" size={13} style={{ color: 'var(--ok)' }} />
@@ -1840,8 +1864,8 @@ export function ChatApp() {
           const userMid = typeof meta.user_message_id === 'number' ? meta.user_message_id : undefined
           const asstMid = typeof meta.assistant_message_id === 'number' ? meta.assistant_message_id : undefined
           setMsgs((prev) => prev.map((x, i) => {
-            if (i === prev.length - 2 && x.role === 'user' && userMid !== undefined) {
-              return { ...x, serverId: userMid }
+            if (i === prev.length - 2 && x.role === 'user') {
+              return { ...x, sendState: 'sent' as const, ...(userMid !== undefined ? { serverId: userMid } : {}) }
             }
             if (i !== prev.length - 1 || x.role !== 'assistant') return { ...x, streaming: false }
             return {
@@ -1900,11 +1924,13 @@ export function ChatApp() {
     const turnLang = replyLangRef.current ?? detected ?? lastDetectedRef.current ?? lang
     const retry: TurnRetry = { text, capability, config, modeLabel, wireAtts, msgAtts, lang: turnLang }
     setMsgs((prev) => [...prev,
-      { role: 'user', text, mode: modeLabel, attachments: msgAtts, ts: Date.now(), retry },
-      { role: 'assistant', text: '', streaming: true, thinking: '', activity: [], startedAt: Date.now(), showActivity: true }])
+      { role: 'user', text, mode: modeLabel, attachments: msgAtts, ts: Date.now(), retry, sendState: 'sending' as const },
+      seedAssistant(t)])
     setBusy(true)
     try {
       await dispatchStartTurn(retry)
+      setMsgs((prev) => prev.map((x, i) => (i === prev.length - 2 && x.role === 'user'
+        ? { ...x, sendState: 'sent' as const } : x)))
     } catch (ex) {
 
       setError(ex instanceof Error ? ex.message : t('chat.sendFailed'))
@@ -1914,7 +1940,7 @@ export function ChatApp() {
         const last = copy[copy.length - 1]
         if (last && last.role === 'assistant' && last.streaming && !last.text) copy.pop()
         const u = copy[copy.length - 1]
-        if (u && u.role === 'user') copy[copy.length - 1] = { ...u, failed: 'send' as const }
+        if (u && u.role === 'user') copy[copy.length - 1] = { ...u, failed: 'send' as const, sendState: 'failed' as const }
         return copy
       })
     }
@@ -1969,7 +1995,7 @@ export function ChatApp() {
     resultResponseRef.current = ''
     pendingRegenRef.current = { idx, old }
     setMsgs((prev) => prev.map((x, i) => (i === idx
-      ? { role: 'assistant' as const, text: '', streaming: true, thinking: '', activity: [], startedAt: Date.now(), showActivity: true }
+      ? seedAssistant(t)
       : x)))
     setBusy(true)
     try {
@@ -2009,13 +2035,15 @@ export function ChatApp() {
       if (!r) return
       setMsgs((prev) => {
         const copy = [...prev]
-        copy[idx] = { ...copy[idx], failed: undefined }
-        copy.splice(idx + 1, 0, { role: 'assistant' as const, text: '', streaming: true, thinking: '', activity: [], startedAt: Date.now(), showActivity: true })
+        copy[idx] = { ...copy[idx], failed: undefined, sendState: 'sending' as const }
+        copy.splice(idx + 1, 0, seedAssistant(t))
         return copy
       })
       setBusy(true)
       try {
         await dispatchStartTurn(r)
+        setMsgs((prev) => prev.map((x, i) => (i === idx && x.role === 'user'
+          ? { ...x, sendState: 'sent' as const } : x)))
       } catch (ex) {
         setBusy(false)
         setError(ex instanceof Error ? ex.message : t('chat.sendFailed'))
@@ -2023,7 +2051,7 @@ export function ChatApp() {
           const copy = [...prev]
           const a = copy[idx + 1]
           if (a && a.role === 'assistant' && a.streaming && !a.text) copy.splice(idx + 1, 1)
-          if (copy[idx]) copy[idx] = { ...copy[idx], failed: 'send' as const }
+          if (copy[idx]) copy[idx] = { ...copy[idx], failed: 'send' as const, sendState: 'failed' as const }
           return copy
         })
       }
@@ -2033,7 +2061,7 @@ export function ChatApp() {
     const userMsg = msgs[idx - 1]
     const sid = sessionRef.current
     setMsgs((prev) => prev.map((x, i) => (i === idx
-      ? { role: 'assistant' as const, text: '', streaming: true, thinking: '', activity: [], startedAt: Date.now(), showActivity: true }
+      ? seedAssistant(t)
       : x)))
     setBusy(true)
     if (sid && userMsg?.role === 'user') {
@@ -2380,7 +2408,7 @@ export function ChatApp() {
             <div style={{ maxWidth: 860, margin: '0 auto' }}>
               {msgs.map((m, i) => (
                 <div key={i} className="msg-in">
-                  {m.role === 'assistant' && (m.thinking || (m.activity && m.activity.length > 0)) && (
+                  {m.role === 'assistant' && (m.streaming || m.thinking || (m.activity && m.activity.length > 0)) && (
                     <div style={{ maxWidth: '82%' }}>
                       <ActivityBlock msg={m} onToggle={() => toggleActivity(i)} t={t} lang={lang} />
                       <ThinkingBlock msg={m} onToggle={() => toggleThinking(i)} t={t} />
@@ -2455,6 +2483,13 @@ export function ChatApp() {
                           <button type="button" className="msg-act danger" disabled={busy} onClick={() => void resend(i)}>
                             <Icon name="refresh-cw" size={13} /> {t('chat.resend')}
                           </button>
+                        </span>
+                      )}
+                      {m.role === 'user' && m.failed !== 'send' && (
+                        <span className={`msg-sendstate${m.sendState === 'sending' ? ' sending' : ''}`}
+                          aria-live="polite">
+                          <Icon name={m.sendState === 'sending' ? 'clock' : 'check'} size={12} />
+                          {m.sendState === 'sending' ? t('chat.sending') : t('chat.sent')}
                         </span>
                       )}
                       {m.ts && <span className="msg-time">{fmtMsgTime(m.ts, lang, uiPrefs.clockFormat)}</span>}

@@ -2601,6 +2601,24 @@ input[type="range"].sb-range { width: 100%; accent-color: var(--accent); cursor:
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--danger); font-size: calc(var(--font-base) * 0.82759); font-weight: 600;
 }
+.msg-sendstate {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: calc(var(--font-base) * 0.75862); color: var(--muted);
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+.msg-sendstate.sending { color: var(--accent); }
+.msg-sendstate.sending svg { animation: pulseDot 1.2s ease-in-out infinite; }
+.think-waiting { display: flex; flex-direction: column; gap: 7px; padding: 4px 12px 12px; }
+.think-skeleton {
+  display: block; height: 9px; border-radius: 999px;
+  background: linear-gradient(90deg, var(--surface2) 25%, var(--border) 50%, var(--surface2) 75%);
+  background-size: 200% 100%;
+  animation: thinkShimmer 1.4s ease-in-out infinite;
+}
+@keyframes thinkShimmer { 0% { background-position: 120% 0; } 100% { background-position: -80% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .msg-sendstate.sending svg, .think-skeleton { animation: none; }
+}
 .msg-time {
   font-size: calc(var(--font-base) * 0.75862); color: var(--muted);
   font-variant-numeric: tabular-nums; padding: 0 4px;
