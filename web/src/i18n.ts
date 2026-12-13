@@ -1764,7 +1764,7 @@ const STRINGS_D = {
   'settings.memory.graphTruncated': S('Menampilkan {shown} dari {total} fakta terbaru.', 'Showing {shown} of the {total} most recent facts.'),
   'settings.memory.graphCategory': S('Kategori', 'Category'),
   'settings.memory.graphRecorded': S('Tercatat', 'Recorded'),
-  'settings.memory.graphHint': S('Geser untuk menggeser peta, gulir untuk memperbesar, seret titik untuk memindahkannya, klik titik untuk rinciannya.', 'Drag to move the map, scroll to zoom, drag a dot to move it, click a dot for details.'),
+  'settings.memory.graphHint': S('Seret untuk memutar peta 3D, gulir atau cubit untuk memperbesar, klik bola fakta untuk rinciannya.', 'Drag to rotate the 3D map, scroll or pinch to zoom, click a fact sphere for details.'),
   'settings.memory.graphAll': S('Semua', 'All'),
   'settings.memory.noEntries': S('Tidak ada butir yang bisa dihapus satu per satu di dokumen ini.', 'There are no individually deletable entries in this document.'),
   'settings.aiprefs.title': S('Personalisasi AI', 'AI personalization'),
