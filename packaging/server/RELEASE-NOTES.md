@@ -1,9 +1,6 @@
 # Chiron 0.1.0
 
-First public release of Chiron, the self-hosted AI learning and
-workspace that runs on your own server, or your desktop. Bring your
-own AI provider key; your books, notes, calendar, and email stay on
-your machine.
+First public release of Chiron, the self-hosted AI learning and workspace that runs on your own server, or your desktop. Bring your own AI provider key; your books, notes, calendar, and email stay on your machine.
 
 ## 🖥️ Install (Linux server)
 
@@ -13,9 +10,9 @@ curl -fsSL https://usechiron.app/download/install.sh | bash
 # open http://127.0.0.1:8001
 ```
 
-The installer downloads `chiron-0.1.0.tar.gz`, verifies its SHA256
-checksum against `SHA256SUMS`, creates a Python virtual environment,
-and installs dependencies. Python 3.11+ and curl are required.
+- The installer downloads `chiron-0.1.0.tar.gz` and verifies its SHA256 checksum against `SHA256SUMS` before installing.
+- It creates a Python virtual environment and installs the dependencies for you.
+- Requirements: Python 3.11 or newer, and curl.
 
 ## 🐳 Docker
 
@@ -25,33 +22,38 @@ docker run -d --name chiron --restart unless-stopped \
   ghcr.io/dobydoo/chiron:0.1.0
 ```
 
+- Then open http://127.0.0.1:8001 and finish the setup wizard.
+- Your data stays in the `chiron-data` volume, so updating the image never touches it.
+
 ## 💻 Desktop app
 
 Installers for five platforms are attached to this release:
-Debian/Ubuntu (`.deb`), Fedora (`.rpm`), Arch Linux
-(`.pkg.tar.zst`), AppImage for other Linux distributions, and
-Windows (NSIS installer). First launch asks whether to connect to
-your server or run everything locally. Local mode needs Python 3.11
-or newer. The Windows installer is not code signed yet, so
-SmartScreen may warn on first run; choose **More info**, then
-**Run anyway**.
 
-Auth is on by default. The first account you create in the wizard
-becomes the admin. Connect your own AI provider during setup, or skip
-and add it later in Settings.
+- **Debian / Ubuntu** — `.deb` package, install with your software center or `sudo apt install ./Chiron_0.1.0_amd64.deb`.
+- **Fedora** — `.rpm` package, install with `sudo dnf install ./Chiron-0.1.0-1.x86_64.rpm`.
+- **Arch Linux** — `.pkg.tar.zst` package, install with `sudo pacman -U chiron-desktop-0.1.0-1-x86_64.pkg.tar.zst`.
+- **AppImage** — for other Linux distributions; make it executable, then run it. It still needs WebKitGTK 4.1 and GTK 3 on the system.
+- **Windows** — NSIS installer (`.exe`), run it and follow the setup steps.
+
+Good to know before you start:
+
+- First launch asks one question: connect to your own Chiron server, or run everything locally on this machine.
+- Local mode needs Python 3.11 or newer; the app creates its own virtual environment on first launch, which can take a few minutes. Client mode needs no Python.
+- The Windows installer is not code signed yet, so SmartScreen may warn on first run; choose **More info**, then **Run anyway**.
+
+## 🔐 First account
+
+Auth is on by default in every version. The first account you create in the setup wizard becomes the admin, so finish the wizard before sharing the address with anyone. Connect your own AI provider during setup, or skip that step and add it later in Settings.
 
 ## Honest notes
 
-- Chiron is BYOK: no bundled model quota, your key is only sent to the
-  provider you choose.
-- Put a reverse proxy with HTTPS in front of a server install before
-  exposing it to the internet.
+- Chiron is BYOK: there is no bundled model quota, and your key is only ever sent to the provider you choose.
+- Put a reverse proxy with HTTPS in front of a server install before exposing it to the internet.
+- This is the first public release; expect rough edges and please report them in the repository issues.
 
 ## Checksums
 
-SHA256 checksums for the server assets are in `SHA256SUMS`, and for
-the desktop installers in `SHA256SUMS-desktop.txt`, both attached to
-this release.
+SHA256 checksums for the server assets are in `SHA256SUMS`, and for the desktop installers in `SHA256SUMS-desktop.txt`, both attached to this release.
 
 ## License
 
