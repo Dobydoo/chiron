@@ -118,7 +118,7 @@ export function AppGate() {
   if (!isLocked(status, 'app')) return null
   return (
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 2000, background: 'var(--bg)',
+      position: 'fixed', inset: 0, zIndex: 2000, background: 'var(--bg-solid)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
       <div style={{ width: 320, maxWidth: '92vw', height: 'auto' }}>

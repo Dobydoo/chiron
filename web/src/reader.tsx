@@ -480,7 +480,7 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: '1px solid var(--border)', background: 'var(--titlebar)' }}>
         <span style={{ fontWeight: 700, fontSize: 15.5 }}>{t('sign.title')}</span>
         <span style={{ flex: 1 }} />
-        <button className="btn-ghost" style={{ height: 32 }} onClick={onClose}>{t('sign.close')}</button>
+        <button className="btn-ghost small" onClick={onClose}>{t('sign.close')}</button>
       </div>
       <div className="sign-body">
         <div className="sign-controls">
@@ -496,12 +496,12 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
             </div>
           </div>
           {hasStored && (
-            <button className="btn-ghost" style={{ height: 36 }} disabled={busy} onClick={() => void gated('stored')}>
+            <button className="btn-ghost" disabled={busy} onClick={() => void gated('stored')}>
               {t('sign.useStored')}
             </button>
           )}
           {sig && sigSource !== 'stored' && (
-            <button className="btn-ghost" style={{ height: 36 }} disabled={busy} onClick={() => void gated('save')}>
+            <button className="btn-ghost" disabled={busy} onClick={() => void gated('save')}>
               {t('sign.saveStored')}
             </button>
           )}
@@ -521,7 +521,7 @@ function SignatureStudio({ fileId, numPages, initialPage, renderPage, onClose }:
           </div>
           {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
           <span style={{ flex: 1 }} />
-          <button className="btn-primary" style={{ height: 40 }} disabled={busy} onClick={() => void gated('apply')}>
+          <button className="btn-primary" disabled={busy} onClick={() => void gated('apply')}>
             {t('sign.apply')}
           </button>
         </div>

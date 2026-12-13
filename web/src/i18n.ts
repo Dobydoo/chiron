@@ -1872,7 +1872,7 @@ const STRINGS_D = {
   'settings.appearance.glassBlurAria': S('Kejernihan kaca, dari Clear ke Blur', 'Glass clarity, from Clear to Blur'),
   'settings.appearance.glassEndClear': S('Clear', 'Clear'),
   'settings.appearance.glassEndBlur': S('Blur', 'Blur'),
-  'settings.appearance.glassHelp': S('Titik tengah adalah tampilan bawaan.', 'The centre point is the default look.'),
+  'settings.appearance.glassHelp': S('Clear lebih tembus pandang, Blur lebih buram dan pekat. Titik tengah adalah tampilan bawaan.', 'Clear is more see-through, Blur is more frosted and solid. The centre point is the default look.'),
   'settings.appearance.accentLabel': S('Warna aksen', 'Accent colour'),
   'settings.appearance.accentAria': S('Warna aksen', 'Accent colour'),
   'settings.appearance.accentHelp': S('Warna tombol, sorotan, dan logo mengikuti pilihan ini.', 'Buttons, highlights, and the logo follow this colour.'),

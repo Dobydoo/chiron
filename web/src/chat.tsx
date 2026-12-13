@@ -482,13 +482,90 @@ interface SpeechRec {
   stop: () => void
 }
 
+
+// Auto-follow for the small live panels in a chat turn (work-progress
+// steps and streamed thinking). While active and open, the panel
+// scrolls to its newest content whenever `dep` changes. Following is
+// intentionally not derived from "near the bottom" on every scroll
+// event: content can grow (or the collapse animation can still be
+// running) after a programmatic scroll, which used to make the panel
+// look manually scrolled-up and permanently stop following. Only an
+// upward manual scroll turns following off; scrolling back down to
+// the bottom turns it on again.
+function useFollowScroll(dep: string, active: boolean, open: boolean) {
+  const reducedMotion = usePrefersReducedMotion()
+  const ref = useRef<HTMLDivElement>(null)
+  const followRef = useRef(true)
+  const programmaticScrollUntilRef = useRef(0)
+  const lastScrollTopRef = useRef(0)
+  const touchStartYRef = useRef<number | null>(null)
+  const wasActiveRef = useRef(active)
+  useEffect(() => {
+    if (active && !wasActiveRef.current) followRef.current = true
+    wasActiveRef.current = active
+  }, [active])
+  useLayoutEffect(() => {
+    if (!active || !open || !followRef.current) return
+    let raf = 0
+    let settleTimer = 0
+    const scrollToLatest = () => {
+      const el = ref.current
+      if (!el || !followRef.current) return
+      const target = Math.max(0, el.scrollHeight - el.clientHeight)
+      if (Math.abs(el.scrollTop - target) < 1) return
+      programmaticScrollUntilRef.current = Date.now() + (reducedMotion ? 80 : 400)
+      el.scrollTo({ top: target, behavior: reducedMotion ? 'auto' : 'smooth' })
+      lastScrollTopRef.current = target
+    }
+    raf = window.requestAnimationFrame(scrollToLatest)
+    // The collapse/fade animations can change the scroll height after
+    // the first frame; settle once more after they finish.
+    settleTimer = window.setTimeout(scrollToLatest, reducedMotion ? 0 : 280)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(settleTimer)
+    }
+  }, [dep, active, open, reducedMotion])
+  const stopFollowing = () => {
+    followRef.current = false
+    const el = ref.current
+    if (el) el.scrollTo({ top: el.scrollTop, behavior: 'auto' })
+  }
+  const handlers = {
+    onWheel: (e: React.WheelEvent<HTMLDivElement>) => { if (e.deltaY < 0) stopFollowing() },
+    onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null
+    },
+    onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
+      const startY = touchStartYRef.current
+      const currentY = e.touches[0]?.clientY
+      // Finger moving down scrolls the panel up, away from the newest
+      // content: stop following until the user returns to the bottom.
+      if (startY != null && currentY != null && currentY - startY > 8) stopFollowing()
+    },
+    onTouchEnd: () => { touchStartYRef.current = null },
+    onScroll: (e: React.UIEvent<HTMLDivElement>) => {
+      const el = e.currentTarget
+      const previous = lastScrollTopRef.current
+      const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+      if (Date.now() > programmaticScrollUntilRef.current) {
+        if (el.scrollTop < previous - 2) followRef.current = false
+        else if (distanceToBottom < 24 && el.scrollTop >= previous - 1) followRef.current = true
+      }
+      lastScrollTopRef.current = el.scrollTop
+    },
+  }
+  return { ref, handlers }
+}
+
 // Collapsible block with the model's streamed reasoning. Open while the
 // turn is still thinking-only; the parent auto-closes it when answer text
 // starts flowing or the turn ends (showThinking flips), and the user can
 // reopen it any time.
 function ThinkingBlock({ msg, onToggle, t }: { msg: Msg; onToggle: () => void; t: TFunc }) {
-  if (!msg.thinking) return null
   const open = !!msg.showThinking
+  const follow = useFollowScroll(msg.thinking ?? '', !!msg.streaming, open)
+  if (!msg.thinking) return null
   return (
     <div className="think-card">
       <button type="button" className="think-head" onClick={onToggle} aria-expanded={open}>
@@ -500,7 +577,7 @@ function ThinkingBlock({ msg, onToggle, t }: { msg: Msg; onToggle: () => void; t
       </button>
       <div className={`collapse-wrap${open ? ' open' : ''}`}>
         <div className="collapse-inner">
-          <div className="think-body">{msg.thinking}</div>
+          <div className="think-body" ref={follow.ref} {...follow.handlers}>{msg.thinking}</div>
         </div>
       </div>
     </div>
@@ -531,18 +608,18 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
   const streaming = !!msg.streaming
   const [openSteps, setOpenSteps] = useState<ReadonlySet<string>>(new Set())
   const [now, setNow] = useState(() => Date.now())
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const stickRef = useRef(true)
   useEffect(() => {
     if (!streaming) return
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [streaming])
   const open = streaming ? msg.showActivity !== false : !!msg.showActivity
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el && open && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [count, streaming, open, openSteps])
+  // Merged steps often update in place (same count, new label/detail or
+  // active -> done), so count alone is not a sufficient trigger.
+  const activitySignature = steps
+    .map((s) => `${s.id}:${s.status}:${s.label}:${s.detail ?? ''}:${s.result?.length ?? 0}`)
+    .join('|')
+  const follow = useFollowScroll(activitySignature, streaming, open)
   if (count === 0) {
     // A turn with no recorded work steps still gets its one-line
     // summary when it carries token usage or a duration.
@@ -578,11 +655,7 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
     })
   }
   const list = (
-    <div className="tl-scroll" ref={scrollRef}
-      onScroll={(e) => {
-        const el = e.currentTarget
-        stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-      }}>
+    <div className="tl-scroll" ref={follow.ref} {...follow.handlers}>
       {steps.map((s) => {
         const expandable = !!(s.full || s.result)
         const expanded = openSteps.has(s.id)
@@ -1558,6 +1631,9 @@ export function ChatApp() {
         if (t === 'session' && typeof m.session_id === 'string') {
           sessionRef.current = m.session_id
           window.dispatchEvent(new CustomEvent('chiron-session-active', { detail: m.session_id }))
+          // Provisional title from the first user message so the list
+          // names the conversation immediately; the LLM title arrives
+          // later as session_meta and replaces it.
           const provisional = firstUserTextRef.current.trim().replace(/\s+/g, ' ')
           if (provisional) {
             window.dispatchEvent(new CustomEvent('chiron-session-title', {
@@ -1896,6 +1972,9 @@ export function ChatApp() {
           }
         }
         if (t === 'done') {
+          // The list must reflect the finished turn (title, time,
+          // order) without a manual refresh; session_meta follows
+          // with the generated title when there is one.
           window.dispatchEvent(new CustomEvent('chiron-sessions-refresh'))
           turnActiveRef.current = false
           pendingRegenRef.current = null
@@ -2501,8 +2580,8 @@ export function ChatApp() {
                 <div key={i} className="msg-in">
                   {m.role === 'assistant' && (m.thinking || (m.activity && m.activity.length > 0)) && (
                     <div style={{ maxWidth: '82%' }}>
-                      <ThinkingBlock msg={m} onToggle={() => toggleThinking(i)} t={t} />
                       <ActivityBlock msg={m} onToggle={() => toggleActivity(i)} t={t} lang={lang} />
+                      <ThinkingBlock msg={m} onToggle={() => toggleThinking(i)} t={t} />
                     </div>
                   )}
                   <div style={{ marginBottom: m.outline ? 6 : 14, display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>

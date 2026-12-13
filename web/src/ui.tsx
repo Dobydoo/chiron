@@ -95,13 +95,17 @@ export interface UiPrefs {
   font: UiFont
   fontSize: UiFontSize
   clockFormat: UiClockFormat
-  // Glass look of the whole UI chrome: one opacity for every glass
-  // surface (sidebar, page bar, windows, menus/popovers, dialogs,
-  // the mobile floating nav) applied via --ui-opacity, and one
-  // Clear<->Blur strength (0..100, 50 = the stock frosted look)
-  // applied via --glass-blur / --glass-sat; see index.css. The
-  // slider value IS the surface opacity (1 = fully solid), so the
-  // stock frosted look lives at 0.85. Migrated from the sidebar-only
+  // Glass look of the whole UI: one opacity for every surface
+  // (window bodies, panels, cards, sidebar, page bar, windows,
+  // menus/popovers, dialogs, the mobile floating nav) applied via
+  // --ui-opacity, and one Clear<->Blur strength (0..100, 50 = the
+  // stock frosted look) applied via --glass-blur / --glass-sat.
+  // Clarity also scales how much of the opacity slider's
+  // see-through amount reaches the surfaces (--glass-alpha), so
+  // moving it is visible at ordinary opacity values too. At the
+  // centre the slider value IS the surface opacity (1 = fully
+  // solid), so the stock frosted look lives at 0.85. Migrated from
+  // the sidebar-only
   // sidebarOpacity / sidebarGlass pair, then from the capped mixes:
   // values stored before the 100% cap carry opacityV2=false and are
   // rescaled (old effective opacity was value*0.85) so the look on
@@ -207,12 +211,30 @@ export function applyUiPrefs(p: UiPrefs, user?: string): void {
   root.style.setProperty('--font-base', UI_FONT_BASES[p.fontSize])
   root.style.setProperty('--ui-scale', UI_SCALES[p.size])
   // Glass system: one opacity + one Clear<->Blur strength for every
-  // glass surface. The slider maps linearly: 0 -> blur 0px / sat 1.0
-  // (clear glass), 50 -> blur 16px / sat 1.3 (the stock look),
-  // 100 -> blur 32px / sat 1.6 (dense frost).
+  // surface. The clarity slider maps linearly: 0 -> blur 0px / sat
+  // 1.0 (clear glass), 50 -> blur 16px / sat 1.3 (the stock look),
+  // 100 -> blur 32px / sat 1.6 (dense frost). It also scales the
+  // see-through amount left by the opacity slider: Clear lets 45%
+  // more of it through, Blur holds 45% of it back, and the centre
+  // is exactly the opacity slider value. At the stock 85% opacity
+  // that is an effective surface alpha of 0.78 (Clear) to 0.92
+  // (Blur), so clarity is visible without dropping opacity first;
+  // at 100% opacity every position stays fully solid. The floor
+  // keeps text readable at the lowest opacity + Clear pairing.
+  const clarity = p.glassBlur / 100
+  const seeThrough = (1 - p.uiOpacity) * (1.45 - 0.9 * clarity)
+  const glassAlpha = Math.min(1, Math.max(0.42, 1 - seeThrough))
   root.style.setProperty('--ui-opacity', String(p.uiOpacity))
+  root.style.setProperty('--glass-alpha', glassAlpha.toFixed(3))
   root.style.setProperty('--glass-blur', `${(p.glassBlur * 0.32).toFixed(1)}px`)
   root.style.setProperty('--glass-sat', (1 + p.glassBlur * 0.006).toFixed(2))
+  // Cross-fade surface colours while the sliders move (see the
+  // html.glass-anim rule in index.css); skipped entirely under
+  // prefers-reduced-motion.
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    root.classList.add('glass-anim')
+    window.setTimeout(() => root.classList.remove('glass-anim'), 240)
+  }
   root.style.removeProperty('--sb-opacity')
   delete root.dataset.sbGlass
   root.dataset.accent = p.accentTheme

@@ -25,10 +25,21 @@
   --sp-5: 20px;
   --sp-6: 24px;
   --sp-8: 32px;
-  --bg: #fdfcf9;
-  --canvas: #f4f0e6;
-  --surface: #ffffff;
-  --surface2: #ece7d8;
+  /* Solid bases stay available for the page backdrop and privacy
+     gates; every ordinary surface token below carries the user's
+     effective glass alpha, so window bodies, panels, and cards
+     follow the Appearance sliders instead of covering the glass
+     window frame with a solid fill. --glass-alpha is set from JS
+     (ui.tsx): opacity slider scaled by glass clarity, 0.85 stock. */
+  --glass-alpha: 0.85;
+  --bg-solid: #fdfcf9;
+  --canvas-solid: #f4f0e6;
+  --surface-solid: #ffffff;
+  --surface2-solid: #ece7d8;
+  --bg: color-mix(in srgb, var(--bg-solid) calc(var(--glass-alpha) * 100%), transparent);
+  --canvas: color-mix(in srgb, var(--canvas-solid) calc(var(--glass-alpha) * 100%), transparent);
+  --surface: color-mix(in srgb, var(--surface-solid) calc(var(--glass-alpha) * 100%), transparent);
+  --surface2: color-mix(in srgb, var(--surface2-solid) calc(var(--glass-alpha) * 100%), transparent);
   --border: #e6decc;
   --ink: #1c1816;
   --muted: #6d645a;
@@ -43,7 +54,8 @@
   /* derived tokens */
   --danger: #b3261e;
   --ok: #2e7d32;
-  --titlebar: #fbfaf7;
+  --titlebar-solid: #fbfaf7;
+  --titlebar: color-mix(in srgb, var(--titlebar-solid) calc(var(--glass-alpha) * 100%), transparent);
   --win-border: #d9d0ba;
   --chip-border: #d8cdb2;
   --field-border: rgba(0, 0, 0, 0.16);
@@ -51,7 +63,8 @@
      a clearly visible outline plus a fill that sits slightly off the
      card surface, in both themes. */
   --input-border: rgba(0, 0, 0, 0.32);
-  --input-bg: #f7f2e7;
+  --input-bg-solid: #f7f2e7;
+  --input-bg: color-mix(in srgb, var(--input-bg-solid) calc(var(--glass-alpha) * 100%), transparent);
   --hover: rgba(0, 0, 0, 0.06);
   --ghost-border: rgba(176, 80, 30, 0.8);
   --ghost-fill: rgba(176, 80, 30, 0.13);
@@ -59,14 +72,12 @@
   --shadow-win-soft: 0 8px 26px rgba(28, 25, 16, 0.1);
   --shadow-pop: 0 12px 34px rgba(28, 25, 16, 0.18), 0 2px 8px rgba(28, 25, 16, 0.08);
   --scrim: rgba(28, 24, 20, 0.32);
-  /* Glass surfaces (applied only under @supports backdrop-filter below;
-     every surface keeps its solid background as the fallback). The
-     opacity slider value IS the surface opacity: 100% on the slider
-     means a fully solid surface (the mixes below cap at 100%, never
-     below it). */
-  --glass: color-mix(in srgb, var(--surface) calc(var(--ui-opacity, 1) * 100%), transparent);
-  --glass-canvas: color-mix(in srgb, var(--canvas) calc(var(--ui-opacity, 1) * 100%), transparent);
-  --glass-bg: color-mix(in srgb, var(--bg) calc(var(--ui-opacity, 1) * 100%), transparent);
+  /* Named glass surfaces are the semantic tokens themselves now:
+     they already carry --glass-alpha, so mixing again here would
+     apply the alpha twice. */
+  --glass: var(--surface);
+  --glass-canvas: var(--canvas);
+  --glass-bg: var(--bg);
   /* Warm wash colour of the first canvas-decor radial; accent presets
      re-point it together with --accent. */
   --accent-wash: rgba(176, 80, 30, 0.22);
@@ -82,12 +93,13 @@
     radial-gradient(420px 300px at 78% 12%, rgba(120, 140, 90, 0.16), transparent 60%),
     radial-gradient(520px 360px at 45% 88%, rgba(90, 120, 170, 0.12), transparent 62%);
 }
+
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #16130f;
-  --canvas: #1d1915;
-  --surface: #242019;
-  --surface2: #2e2820;
+  --bg-solid: #16130f;
+  --canvas-solid: #1d1915;
+  --surface-solid: #242019;
+  --surface2-solid: #2e2820;
   --border: #3a332a;
   --ink: #f0ead9;
   --muted: #a79b88;
@@ -95,12 +107,12 @@
   --on-accent: #ffffff;
   --danger: #e88a7d;
   --ok: #7bc47f;
-  --titlebar: #1d1915;
+  --titlebar-solid: #1d1915;
   --win-border: #3a332a;
   --chip-border: #4a4136;
   --field-border: rgba(240, 234, 217, 0.24);
   --input-border: rgba(240, 234, 217, 0.44);
-  --input-bg: #1a1611;
+  --input-bg-solid: #1a1611;
   --hover: rgba(240, 234, 217, 0.09);
   --ghost-border: rgba(205, 116, 56, 0.85);
   --ghost-fill: rgba(205, 116, 56, 0.16);
@@ -175,19 +187,22 @@
   --ghost-border: rgba(223, 169, 46, 0.85); --ghost-fill: rgba(223, 169, 46, 0.16);
   --accent-wash: rgba(223, 169, 46, 0.26);
 }
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+html { background: var(--bg-solid); }
 body {
   font-family: var(--font-app);
   font-size: var(--font-base);
   color: var(--ink);
-  background: var(--bg);
+  background: var(--bg-solid);
   -webkit-font-smoothing: antialiased;
 }
-button { font-family: inherit; }
+button { font-family: inherit; flex-shrink: 0; }
 input, select, textarea { color: var(--ink); }
 textarea, select { background: var(--surface); }
 ::placeholder { color: var(--muted); opacity: 0.85; }
+
 /* Slim themed scrollbars app-wide: the stock bright-white bar clashed
    with the dark sidebar. Colors come from the theme tokens, so both
    themes work; spots that deliberately hide their scrollbar
@@ -201,6 +216,57 @@ textarea, select { background: var(--surface); }
 }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
 ::-webkit-scrollbar-corner { background: transparent; }
+/* Windows classic scrollbars add up/down arrow buttons; Chiron never
+   wants them, on any scroller. */
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+
+/* Small nested panels (chat progress/thinking, dropdown lists, popover
+   lists) keep their scrollbar hidden by default: the thumb is fully
+   transparent and only fades in thin on hover/focus-within, while
+   wheel and touch scrolling keep working. The main page/window
+   scrollers above are deliberately not in this list. Reserving the
+   thin gutter avoids layout shift when the thumb appears. */
+.tl-scroll, .think-body, .tl-full, .chat-menu-list, .model-combo-list,
+.notif-list, .trash-list, .tools-pick-list, .nc-events {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.tl-scroll:hover, .think-body:hover, .tl-full:hover, .chat-menu-list:hover,
+.model-combo-list:hover, .notif-list:hover, .trash-list:hover,
+.tools-pick-list:hover, .nc-events:hover,
+.tl-scroll:focus-within, .think-body:focus-within, .tl-full:focus-within,
+.chat-menu-list:focus-within, .model-combo-list:focus-within,
+.notif-list:focus-within, .trash-list:focus-within,
+.tools-pick-list:focus-within, .nc-events:focus-within {
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+.tl-scroll::-webkit-scrollbar, .think-body::-webkit-scrollbar,
+.tl-full::-webkit-scrollbar, .chat-menu-list::-webkit-scrollbar,
+.model-combo-list::-webkit-scrollbar, .notif-list::-webkit-scrollbar,
+.trash-list::-webkit-scrollbar, .tools-pick-list::-webkit-scrollbar,
+.nc-events::-webkit-scrollbar {
+  width: 6px; height: 6px;
+}
+.tl-scroll::-webkit-scrollbar-thumb, .think-body::-webkit-scrollbar-thumb,
+.tl-full::-webkit-scrollbar-thumb, .chat-menu-list::-webkit-scrollbar-thumb,
+.model-combo-list::-webkit-scrollbar-thumb, .notif-list::-webkit-scrollbar-thumb,
+.trash-list::-webkit-scrollbar-thumb, .tools-pick-list::-webkit-scrollbar-thumb,
+.nc-events::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+.tl-scroll:hover::-webkit-scrollbar-thumb, .think-body:hover::-webkit-scrollbar-thumb,
+.tl-full:hover::-webkit-scrollbar-thumb, .chat-menu-list:hover::-webkit-scrollbar-thumb,
+.model-combo-list:hover::-webkit-scrollbar-thumb, .notif-list:hover::-webkit-scrollbar-thumb,
+.trash-list:hover::-webkit-scrollbar-thumb, .tools-pick-list:hover::-webkit-scrollbar-thumb,
+.nc-events:hover::-webkit-scrollbar-thumb,
+.tl-scroll:focus-within::-webkit-scrollbar-thumb, .think-body:focus-within::-webkit-scrollbar-thumb,
+.tl-full:focus-within::-webkit-scrollbar-thumb, .chat-menu-list:focus-within::-webkit-scrollbar-thumb,
+.model-combo-list:focus-within::-webkit-scrollbar-thumb, .notif-list:focus-within::-webkit-scrollbar-thumb,
+.trash-list:focus-within::-webkit-scrollbar-thumb, .tools-pick-list:focus-within::-webkit-scrollbar-thumb,
+.nc-events:focus-within::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
 /* ---------- App frame (Chiron-style) ---------- */
 .shell { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; }
 .shell-row { flex: 1; display: flex; min-height: 0; position: relative;
@@ -208,15 +274,16 @@ textarea, select { background: var(--surface); }
      row so the sidebar (open and rail alike) also has texture to blur
      through its glass — the canvas column covers this with its own
      background, so only the sidebar strip shows this layer. */ background-image: var(--canvas-decor); }
+
 .sidebar {
   position: relative;
   width: var(--sb-w, calc(248px * var(--ui-scale))); flex: 0 0 var(--sb-w, calc(248px * var(--ui-scale)));
   display: flex; flex-direction: column;
-  /* UI opacity preference (--ui-opacity, 1 = fully solid). The
-     glass block below re-bases this on the --glass-canvas mix. Top padding
+  /* Effective glass alpha rides on --canvas itself (see :root).
+     Top padding
      is 0: the brand block below is exactly one page-bar tall, so the
      brand row and the page bar share one band across the frame. */
-  background: color-mix(in srgb, var(--canvas) calc(var(--ui-opacity, 1) * 100%), transparent);
+  background: var(--canvas);
   border-right: 1px solid var(--border);
   padding: 0 var(--sp-3) var(--sp-4);
   z-index: 60;
@@ -886,7 +953,7 @@ textarea, select { background: var(--surface); }
   border-color: var(--accent); box-shadow: 0 0 0 3px var(--ghost-fill); outline: none;
 }
 .btn-primary {
-  width: 100%; height: calc(42px * var(--ui-scale)); border: none; border-radius: 11px; cursor: pointer;
+  width: 100%; height: calc(42px * var(--ui-scale)); min-height: calc(42px * var(--ui-scale)); flex-shrink: 0; border: none; border-radius: 11px; cursor: pointer;
   background: var(--accent); color: var(--on-accent); font-size: calc(var(--font-base) * 1); font-weight: 600;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
@@ -894,7 +961,7 @@ textarea, select { background: var(--surface); }
 .btn-primary:disabled { opacity: 0.55; cursor: default; }
 .btn-primary:active:not(:disabled) { transform: scale(0.98); }
 .btn-danger {
-  height: calc(42px * var(--ui-scale)); border: none; border-radius: 11px; cursor: pointer;
+  height: calc(42px * var(--ui-scale)); min-height: calc(42px * var(--ui-scale)); flex-shrink: 0; border: none; border-radius: 11px; cursor: pointer;
   background: var(--danger); color: #fff; font-size: calc(var(--font-base) * 1); font-weight: 600;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
@@ -902,17 +969,18 @@ textarea, select { background: var(--surface); }
 .btn-danger:disabled { opacity: 0.55; cursor: default; }
 .btn-danger:active:not(:disabled) { transform: scale(0.98); }
 .btn-ghost {
-  height: calc(38px * var(--ui-scale)); padding: 0 var(--sp-4); border-radius: 10px; cursor: pointer;
+  height: calc(38px * var(--ui-scale)); min-height: calc(38px * var(--ui-scale)); flex-shrink: 0; padding: 0 var(--sp-4); border-radius: 10px; cursor: pointer;
   border: 1px solid var(--field-border); background: var(--surface); font-size: calc(var(--font-base) * 0.93103); font-weight: 600; color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
   transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
 }
 .btn-ghost:active:not(:disabled) { transform: scale(0.98); }
-.btn-ghost.small { height: calc(32px * var(--ui-scale)); padding: 0 var(--sp-3); font-size: calc(var(--font-base) * 0.86207); border-radius: 9px; }
+.btn-ghost.small { height: calc(32px * var(--ui-scale)); min-height: calc(32px * var(--ui-scale)); padding: 0 var(--sp-3); font-size: calc(var(--font-base) * 0.86207); border-radius: 9px; }
 .btn-primary.small { width: auto; height: calc(32px * var(--ui-scale)); padding: 0 var(--sp-3); font-size: calc(var(--font-base) * 0.86207); border-radius: 9px; }
 .btn-danger.small { width: auto; height: calc(32px * var(--ui-scale)); padding: 0 var(--sp-3); font-size: calc(var(--font-base) * 0.86207); border-radius: 9px; }
 .btn-ghost:disabled { opacity: 0.55; cursor: default; }
 .err { color: var(--danger); font-size: calc(var(--font-base) * 0.89655); margin: 10px 0 0; }
+
 /* Auto-citation dialog (cite.tsx). The content must fit INSIDE the
    standard dialog card (width min(420px, 94vw) minus its padding):
    the old min-width: 480px demand made the preview stick out past
@@ -1509,9 +1577,10 @@ textarea, select { background: var(--surface); }
 }
 .sign-body { flex: 1; display: flex; min-height: 0; }
 .sign-controls {
-  width: 300px; flex: 0 0 300px; overflow-y: auto; padding: var(--sp-4);
+  width: 300px; flex: 0 0 300px; overflow-y: auto; min-height: 0; padding: var(--sp-4);
   border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--sp-3);
 }
+.sign-controls > * { flex-shrink: 0; }
 .sign-stage { flex: 1; overflow: auto; display: grid; place-items: center; padding: var(--sp-4); background: var(--canvas); }
 .sign-page-wrap {
   position: relative; background: #fff; box-shadow: 0 10px 34px rgba(28, 25, 16, 0.28);
@@ -2091,44 +2160,64 @@ button.notif-item:hover { background: var(--surface); }
   .notes-app.show-editor .notes-editor { display: flex; }
   .notes-app.show-editor .notes-back { display: inline-flex !important; }
 }
+
 /* ---------- Glass surfaces ----------
-   Translucent surfaces with a backdrop blur, only where backdrop-filter
-   is supported; every surface above keeps its solid background as the
-   fallback. ONE user opacity (--ui-opacity; the slider value IS the
-   surface opacity, 1 = fully solid) and ONE Clear<->Blur strength
-   (--glass-blur / --glass-sat; slider centre = the stock blur(16px)
-   saturate(1.3)) drive every glass surface uniformly: windows (frame
-   + title bar), sidebar (open and rail alike — no rail override
-   exists, so the rail gets the same glass), page bar, dropdowns, the
-   Notification Center popover, dialogs, the composer card, the mobile
-   floating nav (its rules live in the <=700px block and reference the
-   same variables), the dialog scrim's blur, and the media-player
-   centre/play buttons' blur. Reader paper, Gallery media, and the
-   thinking/activity blocks deliberately stay solid. The media
-   controls keep their fixed dark alphas (.55 play button, .72 control
-   bar gradient, .42 dialog scrim) on purpose: they sit on top of
-   photos/video, where the alpha is legibility, not chrome glass. */
+   The semantic surface tokens (--bg / --canvas / --surface /
+   --surface2 / --titlebar / --input-bg) already carry the effective
+   glass alpha (--glass-alpha: the opacity slider scaled by glass
+   clarity, see ui.tsx), so EVERY surface painted from them follows
+   the Appearance sliders: window bodies and the app roots inside
+   them, panels, cards, inputs, sidebar, page bar, dialogs. This
+   block only adds the backdrop blur that makes the translucency
+   read as frosted glass, where backdrop-filter is supported.
+   Reader paper and Gallery media keep their own solid fills; the
+   media controls keep their fixed dark alphas (.55 play button,
+   .72 control bar gradient, .42 dialog scrim) on purpose: they sit
+   on top of photos/video, where the alpha is legibility, not
+   chrome glass. Privacy gates use --bg-solid so locked content
+   never shows through. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-/* ORDER MATTERS: Lightning CSS (the build minifier) dedupes a
+  /* ORDER MATTERS: Lightning CSS (the build minifier) dedupes a
      backdrop-filter / -webkit-backdrop-filter pair keeping the LAST
      declaration. The standard one must come last — when it came
      first, the build kept only -webkit-, which modern Chromium no
      longer honours, and every glass blur silently vanished. The same
      order applies to every other paired rule in this file. */
-.win, .sidebar, .pagebar, .dd-panel, .dialog-card, .composer-card, .notif-panel, .cal-picker {
+  .win, .sidebar, .pagebar, .dd-panel, .dialog-card, .composer-card, .notif-panel, .cal-picker {
     -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 1.3));
     backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 1.3));
   }
-.win { background: var(--glass); }
-.win-titlebar { background: color-mix(in srgb, var(--titlebar) calc(var(--ui-opacity, 1) * 100%), transparent); }
-.sidebar { background: var(--glass-canvas); }
-.pagebar { background: var(--glass-bg); }
-.dd-panel { background: var(--glass); }
-.cal-picker { background: var(--glass); }
-.dialog-card { background: var(--glass); }
-.composer-card { background: var(--glass); }
-.notif-panel { background: var(--glass-bg); }
+  .win { background: var(--glass); }
+  .win-titlebar { background: var(--titlebar); }
+  .sidebar { background: var(--glass-canvas); }
+  .pagebar { background: var(--glass-bg); }
+  .dd-panel { background: var(--glass); }
+  .cal-picker { background: var(--glass); }
+  .dialog-card { background: var(--glass); }
+  .composer-card { background: var(--glass); }
+  .notif-panel { background: var(--glass-bg); }
+  /* Sticky bars inside scrollers are translucent now; blur what
+     slides under them so rows do not ghost through the header. */
+  .settings-card-head, .lib-thead, .cal-time-sticky, .dialog-actions {
+    -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 1.3));
+    backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-sat, 1.3));
+  }
 }
+
+/* Slider cross-fade: ui.tsx adds .glass-anim for ~240ms around an
+   Appearance slider change so surfaces ease to the new alpha/blur
+   instead of snapping. Never added under prefers-reduced-motion
+   and the media query below is the belt to that braces. */
+html.glass-anim *, html.glass-anim *::before, html.glass-anim *::after {
+  transition: background-color 0.18s ease, backdrop-filter 0.18s ease
+    -webkit-backdrop-filter 0.18s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.glass-anim *, html.glass-anim *::before, html.glass-anim *::after {
+    transition: none !important;
+  }
+}
+
 /* ---------- Theme switch transition ----------
    ui.tsx applyTheme() adds .theme-anim to <html> for ~420ms around a
    toggle; colors cross-fade instead of snapping. Geometry properties
@@ -2654,8 +2743,11 @@ input[type="range"].sb-range { width: 100%; accent-color: var(--accent); cursor:
 .think-body {
   padding: 2px 12px 10px; font-size: calc(var(--font-base) * 0.89655); line-height: 1.55; color: var(--muted);
   white-space: pre-wrap; word-break: break-word;
-  max-height: 260px; overflow-y: auto;
+  /* Bounded like the progress viewport so long thinking never pushes
+     the answer away; it auto-scrolls to the newest reasoning. */
+  max-height: 124px; overflow-y: auto;
 }
+
 /* Pulsing dots (typing indicator + live thinking marker). */
 .typing-dots, .mini-dots { display: inline-flex; align-items: center; gap: 4px; }
 .typing-dots span, .mini-dots span {
