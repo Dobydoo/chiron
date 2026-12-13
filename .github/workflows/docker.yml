@@ -8,6 +8,7 @@ on:
       - main
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+"
   workflow_dispatch:
     inputs:
       version:
@@ -40,6 +41,16 @@ jobs:
           else
             echo "version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' desktop/src-tauri/tauri.conf.json | head -1)" >> "$GITHUB_OUTPUT"
           fi
+          VERSION="$(grep '^version=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)"
+          {
+            echo "tags<<EOF"
+            echo "ghcr.io/dobydoo/chiron:${VERSION}"
+            case "${VERSION}" in
+              *-dev.*) echo "ghcr.io/dobydoo/chiron:dev" ;;
+              *) echo "ghcr.io/dobydoo/chiron:latest" ;;
+            esac
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -55,9 +66,7 @@ jobs:
         with:
           context: .
           push: true
-          tags: |
-            ghcr.io/dobydoo/chiron:${{ steps.version.outputs.version }}
-            ghcr.io/dobydoo/chiron:latest
+          tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.title=Chiron
             org.opencontainers.image.description=The AI Learning and Workspace that runs on your server

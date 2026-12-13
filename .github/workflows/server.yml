@@ -9,6 +9,7 @@ on:
       - main
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+"
   workflow_dispatch:
     inputs:
       version:
@@ -123,15 +124,29 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          # Dev tags (for example 0.1.1-dev.1) publish a clearly marked
+          # GitHub pre-release, never a public release.
+          PRERELEASE=""
+          TITLE="Chiron ${VERSION}"
+          case "${VERSION}" in
+            *-dev.*)
+              PRERELEASE="--prerelease"
+              TITLE="Chiron ${VERSION} (dev)"
+              printf '> Dev pre-release for testing before the public release. Not for production.\n\n' | cat - release-notes.md > release-notes-dev.md
+              mv release-notes-dev.md release-notes.md
+              ;;
+          esac
           if gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release edit "${VERSION}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --title "Chiron ${VERSION}" \
+              --title "${TITLE}" \
+              ${PRERELEASE} \
               --notes-file release-notes.md
           else
             gh release create "${VERSION}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --title "Chiron ${VERSION}" \
+              --title "${TITLE}" \
+              ${PRERELEASE} \
               --notes-file release-notes.md
           fi
           gh release upload "${VERSION}" release-assets/* \

@@ -24,6 +24,7 @@ on:
   push:
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+"
     branches:
       - main
     paths:
@@ -109,7 +110,9 @@ jobs:
             );
           }
           if (process.env.GITHUB_REF_TYPE === "tag") {
-            if (conf.version !== process.env.GITHUB_REF_NAME) {
+            // Dev tags (0.1.1-dev.1) build the base version 0.1.1.
+            const base = process.env.GITHUB_REF_NAME.replace(/-dev\.\d+$/, "");
+            if (conf.version !== base) {
               fail(
                 `tauri.conf.json version ${conf.version} does not match tag ` +
                   `${process.env.GITHUB_REF_NAME} (tags carry no v prefix).`,
@@ -210,7 +213,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
+          fi
           B=desktop/src-tauri/target/release/bundle
           if [ "${{ matrix.platform }}" = "linux" ]; then
             mv "$B"/deb/*.deb "$B/deb/chiron-${VERSION}-debian-ubuntu-amd64.deb"
@@ -298,7 +305,8 @@ jobs:
             if [ "${COMMITTED}" != "${VERSION}" ]; then
               echo "::warning::PKGBUILD pkgver ${COMMITTED} != tag ${VERSION}; building ${VERSION} for this run. Bump pkgver and .SRCINFO in the repo."
             fi
-            sed -i "s/^pkgver=.*/pkgver=${VERSION}/" packaging/arch/PKGBUILD
+            PKGVER="${VERSION%%-dev.*}"
+            sed -i "s/^pkgver=.*/pkgver=${PKGVER}/" packaging/arch/PKGBUILD
           else
             VERSION="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
           fi
@@ -334,7 +342,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
+          fi
           mv packaging/arch/*.pkg.tar.zst \
             "packaging/arch/chiron-${VERSION}-arch-x86_64.pkg.tar.zst"
           ls -lh packaging/arch/*.pkg.tar.zst
@@ -406,9 +418,15 @@ jobs:
             exit 1
           fi
           if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            PRERELEASE=""
+            TITLE="Chiron ${TAG}"
+            case "${TAG}" in
+              *-dev.*) PRERELEASE="--prerelease"; TITLE="Chiron ${TAG} (dev)" ;;
+            esac
             gh release create "${TAG}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --title "Chiron ${TAG}" \
+              --title "${TITLE}" \
+              ${PRERELEASE} \
               --notes-file release-notes.md
           fi
           gh release upload "${TAG}" release-assets/* \
