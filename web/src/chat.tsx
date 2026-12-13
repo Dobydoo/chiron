@@ -72,7 +72,7 @@ interface ActivityStep {
   label: string
   detail?: string
   status: 'active' | 'done'
-  kind: 'stage' | 'tool' | 'progress' | 'sources'
+  kind: 'stage' | 'tool' | 'progress' | 'sources' | 'narration'
 
   group?: string
 
@@ -313,6 +313,31 @@ export function appendContent(prev: string, delta: string, segmentBoundary: bool
   return prev + delta
 }
 
+export function narrationStep(id: string, text: string, t: TFunc): ActivityStep | null {
+  const full = text.trim()
+  if (!full) return null
+  const firstLine = full.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? ''
+  return {
+    id, kind: 'narration', label: t('chat.act.narration'), status: 'done',
+    detail: firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine,
+    full,
+  }
+}
+
+export function stripNarrationPrefix(response: string, narrations: string[]): string {
+  let rest = response.trimStart()
+  for (const narration of narrations) {
+    const note = narration.trim()
+    if (note && rest.startsWith(note)) rest = rest.slice(note.length).trimStart()
+  }
+  return rest
+}
+
+function isAnswerContent(meta: Record<string, unknown>): boolean {
+  if (!meta.call_id) return true
+  return meta.call_kind === 'llm_final_response' || meta.call_kind === 'agent_loop_round'
+}
+
 export function parseUsage(raw: unknown): TokenUsage | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const u = raw as Record<string, unknown>
@@ -513,7 +538,7 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
   const open = streaming ? msg.showActivity !== false : !!msg.showActivity
 
   const activitySignature = steps
-    .map((s) => `${s.id}:${s.status}:${s.label}:${s.detail ?? ''}:${s.result?.length ?? 0}`)
+    .map((s) => `${s.id}:${s.status}:${s.label}:${s.detail ?? ''}:${s.result?.length ?? 0}:${s.full?.length ?? 0}`)
     .join('|')
   const follow = useFollowScroll(activitySignature, streaming, open)
   if (count === 0) {
@@ -527,9 +552,11 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
     )
   }
   const execCount = steps.filter((s) => s.group === 'exec').length
+  const stepCount = steps.filter((s) => s.kind !== 'narration').length
   const countParts: string[] = []
   if (execCount > 0) countParts.push(t('chat.actCount.exec', { count: execCount }))
-  if (count - execCount > 0) countParts.push(t('chat.actCount.steps', { count: count - execCount }))
+  if (stepCount - execCount > 0) countParts.push(t('chat.actCount.steps', { count: stepCount - execCount }))
+  if (countParts.length === 0) countParts.push(t('chat.act.narration'))
   const src = steps.find((s) => s.kind === 'sources')
   const activeStep = streaming ? [...steps].reverse().find((s) => s.status === 'active') : undefined
   let summaryText = countParts.join(' · ')
@@ -579,7 +606,7 @@ function ActivityBlock({ msg, onToggle, t, lang }: { msg: Msg; onToggle: () => v
               {expandable && (
                 <div className={`collapse-wrap${expanded ? ' open' : ''}`}>
                   <div className="collapse-inner">
-                    {s.full && <pre className="tl-full">{s.full}</pre>}
+                    {s.full && <pre className={`tl-full${s.kind === 'narration' ? ' narration' : ''}`}>{s.full}</pre>}
                     {s.result && (
                       <>
                         <p className="tl-result-label">{t('chat.actResult')}</p>
@@ -1025,9 +1052,31 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
   const askResolutions: Array<Record<string, string>> = []
   let usage: TokenUsage | undefined
   let practiceTask: { id: string; title: string; count: number } | undefined
+  let segment = ''
+  let segmentBoundary = false
+  let sawContent = false
+  const toolOffsets: Array<{ offset: number; stepIndex: number }> = []
+  const flushSegment = () => {
+    const step = narrationStep(nid(), segment, t)
+    if (step) steps.push(step)
+    segment = ''
+    segmentBoundary = false
+  }
   for (const ev of m.events) {
     const meta = (ev.metadata ?? {}) as Record<string, unknown>
-    if (ev.type === 'tool_call') {
+    if (ev.type === 'content' && typeof ev.content === 'string' && isAnswerContent(meta)) {
+      sawContent = true
+      segment = appendContent(segment, ev.content, segmentBoundary)
+      if (ev.content) segmentBoundary = false
+    } else if (ev.type === 'stage_start') {
+      const stage = String(ev.stage ?? meta.stage ?? meta.stage_name ?? '')
+      if (stageGroup(stage) === 'respond' || normName(stage) === 'reporting') flushSegment()
+      else segmentBoundary = true
+    } else if (ev.type === 'tool_call') {
+      flushSegment()
+      if (typeof meta.assistant_content_offset === 'number') {
+        toolOffsets.push({ offset: meta.assistant_content_offset, stepIndex: steps.length })
+      }
       let rawName = String(meta.tool_name ?? meta.tool ?? meta.name ?? '')
       if (!rawName && typeof ev.content === 'string' && ev.content && !ev.content.includes(' ')) rawName = ev.content
       if (!rawName) rawName = 'tool'
@@ -1053,6 +1102,7 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
       if (detail && detail.length > 80) detail = `${detail.slice(0, 80)}…`
       steps.push({ id: nid(), kind: 'tool', label: toolLabel(t, rawName), detail, full, status: 'done', group: toolGroup(rawName) })
     } else if (ev.type === 'tool_result' || ev.type === 'observation') {
+      segmentBoundary = true
       const content = typeof ev.content === 'string' ? ev.content : ''
       if (!practiceTask) {
         const tm = (meta.tool_metadata ?? {}) as Record<string, unknown>
@@ -1078,6 +1128,7 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
         detail: count !== undefined ? t('chat.sourcesCount', { count }) : undefined,
       })
     } else if (ev.type === 'wait_for_input') {
+      flushSegment()
       const askUser = (meta.ask_user ?? {}) as Record<string, unknown>
       if (askUser.host_exec) {
         const questions = (askUser.questions ?? []) as Array<Record<string, unknown>>
@@ -1137,9 +1188,34 @@ function loadedMsgFromEvents(m: Msg, t: TFunc): Msg {
   const durationMs = m.trace?.started_at && m.trace?.ended_at
     ? Math.round((m.trace.ended_at - m.trace.started_at) * 1000)
     : undefined
+  let finalText: string | undefined
+  if (sawContent) {
+    finalText = segment.trim()
+      ? segment.trim()
+      : stripNarrationPrefix(m.text ?? '', steps
+          .filter((s) => s.kind === 'narration' && s.full)
+          .map((s) => s.full as string))
+  } else if (toolOffsets.length > 0 && m.text) {
+    const offsets = toolOffsets.filter((o, i) =>
+      o.offset >= 0 && o.offset <= m.text.length &&
+      (i === 0 || o.offset >= toolOffsets[i - 1].offset))
+    const lastOffset = offsets.length ? offsets[offsets.length - 1].offset : 0
+    if (offsets.length && m.text.slice(lastOffset).trim()) {
+      let prev = 0
+      const inserts: Array<{ stepIndex: number; step: ActivityStep }> = []
+      for (const o of offsets) {
+        const step = narrationStep(nid(), m.text.slice(prev, o.offset), t)
+        if (step) inserts.push({ stepIndex: o.stepIndex, step })
+        prev = Math.max(prev, o.offset)
+      }
+      for (const ins of inserts.reverse()) steps.splice(ins.stepIndex, 0, ins.step)
+      finalText = m.text.slice(lastOffset).trim()
+    }
+  }
   const { events: _events, trace: _trace, ...rest } = m
   return {
     ...rest,
+    ...(finalText !== undefined ? { text: finalText } : {}),
     ...(steps.length ? { activity: steps } : {}),
     ...(practiceTask ? { practiceTask } : {}),
     ...(pendingInput ? { pendingInput } : {}),
@@ -1185,6 +1261,7 @@ export function ChatApp() {
 
   const segBreakRef = useRef(false)
   const streamTextRef = useRef('')
+  const resultResponseRef = useRef('')
 
   const turnActiveRef = useRef(false)
 
@@ -1272,6 +1349,7 @@ export function ChatApp() {
     turnActiveRef.current = false
     segBreakRef.current = false
     streamTextRef.current = ''
+    resultResponseRef.current = ''
     pendingRegenRef.current = null
     resendFallbackRef.current = null
     wsRef.current?.close()
@@ -1292,6 +1370,7 @@ export function ChatApp() {
     turnActiveRef.current = false
     segBreakRef.current = false
     streamTextRef.current = ''
+    resultResponseRef.current = ''
     pendingRegenRef.current = null
     resendFallbackRef.current = null
     wsRef.current?.close()
@@ -1432,6 +1511,21 @@ export function ChatApp() {
           if (idx === undefined) return msg
           return { ...msg, activity: acts.map((s, i) => (i === idx ? { ...s, status: 'done' as const } : s)) }
         }
+        const flushNarration = () => {
+          const step = narrationStep(nextId(), streamTextRef.current, tRef.current)
+          streamTextRef.current = ''
+          segBreakRef.current = false
+          if (step) patchLast((msg) => addStep(msg, step, false))
+        }
+        const finalTextFor = (msg: Msg): string => {
+          if (msg.text) return msg.text
+          const segment = streamTextRef.current.trim()
+          if (segment) return segment
+          const narrations = (msg.activity ?? [])
+            .filter((s) => s.kind === 'narration' && s.full)
+            .map((s) => s.full as string)
+          return stripNarrationPrefix(resultResponseRef.current, narrations)
+        }
         if (t === 'session' && typeof m.session_id === 'string') {
           sessionRef.current = m.session_id
           window.dispatchEvent(new CustomEvent('chiron-session-active', { detail: m.session_id }))
@@ -1462,9 +1556,10 @@ export function ChatApp() {
           }))
         }
         if (t === 'stage_start') {
-          segBreakRef.current = true
           const stage = String(m.stage ?? meta.stage ?? meta.stage_name ?? '')
           const group = stageGroup(stage)
+          if (group === 'respond' || normName(stage) === 'reporting') flushNarration()
+          else segBreakRef.current = true
           const label = group === 'thinking' ? tRef.current('chat.thinking') : stageLabel(tRef.current, stage)
           patchLast((msg) => upsertStep(msg, { id: nextId(), kind: 'stage', label, status: 'active', group }, true))
         }
@@ -1487,7 +1582,7 @@ export function ChatApp() {
           })
         }
         if (t === 'tool_call') {
-          segBreakRef.current = true
+          flushNarration()
           let rawName = String(meta.tool_name ?? meta.tool ?? meta.name ?? '')
           if (!rawName && typeof m.source === 'string' && m.source.includes(':')) {
             rawName = m.source.split(':').pop() ?? ''
@@ -1574,7 +1669,7 @@ export function ChatApp() {
           })
         }
         if (t === 'wait_for_input') {
-          segBreakRef.current = true
+          flushNarration()
 
           const askUser = (meta.ask_user ?? {}) as Record<string, unknown>
           const isHost = !!askUser.host_exec
@@ -1603,27 +1698,9 @@ export function ChatApp() {
             if (askCard) patchLast((msg) => ({ ...msg, askCard }))
           }
         }
-        if (t === 'content' && typeof m.content === 'string') {
-
-          const joined = appendContent(streamTextRef.current, m.content, segBreakRef.current)
-          const delta = joined.slice(streamTextRef.current.length)
+        if (t === 'content' && typeof m.content === 'string' && isAnswerContent(meta)) {
+          streamTextRef.current = appendContent(streamTextRef.current, m.content, segBreakRef.current)
           if (m.content) segBreakRef.current = false
-          streamTextRef.current = joined
-          setMsgs((prev) => {
-            const copy = [...prev]
-            const last = copy[copy.length - 1]
-            if (last && last.role === 'assistant' && last.streaming) {
-              const first = last.text.length === 0 && delta.length > 0
-              let next: Msg = { ...last, text: last.text + delta }
-              if (first) {
-
-                next = closeActives(next)
-                if (next.thinking) next = { ...next, showThinking: false }
-              }
-              copy[copy.length - 1] = next
-            }
-            return copy
-          })
         }
         if (t === 'result') {
           if (meta.outline_preview) {
@@ -1648,13 +1725,13 @@ export function ChatApp() {
           } else {
 
             const response = typeof meta.response === 'string' ? meta.response : ''
-            if (response && !streamTextRef.current) streamTextRef.current = response
+            if (response) resultResponseRef.current = response
             setMsgs((prev) => prev.map((x) => {
               if (x.role !== 'assistant') return x
               const outline = x.outline && x.outline.state === 'researching'
                 ? { ...x.outline, state: 'done' as const }
                 : x.outline
-              return { ...x, outline, text: x.text || response || x.text }
+              return { ...x, outline }
             }))
           }
         }
@@ -1673,6 +1750,7 @@ export function ChatApp() {
             if (i !== prev.length - 1 || x.role !== 'assistant') return { ...x, streaming: false }
             return {
               ...expirePending(closeActives(x)),
+              text: finalTextFor(x),
               streaming: false,
               failed: 'answer' as const,
               ...(isBudget ? { budgetExceeded: true } : {}),
@@ -1768,6 +1846,7 @@ export function ChatApp() {
             if (i !== prev.length - 1 || x.role !== 'assistant') return { ...x, streaming: false }
             return {
               ...expirePending(closeActives(x)),
+              text: finalTextFor(x),
               streaming: false,
               ...(turnFailed ? { failed: 'answer' as const } : { failed: undefined }),
               ...(isBudget ? { budgetExceeded: true } : {}),
@@ -1814,6 +1893,7 @@ export function ChatApp() {
     turnStartRef.current = Date.now()
     segBreakRef.current = false
     streamTextRef.current = ''
+    resultResponseRef.current = ''
 
     const detected = detectLanguage(text)
     if (detected) lastDetectedRef.current = detected
@@ -1886,6 +1966,7 @@ export function ChatApp() {
     turnStartRef.current = Date.now()
     segBreakRef.current = false
     streamTextRef.current = ''
+    resultResponseRef.current = ''
     pendingRegenRef.current = { idx, old }
     setMsgs((prev) => prev.map((x, i) => (i === idx
       ? { role: 'assistant' as const, text: '', streaming: true, thinking: '', activity: [], startedAt: Date.now(), showActivity: true }
@@ -1922,6 +2003,7 @@ export function ChatApp() {
     turnStartRef.current = Date.now()
     segBreakRef.current = false
     streamTextRef.current = ''
+    resultResponseRef.current = ''
     if (m.failed === 'send') {
       const r = m.retry
       if (!r) return
@@ -2304,8 +2386,9 @@ export function ChatApp() {
                       <ThinkingBlock msg={m} onToggle={() => toggleThinking(i)} t={t} />
                     </div>
                   )}
+                  {!(m.role === 'assistant' && m.streaming && !m.text && !m.attachments?.length && !m.practiceTask && !m.outline) && (
                   <div style={{ marginBottom: m.outline ? 6 : 14, display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
-                    <div style={{
+                    <div className={m.role === 'assistant' && m.text && !m.streaming ? 'bubble-final' : undefined} style={{
                       maxWidth: '82%', padding: '10px 13px', borderRadius: 14, fontSize: 'var(--font-base)', lineHeight: 1.6,
                       whiteSpace: m.role === 'user' ? 'pre-wrap' : 'normal', wordBreak: 'break-word',
                       background: m.role === 'user' ? 'var(--accent)' : 'var(--surface2)',
@@ -2350,6 +2433,7 @@ export function ChatApp() {
                             : ''}
                     </div>
                   </div>
+                  )}
                   {(m.ts || m.failed || (m.role === 'assistant' && !m.streaming && m.text)) && (
                     <div className="msg-meta" style={{ justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
                       {m.role === 'assistant' && !m.streaming && !m.failed && m.text && (

@@ -192,6 +192,7 @@ const STRINGS_A = {
   'chat.actCount.steps': S('{count} langkah', '{count} steps'),
   'chat.actExpandStep': S('Detail langkah', 'Step details'),
   'chat.actResult': S('Hasil', 'Result'),
+  'chat.act.narration': S('Catatan proses', 'Process note'),
   'chat.budget.title': S('Percakapan ini terlalu panjang untuk dilanjutkan', 'This conversation is too long to continue'),
   'chat.budget.body': S('Percakapan ini sudah sangat panjang, jadi pesan terakhir belum bisa diproses. Semua pesanmu tetap tersimpan utuh. Ringkas percakapan untuk merangkum obrolan lama menjadi ringkasan singkat lalu melanjutkan di sini, atau mulai percakapan baru.', 'This conversation has grown very long, so your last message could not be processed yet. All your messages are still stored safely. Compact the conversation to turn the older chat into a short summary and continue here, or start a new conversation.'),
   'chat.budget.compact': S('Ringkas percakapan', 'Compact conversation'),

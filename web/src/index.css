@@ -2446,6 +2446,11 @@ input[type="range"].sb-range { width: 100%; accent-color: var(--accent); cursor:
 @keyframes pulseDot { 0%, 60%, 100% { opacity: 0.25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
 .fade-up { animation: fadeUp 0.45s ease both; }
 .msg-in { animation: fadeUp 0.28s ease both; }
+.bubble-final { animation: fadeUp 0.35s ease both; }
+.tl-full.narration { font-family: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  .bubble-final { animation: none; }
+}
 
 .collapse-wrap {
   display: grid; grid-template-rows: 0fr; opacity: 0;
