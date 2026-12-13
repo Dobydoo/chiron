@@ -46,6 +46,7 @@ from chiron.api.routers.chiron_openalex import (
     _USER_AGENT,
     _existing_result,
     _ingest,
+    _proxy_url,
     _refs_pruned,
     _slug_filename,
     _unique_filename,
@@ -62,20 +63,97 @@ router = APIRouter(
 
 
 _downloads: dict[str, dict[str, dict[str, Any]]] = {}
-_DL_KEEP_SECONDS = 120.0
+_download_tasks: dict[tuple[str, str], asyncio.Task[dict[str, Any]]] = {}
+_DL_KEEP_SECONDS = 600.0
+_SOURCE_LABELS = {
+    "gutenberg": "Project Gutenberg",
+    "openlibrary": "Open Library",
+    "archive": "Internet Archive",
+}
+
+
+def _public_download(rec: dict[str, Any]) -> dict[str, Any]:
+    total = rec.get("total")
+    received = int(rec.get("received") or 0)
+    percent = None
+    if isinstance(total, int) and total > 0:
+        percent = min(100, round(received / total * 100))
+    if rec.get("status") in ("done", "already"):
+        percent = 100
+    return {
+        "id": rec.get("id", ""),
+        "download_id": rec.get("id", ""),
+        "source": rec.get("source", ""),
+        "source_label": rec.get("source_label", ""),
+        "book_id": rec.get("book_id", ""),
+        "book_key": rec.get("book_key", ""),
+        "title": rec.get("title", ""),
+        "authors": list(rec.get("authors") or [])[:5],
+        "format": rec.get("format", ""),
+        "filename": rec.get("filename", ""),
+        "received": received,
+        "total": total,
+        "size_bytes": rec.get("size_bytes"),
+        "percent": percent,
+        "status": rec.get("status", "queued"),
+        "error": rec.get("error", ""),
+        "library_file_id": rec.get("library_file_id"),
+        "location": "Library",
+        "downloader": "library",
+        "started_at": rec.get("started_at"),
+        "finished_at": rec.get("finished_at"),
+    }
+
+
+def _dl_record(
+    user_id: str,
+    key: str,
+    *,
+    source: str = "",
+    book_id: str = "",
+    title: str = "",
+    status: str = "queued",
+) -> dict[str, Any]:
+    mine = _downloads.setdefault(user_id, {})
+    rec = mine.get(key)
+    if rec is None or rec.get("status") in ("done", "already", "failed"):
+        rec = {
+            "id": key,
+            "source": source,
+            "source_label": _SOURCE_LABELS.get(source, ""),
+            "book_id": book_id,
+            "book_key": f"{source}:{book_id}" if source and book_id else "",
+            "title": title or book_id,
+            "authors": [],
+            "format": "",
+            "filename": "",
+            "received": 0,
+            "total": None,
+            "size_bytes": None,
+            "status": status,
+            "error": "",
+            "library_file_id": None,
+            "started_at": time.time(),
+            "finished_at": None,
+        }
+        mine[key] = rec
+    else:
+        if title:
+            rec["title"] = title
+        if source:
+            rec["source"] = source
+            rec["source_label"] = _SOURCE_LABELS.get(source, "")
+        if book_id:
+            rec["book_id"] = book_id
+            rec["book_key"] = f"{source}:{book_id}" if source else rec.get("book_key", "")
+    return rec
 
 
 def _dl_start(user_id: str, key: str, title: str) -> None:
-    _downloads.setdefault(user_id, {})[key] = {
-        "id": key,
-        "title": title,
-        "received": 0,
-        "total": None,
-        "status": "downloading",
-        "error": "",
-        "started_at": time.time(),
-        "finished_at": None,
-    }
+    rec = _dl_record(user_id, key, title=title, status="downloading")
+    rec["status"] = "downloading"
+    if title:
+        rec["title"] = title
 
 
 def _dl_progress(user_id: str, key: str, received: int, total: int | None) -> None:
@@ -83,6 +161,8 @@ def _dl_progress(user_id: str, key: str, received: int, total: int | None) -> No
     if rec is not None:
         rec["received"] = received
         rec["total"] = total
+        if rec.get("status") == "queued":
+            rec["status"] = "downloading"
 
 
 def _dl_finish(user_id: str, key: str, status: str, error: str = "") -> None:
@@ -93,18 +173,23 @@ def _dl_finish(user_id: str, key: str, status: str, error: str = "") -> None:
         rec["finished_at"] = time.time()
 
 
+def _prune_downloads(user_id: str) -> None:
+    now = time.time()
+    mine = _downloads.get(user_id, {})
+    for key in [k for k, r in mine.items()
+                if r["status"] not in ("queued", "downloading", "processing")
+                and r.get("finished_at") and now - r["finished_at"] > _DL_KEEP_SECONDS]:
+        mine.pop(key, None)
+
+
 @router.get("/downloads")
 async def book_downloads(
     payload: TokenPayload = Depends(require_auth),
 ) -> dict[str, Any]:
-    now = time.time()
+    _prune_downloads(payload.user_id)
     mine = _downloads.get(payload.user_id, {})
-    for key in [k for k, r in mine.items()
-                if r["status"] != "downloading"
-                and r.get("finished_at") and now - r["finished_at"] > _DL_KEEP_SECONDS]:
-        mine.pop(key, None)
     items = sorted(mine.values(), key=lambda r: r["started_at"], reverse=True)
-    return {"downloads": items[:10]}
+    return {"downloads": [_public_download(item) for item in items[:10]]}
 
 
 GUTENDEX_BASE = "https://gutendex.com"
@@ -152,6 +237,7 @@ async def _get_json(
     async with httpx.AsyncClient(
         timeout=_SEARCH_TIMEOUT, follow_redirects=True,
         verify=_SSL_CONTEXT, headers={"User-Agent": _USER_AGENT},
+        proxy=_proxy_url(), trust_env=False,
     ) as client:
         resp = await client.get(url, params=params or {})
         resp.raise_for_status()
@@ -229,9 +315,10 @@ def normalize_gutenberg(book: dict[str, Any]) -> dict[str, Any]:
 
 def normalize_openlibrary(doc: dict[str, Any]) -> dict[str, Any]:
     key = str(doc.get("key") or "")
-    book_id = key[len("/works/"):] if key.startswith("/works/") else key
+    work_id = key[len("/works/"):] if key.startswith("/works/") else key
     ia_list = [str(x) for x in doc.get("ia") or [] if x]
     has_download = doc.get("ebook_access") == "public" and bool(ia_list)
+    book_id = ia_list[0] if has_download else work_id
     book_key = f"openlibrary:{ia_list[0]}" if has_download else f"openlibrary:{key}"
     languages = [str(x) for x in doc.get("language") or [] if x]
     cover_i = doc.get("cover_i")
@@ -486,6 +573,7 @@ async def books_search(
 class BookBody(BaseModel):
     source: str
     book_id: str
+    title: str = ""
 
 
 def _verify_magic(data: bytes, kind: str) -> bool:
@@ -514,6 +602,7 @@ async def _stream_book(
                     _DL_TIMEOUT, connect=15.0, read=_PER_URL_READ_TIMEOUT,
                 ),
                 follow_redirects=True, verify=_SSL_CONTEXT,
+                proxy=_proxy_url(), trust_env=False,
                 headers={"User-Agent": _USER_AGENT},
             ) as client:
                 async with client.stream("GET", url) as resp:
@@ -757,39 +846,49 @@ async def _resolve_archive(identifier: str) -> tuple[str, str, dict[str, Any]]:
     return url, kind, fields
 
 
-@router.post("/download")
-async def books_download(
-    body: BookBody, payload: TokenPayload = Depends(require_auth),
-) -> dict[str, Any]:
-    source = (body.source or "").strip().lower()
-    book_id = (body.book_id or "").strip()
-    if source not in ("gutenberg", "openlibrary", "archive"):
-        raise HTTPException(status_code=422, detail="Sumber buku tidak dikenal")
-    if not book_id:
-        raise HTTPException(status_code=422, detail="ID buku kosong")
-    source_label = {
-        "gutenberg": "Project Gutenberg",
-        "openlibrary": "Open Library",
-        "archive": "Internet Archive",
-    }[source]
+async def _run_book_download(user_id: str, source: str, book_id: str) -> dict[str, Any]:
+    """Library-owned download job. Callers only start/check this job."""
+    source_label = _SOURCE_LABELS[source]
     book_key = f"{source}:{book_id}"
-    index = await _book_index(payload.user_id)
-    if book_key in index:
-        found = await _existing_result(payload, index[book_key])
-        if found is not None:
-            return found
     dl_key = f"book:{book_key}"
-    _dl_start(payload.user_id, dl_key, book_id)
+    payload = TokenPayload(username="", role="user", user_id=user_id)
+    rec = _dl_record(user_id, dl_key, source=source, book_id=book_id, status="queued")
     try:
+        index = await _book_index(user_id)
+        if book_key in index:
+            found = await _existing_result(payload, index[book_key])
+            if found is not None:
+                entry = found.get("entry") or {}
+                ref = found.get("ref") or {}
+                rec.update({
+                    "title": ref.get("title") or entry.get("filename") or book_id,
+                    "authors": ref.get("authors") or [],
+                    "format": str(entry.get("filename") or "").rsplit(".", 1)[-1].upper(),
+                    "filename": entry.get("filename") or "",
+                    "received": int(entry.get("size_bytes") or 0),
+                    "total": int(entry.get("size_bytes") or 0) or None,
+                    "size_bytes": entry.get("size_bytes"),
+                    "library_file_id": entry.get("id"),
+                })
+                _dl_finish(user_id, dl_key, "already")
+                return _public_download(rec)
+        rec["status"] = "downloading"
         if source == "gutenberg":
             url, kind, fields = await _resolve_gutenberg(book_id)
         elif source == "archive":
             url, kind, fields = await _resolve_archive(book_id)
         else:
             url, kind, fields = await _resolve_openlibrary(book_id)
-        if fields["title"]:
-            _dl_start(payload.user_id, dl_key, fields["title"])
-        data = await _stream_book(payload.user_id, dl_key, url, kind)
+        rec.update({
+            "title": fields.get("title") or book_id,
+            "authors": fields.get("authors") or [],
+            "format": kind.upper(),
+        })
+        data = await _stream_book(user_id, dl_key, url, kind)
+        rec["status"] = "processing"
+        rec["received"] = len(data)
+        rec["total"] = len(data)
+        rec["size_bytes"] = len(data)
         from chiron.services.storage import file_library as _fl
 
         store = _fl.get_file_library_store()
@@ -797,6 +896,7 @@ async def books_download(
         filename = await _unique_filename(
             store, _slug_filename(fields["title"], book_id) + f".{kind}", suffix
         )
+        rec["filename"] = filename
         ref = {
             "source": source_label,
             "book_key": book_key,
@@ -814,11 +914,122 @@ async def books_download(
             "cover_url": str(fields.get("cover_url") or ""),
         }
         result = await _ingest(payload, data, filename, _KIND_MIME[kind], ref)
+        entry = result.get("entry") or {}
+        rec.update({
+            "filename": entry.get("filename") or filename,
+            "size_bytes": entry.get("size_bytes") or len(data),
+            "received": int(entry.get("size_bytes") or len(data)),
+            "total": int(entry.get("size_bytes") or len(data)),
+            "library_file_id": entry.get("id"),
+        })
+        _dl_finish(user_id, dl_key, "already" if result.get("already") else "done")
     except HTTPException as exc:
-        _dl_finish(payload.user_id, dl_key, "failed", str(exc.detail))
-        raise
-    except Exception as exc:  # noqa: BLE001 — surface as a failed download
-        _dl_finish(payload.user_id, dl_key, "failed", str(exc)[:160])
-        raise
-    _dl_finish(payload.user_id, dl_key, "done")
-    return result
+        _dl_finish(user_id, dl_key, "failed", str(exc.detail)[:240])
+    except Exception as exc:  # noqa: BLE001
+        _log.exception("Library book download failed for %s", book_key)
+        _dl_finish(user_id, dl_key, "failed", str(exc)[:240])
+    return _public_download(rec)
+
+
+async def start_book_download(
+    user_id: str, source: str, book_id: str, title: str = ""
+) -> dict[str, Any]:
+    source = (source or "").strip().lower()
+    book_id = (book_id or "").strip()
+    if source not in _SOURCE_LABELS:
+        raise HTTPException(status_code=422, detail="Sumber buku tidak dikenal")
+    if not book_id:
+        raise HTTPException(status_code=422, detail="ID buku kosong")
+    dl_key = f"book:{source}:{book_id}"
+    _prune_downloads(user_id)
+    task = _download_tasks.get((user_id, dl_key))
+    if task is not None and not task.done():
+        return _public_download(_dl_record(user_id, dl_key, source=source, book_id=book_id, title=title))
+    rec = _dl_record(user_id, dl_key, source=source, book_id=book_id, title=title, status="queued")
+    rec["status"] = "queued"
+    rec["error"] = ""
+    rec["finished_at"] = None
+    task = asyncio.create_task(_run_book_download(user_id, source, book_id))
+    _download_tasks[(user_id, dl_key)] = task
+
+    def _cleanup(done: asyncio.Task[dict[str, Any]]) -> None:
+        if _download_tasks.get((user_id, dl_key)) is done:
+            _download_tasks.pop((user_id, dl_key), None)
+
+    task.add_done_callback(_cleanup)
+    return _public_download(rec)
+
+
+async def book_download_status(
+    user_id: str,
+    *,
+    download_id: str = "",
+    source: str = "",
+    book_id: str = "",
+) -> dict[str, Any] | None:
+    _prune_downloads(user_id)
+    key = download_id.strip()
+    if not key and source and book_id:
+        key = f"book:{source.strip().lower()}:{book_id.strip()}"
+    rec = _downloads.get(user_id, {}).get(key) if key else None
+    if rec is not None:
+        return _public_download(rec)
+    if source and book_id:
+        source = source.strip().lower()
+        book_id = book_id.strip()
+        book_key = f"{source}:{book_id}"
+        index = await _book_index(user_id)
+        if book_key in index:
+            payload = TokenPayload(username="", role="user", user_id=user_id)
+            found = await _existing_result(payload, index[book_key])
+            if found is not None:
+                entry = found.get("entry") or {}
+                ref = found.get("ref") or {}
+                rec = _dl_record(user_id, key, source=source, book_id=book_id, status="already")
+                rec.update({
+                    "title": ref.get("title") or entry.get("filename") or book_id,
+                    "authors": ref.get("authors") or [],
+                    "format": str(entry.get("filename") or "").rsplit(".", 1)[-1].upper(),
+                    "filename": entry.get("filename") or "",
+                    "received": int(entry.get("size_bytes") or 0),
+                    "total": int(entry.get("size_bytes") or 0) or None,
+                    "size_bytes": entry.get("size_bytes"),
+                    "library_file_id": entry.get("id"),
+                })
+                _dl_finish(user_id, key, "already")
+                return _public_download(rec)
+    return None
+
+
+async def wait_book_download(
+    user_id: str, download_id: str, timeout: float = 100.0
+) -> dict[str, Any] | None:
+    task = _download_tasks.get((user_id, download_id))
+    if task is not None:
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        except TimeoutError:
+            pass
+    return await book_download_status(user_id, download_id=download_id)
+
+
+@router.post("/download", status_code=202)
+async def books_download(
+    body: BookBody, payload: TokenPayload = Depends(require_auth),
+) -> dict[str, Any]:
+    return await start_book_download(payload.user_id, body.source, body.book_id, body.title[:300])
+
+
+@router.get("/downloads/status")
+async def book_download_status_endpoint(
+    payload: TokenPayload = Depends(require_auth),
+    download_id: str = Query(""),
+    source: str = Query(""),
+    book_id: str = Query(""),
+) -> dict[str, Any]:
+    status = await book_download_status(
+        payload.user_id, download_id=download_id, source=source, book_id=book_id
+    )
+    if status is None:
+        raise HTTPException(status_code=404, detail="Unduhan tidak ditemukan")
+    return status

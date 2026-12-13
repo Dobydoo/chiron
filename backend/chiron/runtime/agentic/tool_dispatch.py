@@ -51,6 +51,44 @@ logger = logging.getLogger(__name__)
 
 
 MAX_PARALLEL_TOOL_CALLS = 15
+TOOL_RESULT_MODEL_MAX_CHARS = 24_000
+
+
+def compact_tool_result_text(tool_name: str, text: str, limit: int = TOOL_RESULT_MODEL_MAX_CHARS) -> str:
+    """Bound one tool result before it enters model context.
+
+    The marker is structured and explicit: an excerpt is evidence about the
+    excerpt only, never proof that the whole operation succeeded.
+    """
+    if len(text) <= limit:
+        return text
+    marker = json.dumps(
+        {
+            "truncated": True,
+            "tool": tool_name,
+            "original_chars": len(text),
+            "omitted_chars": 0,
+            "status": "unknown_from_excerpt",
+            "instruction": (
+                "Do not infer success or completeness from this excerpt; "
+                "use a narrower query or the owning app's status tool."
+            ),
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    # Reserve room for the marker and separators, then fill the omitted count.
+    excerpt_budget = max(0, limit - len(marker) - 80)
+    head_len = excerpt_budget * 2 // 3
+    tail_len = excerpt_budget - head_len
+    omitted = len(text) - head_len - tail_len
+    marker = marker.replace('"omitted_chars":0', f'"omitted_chars":{omitted}')
+    return (
+        f"[tool_result_truncated {marker}]\n"
+        f"{text[:head_len].rstrip()}\n"
+        f"...[middle omitted: {omitted} chars]...\n"
+        f"{text[-tail_len:].lstrip() if tail_len else ''}"
+    )
 
 
 PAUSE_LAST_TOOLS = frozenset({"ask_user", "workspace_export"})
@@ -907,7 +945,7 @@ async def _collect_outcome(
     for tool_index, ((tool_call_id, tool_name, _exec_args), result) in enumerate(
         zip(prepared, results, strict=False)
     ):
-        result_text = str(result["result_text"])
+        result_text = compact_tool_result_text(tool_name, str(result["result_text"]))
         tool_meta = per_tool_trace_meta[tool_index]
         tool_extra_meta = result.get("metadata") if isinstance(result, dict) else None
         public_result = result.get("public_result")

@@ -421,13 +421,34 @@ export function downloadOpenAlex(openalexId: string): Promise<OpenAlexIngestResu
 
 export interface OADownload {
   id: string
+  download_id?: string
+  source?: string
+  source_label?: string
+  book_id?: string
+  book_key?: string
   title: string
-
+  authors?: string[]
+  format?: string
+  filename?: string
   received: number
-
   total: number | null
-  status: 'downloading' | 'done' | 'failed'
+  size_bytes?: number | null
+  percent?: number | null
+  status: 'queued' | 'downloading' | 'processing' | 'done' | 'already' | 'failed'
   error?: string
+  library_file_id?: string | null
+  location?: string
+  downloader?: string
+}
+
+export type BookDownload = OADownload & {
+  download_id: string
+  source: string
+  book_id: string
+  authors: string[]
+  format: string
+  location: string
+  downloader: string
 }
 
 export async function getOpenAlexDownloads(): Promise<OADownload[]> {
@@ -487,11 +508,11 @@ export async function searchBooks(params: {
   return r.json()
 }
 
-export async function downloadBook(source: string, bookId: string): Promise<OpenAlexIngestResult> {
+export async function downloadBook(source: string, bookId: string, title = ''): Promise<BookDownload> {
   const r = await req('/api/chiron/books/download', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, book_id: bookId }),
+    body: JSON.stringify({ source, book_id: bookId, title }),
   })
   if (!r.ok) {
     const d = await r.json().catch(() => null) as { detail?: string } | null

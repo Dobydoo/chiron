@@ -23,6 +23,7 @@ silently takes a tool away. A loop that wants a narrower surface overrides
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 from pathlib import Path
@@ -1971,14 +1972,76 @@ class AgenticLoopPipeline:
             return
         marker = self._tool_result_snip_marker()
         snipped = False
-        for index, msg in enumerate(messages):
-            if msg.get("role") != "tool" or msg.get("content") == marker:
-                continue
-            msg["content"] = marker
+
+        def compact(index: int, limit: int) -> None:
+            nonlocal total, snipped
+            msg = messages[index]
+            content = msg.get("content")
+            if not isinstance(content, str) or len(content) <= limit:
+                return
+            tool_name = str(msg.get("name") or "tool")
+            if limit <= len(marker) + 240:
+                replacement = marker + "\n" + json.dumps(
+                    {
+                        "truncated": True,
+                        "tool": tool_name,
+                        "original_chars": len(content),
+                        "status": "unknown_from_excerpt",
+                        "instruction": "Use a narrower query or the owning app status tool; do not infer success.",
+                    },
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            else:
+                excerpt_budget = limit - len(marker) - 320
+                head_len = excerpt_budget * 2 // 3
+                tail_len = excerpt_budget - head_len
+                omitted = len(content) - head_len - tail_len
+                replacement = (
+                    marker
+                    + "\n"
+                    + json.dumps(
+                        {
+                            "truncated": True,
+                            "tool": tool_name,
+                            "original_chars": len(content),
+                            "omitted_chars": omitted,
+                            "status": "unknown_from_excerpt",
+                            "instruction": "Use a narrower query or the owning app status tool; do not infer success.",
+                        },
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    )
+                    + f"\n{content[:head_len].rstrip()}\n...[middle omitted: {omitted} chars]...\n"
+                    + (content[-tail_len:].lstrip() if tail_len else "")
+                )
+            if len(replacement) >= len(content):
+                return
+            msg["content"] = replacement
             snipped = True
             after = self._request_message_tokens(msg)
             total += after - counts[index]
             counts[index] = after
+
+        tool_indexes = [
+            index
+            for index, msg in enumerate(messages)
+            if msg.get("role") == "tool" and isinstance(msg.get("content"), str)
+        ]
+        # Largest results go first; small structured status results (for
+        # example a Library download receipt) survive while huge exec/RAG
+        # excerpts are compacted. Age breaks ties, oldest first.
+        for limit in (4_000, 1_200, 0):
+            candidates = sorted(
+                tool_indexes,
+                key=lambda index: (-counts[index], index),
+            )
+            for index in candidates:
+                if total <= budget:
+                    break
+                if limit and counts[index] <= 700:
+                    continue
+                compact(index, limit)
             if total <= budget:
                 break
         if total > budget:

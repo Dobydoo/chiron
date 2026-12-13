@@ -29,6 +29,8 @@ The model can never pick whose data to touch.
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from datetime import date, datetime, timedelta
 import time
 from typing import Any
@@ -48,7 +50,7 @@ EMAIL_SEARCH_MAX = 25
 EMAIL_BODY_MAX_CHARS = 12_000
 NOTE_LIST_MAX = 50
 NOTE_BODY_MAX_CHARS = 12_000
-BOOK_LIST_MAX = 20
+BOOK_LIST_MAX = 10
 CALENDAR_LIST_MAX = 100
 TASK_LIST_MAX = 100
 
@@ -1035,46 +1037,71 @@ class TaskBoardTool(BaseTool):
         return _fail(f"Aksi tugas tidak dikenal: {action!r}")
 
 
+def _clip_text(value: Any, limit: int) -> str:
+    text = " ".join(str(value or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def _book_row(item: dict[str, Any]) -> dict[str, Any]:
     book_key = str(item.get("book_key") or "")
     source, _, book_id = book_key.partition(":")
+    # Open Library search rows carry the work id in book_id, while the
+    # downloadable Library key carries the Internet Archive id. The agent
+    # must pass the latter back to the Library downloader.
+    if source in ("openlibrary", "archive") and book_id:
+        pass
+    elif item.get("book_id"):
+        book_id = str(item["book_id"])
     return {
         "source": source,
         "book_id": book_id,
-        "title": item.get("title", ""),
-        "authors": item.get("authors", []),
+        "title": _clip_text(item.get("title"), 180),
+        "authors": [_clip_text(a, 80) for a in (item.get("authors") or [])[:3]],
         "year": item.get("year"),
         "language": item.get("language", ""),
         "has_download": bool(item.get("has_download")),
-        "formats": item.get("formats", []),
+        "formats": list(item.get("formats") or [])[:3],
         "in_library": bool(item.get("in_library")),
         "source_label": item.get("source", ""),
     }
 
 
+def _structured_tool_result(payload: dict[str, Any], *, success: bool = True) -> ToolResult:
+    return ToolResult(
+        content=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        success=success,
+        metadata=payload,
+    )
+
+
 class FindBooksTool(BaseTool):
-    """Search public book catalogs and download into the Library."""
+    """Search catalogs; the Library downloader owns book downloads."""
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
             name="find_books",
             description=(
-                "Search for books the way the Find Books tab does: "
-                "Project Gutenberg and Open Library first, the "
-                "Internet Archive as a fallback when both find "
-                "nothing. action='search' takes a `query` (title, "
-                "author, or keywords) and an optional `lang` filter "
-                "('en' or 'id'). action='download' takes the "
-                "`source` and `book_id` from a search result and "
-                "saves the public book into the user's Library. Only "
-                "results with has_download=true can be downloaded."
+                "Search for books the way the Find Books tab does: Project "
+                "Gutenberg and Open Library first, Internet Archive as a "
+                "fallback. action='search' takes `query` and optional `lang` "
+                "('en' or 'id') and returns a compact structured list. "
+                "action='download' takes `source` and `book_id` from a search "
+                "result and starts the Library downloader on the server; the "
+                "agent never downloads book bytes itself and must not use exec, "
+                "curl, or a shell for books. action='status' takes "
+                "`download_id` (or source + book_id) and returns the Library "
+                "downloader's structured status. Only claim a book is saved "
+                "when status is 'done' or 'already'; if it is queued, "
+                "downloading, or processing, call status again or tell the user "
+                "progress is visible in Library. Only has_download=true rows "
+                "can be downloaded."
             ),
             parameters=[
                 ToolParameter(
                     name="action",
                     type="string",
                     description="What to do.",
-                    enum=["search", "download"],
+                    enum=["search", "download", "status"],
                 ),
                 ToolParameter(
                     name="query",
@@ -1092,20 +1119,26 @@ class FindBooksTool(BaseTool):
                 ToolParameter(
                     name="limit",
                     type="integer",
-                    description="search: maximum results to show (default 10, max 20).",
+                    description="search: maximum results to show (default 5, max 10).",
                     required=False,
                 ),
                 ToolParameter(
                     name="source",
                     type="string",
-                    description="download: the source from the search result.",
+                    description="download/status: the source from the search result.",
                     required=False,
                     enum=["gutenberg", "openlibrary", "archive"],
                 ),
                 ToolParameter(
                     name="book_id",
                     type="string",
-                    description="download: the book_id from the search result.",
+                    description="download/status: the book_id from the search result.",
+                    required=False,
+                ),
+                ToolParameter(
+                    name="download_id",
+                    type="string",
+                    description="status: download_id returned by action='download'.",
                     required=False,
                 ),
             ],
@@ -1121,8 +1154,13 @@ class FindBooksTool(BaseTool):
                 return await self._search(user_id, kwargs)
             if action == "download":
                 return await self._download(user_id, kwargs)
+            if action == "status":
+                return await self._status(user_id, kwargs)
         except Exception as exc:  # noqa: BLE001
-            return _fail(f"Pencarian buku gagal: {exc}")
+            return _structured_tool_result(
+                {"status": "failed", "error": _clip_text(exc, 240), "downloader": "library"},
+                success=False,
+            )
         return _fail(f"Aksi buku tidak dikenal: {action!r}")
 
     async def _search(self, user_id: str, kwargs: dict[str, Any]) -> ToolResult:
@@ -1139,7 +1177,7 @@ class FindBooksTool(BaseTool):
         lang = str(kwargs.get("lang") or "")
         if lang not in ("", "id", "en"):
             return _fail("Filter bahasa tidak dikenal (pakai 'en' atau 'id').")
-        limit = max(1, min(int(kwargs.get("limit") or 10), BOOK_LIST_MAX))
+        limit = max(1, min(int(kwargs.get("limit") or 5), BOOK_LIST_MAX))
         per_page = min(limit, 25)
         gut, ol = await asyncio.gather(
             _search_gutendex(query, lang, 1, per_page),
@@ -1157,118 +1195,53 @@ class FindBooksTool(BaseTool):
                 results, _total = await _search_archive(query, lang, 1, per_page)
             except Exception:
                 results = []
-        if not results:
-            return ToolResult(
-                content=(
-                    f"Tidak ada buku yang cocok dengan \"{query}\" di Project "
-                    "Gutenberg, Open Library, maupun Internet Archive."
-                )
-            )
         index = await _book_index(user_id)
         for item in results:
             item["in_library"] = item.get("book_key") in index
+
+        def rank(item: dict[str, Any]) -> tuple[int, int, int]:
+            title = re.sub(r"[^a-z0-9]+", " ", str(item.get("title") or "").lower()).strip()
+            wanted = re.sub(r"[^a-z0-9]+", " ", query.lower()).strip()
+            exact = 0 if title == wanted else 1 if wanted and wanted in title else 2
+            return (exact, 0 if item.get("has_download") else 1, 0 if item.get("in_library") else 1)
+
+        results.sort(key=rank)
         rows = [_book_row(item) for item in results[:limit]]
-        lines = []
-        for row in rows:
-            authors = ", ".join(row["authors"]) or "penulis tidak diketahui"
-            lines.append(
-                f"- \"{row['title']}\" — {authors}"
-                + (f" ({row['year']})" if row["year"] else "")
-                + f" [{row['source_label']}; source={row['source']}, book_id={row['book_id']}]"
-                + ("; bisa diunduh" if row["has_download"] else "; tidak ada salinan unduh publik")
-                + ("; sudah ada di Library" if row["in_library"] else "")
-            )
-        return ToolResult(
-            content=f"{len(rows)} buku untuk \"{query}\":\n" + "\n".join(lines),
-            metadata={"books": rows},
-        )
+        return _structured_tool_result({
+            "status": "ok",
+            "query": _clip_text(query, 180),
+            "returned": len(rows),
+            "truncated": len(results) > len(rows),
+            "results": rows,
+        })
 
     async def _download(self, user_id: str, kwargs: dict[str, Any]) -> ToolResult:
-        from fastapi import HTTPException
-
-        from chiron.api.routers.auth import TokenPayload
-        from chiron.api.routers.chiron_books import (
-            _KIND_MIME,
-            _book_index,
-            _dl_finish,
-            _dl_start,
-            _resolve_archive,
-            _resolve_gutenberg,
-            _resolve_openlibrary,
-            _stream_book,
-        )
-        from chiron.api.routers.chiron_openalex import (
-            _existing_result,
-            _ingest,
-            _slug_filename,
-            _unique_filename,
-        )
+        from chiron.api.routers.chiron_books import start_book_download, wait_book_download
 
         source = str(kwargs.get("source") or "").strip().lower()
         book_id = str(kwargs.get("book_id") or "").strip()
         if source not in ("gutenberg", "openlibrary", "archive") or not book_id:
             return _fail("Untuk mengunduh, sebutkan source dan book_id dari hasil pencarian.")
-        source_label = {
-            "gutenberg": "Project Gutenberg",
-            "openlibrary": "Open Library",
-            "archive": "Internet Archive",
-        }[source]
-        book_key = f"{source}:{book_id}"
-        payload = TokenPayload(username="", role="user", user_id=user_id)
-        index = await _book_index(user_id)
-        if book_key in index:
-            found = await _existing_result(payload, index[book_key])
-            if found is not None:
-                return ToolResult(
-                    content=f"Buku ini sudah ada di Library pengguna (\"{found.get('title') or book_id}\").",
-                    metadata={"book": found},
-                )
-        dl_key = f"book:{book_key}"
-        _dl_start(user_id, dl_key, book_id)
-        try:
-            if source == "gutenberg":
-                url, kind, fields = await _resolve_gutenberg(book_id)
-            elif source == "archive":
-                url, kind, fields = await _resolve_archive(book_id)
-            else:
-                url, kind, fields = await _resolve_openlibrary(book_id)
-            if fields["title"]:
-                _dl_start(user_id, dl_key, fields["title"])
-            data = await _stream_book(user_id, dl_key, url, kind)
-            from chiron.services.storage import file_library as _fl
+        started = await start_book_download(user_id, source, book_id)
+        status = await wait_book_download(user_id, started["download_id"], timeout=100.0)
+        payload = dict(status or started)
+        payload["agent_downloaded"] = False
+        return _structured_tool_result(payload, success=payload.get("status") != "failed")
 
-            store = _fl.get_file_library_store()
-            suffix = book_key.replace(":", "-")
-            filename = await _unique_filename(
-                store, _slug_filename(fields["title"], book_id) + f".{kind}", suffix
-            )
-            ref = {
-                "source": source_label,
-                "book_key": book_key,
-                "openalex_id": "",
-                "doi": "",
-                "title": fields["title"],
-                "authors": fields["authors"],
-                "year": fields["year"],
-                "venue": "",
-                "volume": "",
-                "issue": "",
-                "pages": "",
-                "note": False,
-                "publisher": fields["publisher"],
-            }
-            result = await _ingest(payload, data, filename, _KIND_MIME[kind], ref)
-        except HTTPException as exc:
-            _dl_finish(user_id, dl_key, "failed", str(exc.detail))
-            return _fail(f"Unduhan gagal: {exc.detail}")
-        except Exception as exc:  # noqa: BLE001
-            _dl_finish(user_id, dl_key, "failed", str(exc)[:160])
-            return _fail(f"Unduhan gagal: {exc}")
-        _dl_finish(user_id, dl_key, "done")
-        return ToolResult(
-            content=(
-                f"Buku \"{fields['title'] or book_id}\" dari {source_label} "
-                "sudah diunduh ke Library pengguna."
-            ),
-            metadata={"book": result},
+    async def _status(self, user_id: str, kwargs: dict[str, Any]) -> ToolResult:
+        from chiron.api.routers.chiron_books import book_download_status
+
+        status = await book_download_status(
+            user_id,
+            download_id=str(kwargs.get("download_id") or ""),
+            source=str(kwargs.get("source") or ""),
+            book_id=str(kwargs.get("book_id") or ""),
         )
+        if status is None:
+            return _structured_tool_result(
+                {"status": "not_found", "downloader": "library", "agent_downloaded": False},
+                success=False,
+            )
+        payload = dict(status)
+        payload["agent_downloaded"] = False
+        return _structured_tool_result(payload, success=payload.get("status") != "failed")

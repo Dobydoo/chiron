@@ -109,7 +109,7 @@ async def openalex_downloads(
 OPENALEX_BASE = "https://api.openalex.org"
 
 
-OPENALEX_MAILTO = os.environ.get("OPENALEX_MAILTO", "chiron@example.com")
+OPENALEX_MAILTO = "hello@1505s.com"
 _USER_AGENT = f"Chiron/0.1.0 (mailto:{OPENALEX_MAILTO})"
 _SELECT = (
     "id,doi,title,publication_year,authorships,primary_location,"
@@ -127,6 +127,14 @@ _PER_URL_READ_TIMEOUT = 30.0
 import ssl as _ssl
 
 _SSL_CONTEXT = _ssl.create_default_context()
+
+
+def _proxy_url() -> str | None:
+    for key in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        value = (os.environ.get(key) or "").strip()
+        if value:
+            return value
+    return None
 
 
 def _openalex_base() -> str:
@@ -155,6 +163,7 @@ async def _openalex_get(path: str, params: dict[str, Any]) -> dict[str, Any]:
         async with httpx.AsyncClient(
             timeout=_SEARCH_TIMEOUT, follow_redirects=True,
             verify=_SSL_CONTEXT, headers={"User-Agent": _USER_AGENT},
+            proxy=_proxy_url(), trust_env=False,
         ) as client:
             resp = await client.get(f"{_openalex_base()}{path}", params=q)
     except httpx.HTTPError as exc:
@@ -541,6 +550,7 @@ async def openalex_download(
                             read=_PER_URL_READ_TIMEOUT,
                         ),
                         follow_redirects=True, verify=_SSL_CONTEXT,
+                        proxy=_proxy_url(), trust_env=False,
                         headers={
                             "User-Agent": _USER_AGENT,
                             "Accept": "application/pdf, */*",

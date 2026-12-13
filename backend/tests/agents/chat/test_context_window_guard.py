@@ -50,7 +50,7 @@ def _exec_round(index: int, *, arguments_tokens: int, result_tokens: int) -> lis
 
 def _snipped(pipeline: AgenticLoopPipeline, messages: list[dict[str, Any]]) -> list[bool]:
     marker = pipeline._tool_result_snip_marker()
-    return [msg["content"] == marker for msg in messages if msg["role"] == "tool"]
+    return [str(msg["content"]).startswith(marker) for msg in messages if msg["role"] == "tool"]
 
 
 @pytest.mark.asyncio
@@ -132,3 +132,20 @@ async def test_guard_leaves_a_request_that_fits_alone(caplog) -> None:
 
     assert messages == before
     assert not caplog.records
+
+
+@pytest.mark.asyncio
+async def test_guard_compacts_huge_results_before_small_structured_status() -> None:
+    pipeline = _pipeline()
+    status = '{"status":"done","title":"Alice","location":"Library"}'
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "Download Alice."}]
+    messages.append({"role": "tool", "name": "find_books", "tool_call_id": "book", "content": status})
+    for index in range(3):
+        messages += _exec_round(index, arguments_tokens=200, result_tokens=2500)
+
+    await pipeline._guard_context_window(messages, StreamBus())
+
+    assert messages[1]["content"] == status
+    compacted = [msg["content"] for msg in messages if msg["role"] == "tool"][1:]
+    assert any("unknown_from_excerpt" in content for content in compacted)
+    assert pipeline._estimate_messages_tokens(messages) <= BUDGET

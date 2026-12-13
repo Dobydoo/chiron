@@ -201,24 +201,30 @@ export function LibraryApp() {
   const [dlOpen, setDlOpen] = useState(false)
   const [dlWatch, setDlWatch] = useState(false)
   const dlWrapRef = useRef<HTMLDivElement>(null)
+  const seenDownloadDoneRef = useRef<Set<string>>(new Set())
+  const refreshRef = useRef<() => Promise<void>>(async () => {})
+  const hasActiveDownload = downloads.some((d) => ['queued', 'downloading', 'processing'].includes(d.status))
   useEffect(() => {
-    if (!dlWatch) return
     let alive = true
-
-    const startedAt = Date.now()
-    let sawDownloading = false
     const tick = async () => {
       const list = await fetchDownloads()
       if (!alive) return
       setDownloads(list)
-      const active = list.some((d) => d.status === 'downloading')
-      if (active) sawDownloading = true
-      if (!active && (sawDownloading || Date.now() - startedAt > 30000)) setDlWatch(false)
+      const landed = list.filter((d) => ['done', 'already'].includes(d.status)
+        && !seenDownloadDoneRef.current.has(d.id))
+      if (landed.length > 0) {
+        landed.forEach((d) => seenDownloadDoneRef.current.add(d.id))
+        window.dispatchEvent(new CustomEvent('chiron-library-changed'))
+        await refreshRef.current()
+      }
+      if (!list.some((d) => ['queued', 'downloading', 'processing'].includes(d.status))) {
+        setDlWatch(false)
+      }
     }
     void tick()
-    const iv = setInterval(() => { void tick() }, 800)
+    const iv = setInterval(() => { void tick() }, dlWatch || hasActiveDownload ? 800 : 5000)
     return () => { alive = false; clearInterval(iv) }
-  }, [dlWatch, fetchDownloads])
+  }, [dlWatch, hasActiveDownload, fetchDownloads])
   useEffect(() => {
     if (!dlOpen) return
     const onDoc = (e: MouseEvent) => {
@@ -227,7 +233,7 @@ export function LibraryApp() {
     document.addEventListener('mousedown', onDoc)
     return () => document.removeEventListener('mousedown', onDoc)
   }, [dlOpen])
-  const dlActive = downloads.filter((d) => d.status === 'downloading').length
+  const dlActive = downloads.filter((d) => ['queued', 'downloading', 'processing'].includes(d.status)).length
   const [refs, setRefs] = useState<Record<string, RefMeta>>(() => libraryCache?.refs ?? {})
   const [citeMeta, setCiteMeta] = useState<CitationMeta | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -285,6 +291,7 @@ export function LibraryApp() {
     setLoading(false)
   }, [])
 
+  refreshRef.current = refresh
   useEffect(() => { void refresh() }, [refresh])
 
   const visible = entries.filter((e) => {
@@ -549,6 +556,51 @@ export function LibraryApp() {
     </span>
   ) : null
 
+  const visibleDownloads = downloads.filter((d) => {
+    if (!['queued', 'downloading', 'processing', 'failed', 'done', 'already'].includes(d.status)) return false
+    if (['done', 'already'].includes(d.status) && d.library_file_id
+      && entries.some((e) => e.id === d.library_file_id)) return false
+    if (folder !== '__all' && folder !== '__none') return false
+    if (q && !d.title.toLowerCase().includes(q.toLowerCase())) return false
+    return true
+  })
+  const downloadPct = (d: OADownload): number => {
+    if (['done', 'already'].includes(d.status)) return 100
+    if (typeof d.percent === 'number') return Math.min(100, Math.max(0, d.percent))
+    if (d.total && d.total > 0) return Math.min(100, Math.round((d.received / d.total) * 100))
+    return 0
+  }
+  const downloadStatusText = (d: OADownload) => {
+    const pct = downloadPct(d)
+    if (d.status === 'failed') return d.error || t('dl.failed')
+    if (d.status === 'queued') return t('dl.queued')
+    if (d.status === 'processing') return `${t('dl.processing')} · ${fmtSize(d.received)} · ${pct}%`
+    if (d.status === 'done') return `${t('dl.done')} · ${fmtSize(d.size_bytes ?? d.received)} · 100%`
+    if (d.status === 'already') return `${t('dl.already')} · ${fmtSize(d.size_bytes ?? d.received)} · 100%`
+    return `${t('dl.downloading')} ${fmtSize(d.received)}${d.total ? ` ${t('dl.of')} ${fmtSize(d.total)} · ${pct}%` : ''}`
+  }
+  const downloadBar = (d: OADownload) => (
+    <span className={`lib-upload-bar${d.status === 'failed' ? ' error' : ''}`} role="progressbar"
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadPct(d)} aria-label={d.title}>
+      <span className="lib-upload-bar-fill" style={{ width: `${downloadPct(d)}%` }} />
+    </span>
+  )
+  const retryDownload = async (d: OADownload) => {
+    if (!d.source || !d.book_id) return
+    setDlWatch(true)
+    try {
+      await downloadBook(d.source, d.book_id, d.title)
+      setDownloads(await fetchDownloads())
+    } catch (ex) {
+      toast({ kind: 'error', body: ex instanceof Error ? ex.message : t('bk.fail') })
+    }
+  }
+  const downloadActions = (d: OADownload) => d.status === 'failed' && d.source && d.book_id ? (
+    <span className="lib-upload-actions">
+      <button type="button" className="btn-ghost small" onClick={() => void retryDownload(d)}>{t('common.retry')}</button>
+    </span>
+  ) : null
+
   return (
     <div className="lib-root" style={{ display: 'flex', height: '100%', minHeight: 0 }}>
       <aside className="lib-rail">
@@ -590,18 +642,16 @@ export function LibraryApp() {
                 <div className="lib-dl-panel-title">{t('dl.title')}</div>
                 {downloads.length === 0 && <p className="lib-dl-empty">{t('dl.empty')}</p>}
                 {downloads.map((d) => {
-                  const pct = d.total && d.total > 0 ? Math.min(100, Math.round((d.received / d.total) * 100)) : null
+                  const pct = d.total && d.total > 0 ? Math.min(100, Math.round((d.received / d.total) * 100)) : d.percent ?? null
                   return (
                     <div key={d.id} className="lib-dl-item">
                       <div className="lib-dl-item-title">{d.title}</div>
-                      <div className={`lib-dl-bar${pct === null && d.status === 'downloading' ? ' indet' : ''}`}>
-                        <div className="lib-dl-bar-fill" style={{ width: d.status === 'done' ? '100%' : pct !== null ? `${pct}%` : '40%' }} />
+                      <div className={`lib-dl-bar${pct === null && ['queued', 'downloading', 'processing'].includes(d.status) ? ' indet' : ''}`}>
+                        <div className="lib-dl-bar-fill" style={{ width: ['done', 'already'].includes(d.status) ? '100%' : pct !== null ? `${pct}%` : '40%' }} />
                       </div>
                       <div className="lib-dl-item-status">
-                        {d.status === 'downloading' && (
-                          <>{t('dl.downloading')} {fmtSize(d.received)}{d.total ? ` ${t('dl.of')} ${fmtSize(d.total)}${pct !== null ? ` · ${pct}%` : ''}` : ''}</>
-                        )}
-                        {d.status === 'done' && <span className="ok">{t('dl.done')} · {fmtSize(d.received)}</span>}
+                        {['queued', 'downloading', 'processing'].includes(d.status) && <>{downloadStatusText(d)}</>}
+                        {['done', 'already'].includes(d.status) && <span className="ok">{downloadStatusText(d)}</span>}
                         {d.status === 'failed' && <span className="bad">{t('dl.failed')}{d.error ? ` · ${d.error}` : ''}</span>}
                       </div>
                     </div>
@@ -675,12 +725,26 @@ export function LibraryApp() {
         )}
         {view === 'grid' && (
           <div className="lib-table-scroll">
-            {visible.length === 0 && uploads.length === 0 ? (
+            {visible.length === 0 && uploads.length === 0 && visibleDownloads.length === 0 ? (
               <p style={{ color: 'var(--muted)', fontSize: 13.5, padding: '14px' }}>
                 {loading ? t('common.loading') : t('library.empty')}
               </p>
             ) : (
               <div className="lib-grid">
+                {visibleDownloads.map((d) => (
+                  <div key={d.id} className={`lib-card lib-upload-card${d.status === 'failed' ? ' error' : ''}`} aria-busy={!['done', 'already', 'failed'].includes(d.status)}>
+                    <span className="lib-cover lib-cover-lg lib-upload-skeleton" aria-hidden="true">
+                      <span className="lib-upload-skel-line wide" />
+                      <span className="lib-upload-skel-line" />
+                      <span className="lib-upload-skel-line short" />
+                    </span>
+                    <span className="lib-card-title">{d.title}</span>
+                    {d.authors && d.authors.length > 0 && <span className="lib-card-author">{d.authors.join(', ')}</span>}
+                    {downloadBar(d)}
+                    <span className="lib-upload-status">{downloadStatusText(d)}</span>
+                    {downloadActions(d)}
+                  </div>
+                ))}
                 {uploads.map((u) => (
                   <div key={u.id} className={`lib-card lib-upload-card${u.status === 'error' ? ' error' : ''}`} aria-busy={u.status !== 'error'}>
                     <span className="lib-cover lib-cover-lg lib-upload-skeleton" aria-hidden="true">
@@ -772,11 +836,32 @@ export function LibraryApp() {
               ))}
               <span>{t('library.colActions')}</span>
             </div>
-            {visible.length === 0 && uploads.length === 0 && (
+            {visible.length === 0 && uploads.length === 0 && visibleDownloads.length === 0 && (
               <p style={{ color: 'var(--muted)', fontSize: 13.5, padding: '14px' }}>
                 {loading ? t('common.loading') : t('library.empty')}
               </p>
             )}
+            {visibleDownloads.map((d) => (
+              <div key={d.id} className={`lib-trow lib-upload-row${d.status === 'failed' ? ' error' : ''}`} aria-busy={!['done', 'already', 'failed'].includes(d.status)}>
+                {selectMode && <span className="lib-tcell" />}
+                <span className="lib-tcell lib-title-cell">
+                  <span className="lib-cover lib-cover-sm lib-upload-skeleton" aria-hidden="true">
+                    <span className="lib-upload-skel-line wide" />
+                    <span className="lib-upload-skel-line short" />
+                  </span>
+                  <span className="lib-title-text lib-upload-title">
+                    <span className="lib-title-name">{d.title}</span>
+                    {downloadBar(d)}
+                  </span>
+                </span>
+                <span className="lib-tcell dim"><span className="lib-ellipsis">{d.authors?.join(', ') || '—'}</span></span>
+                <span className="lib-tcell"><span className="lib-kind-chip">{d.format || 'BOOK'}</span></span>
+                <span className="lib-tcell dim">{t('library.noFolder')}</span>
+                <span className="lib-tcell dim">{downloadStatusText(d)}</span>
+                <span className="lib-tcell dim">{fmtSize(d.size_bytes ?? d.total ?? d.received)}</span>
+                <span className="lib-tcell lib-row-actions">{downloadActions(d)}</span>
+              </div>
+            ))}
             {uploads.map((u) => (
               <div key={u.id} className={`lib-trow lib-upload-row${u.status === 'error' ? ' error' : ''}`} aria-busy={u.status !== 'error'}>
                 {selectMode && <span className="lib-tcell" />}
@@ -1320,13 +1405,19 @@ function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
     setActing(b.book_key)
     onDownloadStart()
     try {
-      const res = await downloadBook(src, dlId)
-      setResults((prev) => prev.map((x) => (x.book_key === b.book_key
-        ? { ...x, in_library: true, library_file_id: res.entry.id }
-        : x)))
-      toast({ kind: 'success', body: res.already ? t('bk.alreadyOk') : t('bk.downloadedOk') })
-      window.dispatchEvent(new CustomEvent('chiron-library-changed'))
-      onChanged()
+      const res = await downloadBook(src, dlId, b.title)
+      if (['done', 'already'].includes(res.status) && res.library_file_id) {
+        setResults((prev) => prev.map((x) => (x.book_key === b.book_key
+          ? { ...x, in_library: true, library_file_id: res.library_file_id ?? null }
+          : x)))
+        toast({ kind: 'success', body: res.status === 'already' ? t('bk.alreadyOk') : t('bk.downloadedOk') })
+        window.dispatchEvent(new CustomEvent('chiron-library-changed'))
+        onChanged()
+      } else if (res.status === 'failed') {
+        toast({ kind: 'error', body: res.error || t('bk.fail') })
+      } else {
+        toast({ kind: 'success', body: t('bk.downloadStarted') })
+      }
     } catch (ex) {
       toast({ kind: 'error', body: ex instanceof Error ? ex.message : t('bk.fail') })
     } finally { setActing(null) }
