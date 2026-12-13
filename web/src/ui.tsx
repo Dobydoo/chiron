@@ -200,10 +200,11 @@ export function useUiPrefs(user?: string): [UiPrefs, (p: UiPrefs) => void] {
   return [prefs, set]
 }
 
-export function Dialog({ title, children, confirmLabel, cancelLabel, danger, busy, wide, onConfirm, onCancel }: {
+export function Dialog({ title, children, confirmLabel, cancelLabel, danger, busy, wide, hideCancel, onConfirm, onCancel }: {
   title: string
 
   wide?: boolean
+  hideCancel?: boolean
   children: ReactNode
   confirmLabel?: string
   cancelLabel?: string
@@ -227,7 +228,7 @@ export function Dialog({ title, children, confirmLabel, cancelLabel, danger, bus
         <h3 className="dialog-title">{title}</h3>
         <div className="dialog-body">{children}</div>
         <div className="dialog-actions">
-          <button type="button" className="btn-ghost" onClick={onCancel} disabled={busy}>{cancel}</button>
+          {!hideCancel && <button type="button" className="btn-ghost" onClick={onCancel} disabled={busy}>{cancel}</button>}
           <button type="button" className={danger ? 'btn-danger' : 'btn-primary'} style={{ width: 'auto', padding: '0 18px' }}
             onClick={onConfirm} disabled={busy}>
             {busy ? t('common.processing') : confirm}

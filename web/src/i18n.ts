@@ -711,6 +711,7 @@ const STRINGS_B = {
   'update.done': S('Update selesai. Muat ulang halaman bila tampilan belum berubah.', 'Update finished. Reload the page if nothing changed yet.'),
   'update.checkFail': S('Gagal memeriksa pembaruan.', 'Update check failed.'),
   'update.fail': S('Update gagal.', 'Update failed.'),
+  'update.adminOnly': S('Hanya admin yang bisa memeriksa dan menjalankan pembaruan.', 'Only an admin can check for and run updates.'),
   'update.backupFail': S('Backup gagal.', 'Backup failed.'),
 
   'telemetry.title': S('Telemetri anonim', 'Anonymous telemetry'),

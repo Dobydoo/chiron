@@ -569,8 +569,17 @@ textarea, select { background: var(--surface); }
 .conv-act.danger:hover { background: var(--surface2); color: var(--danger); }
 .side-foot {
   border-top: 1px solid var(--border); padding-top: 10px;
-  display: flex; align-items: center; gap: 8px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
 }
+.side-version {
+  align-self: center; border: none; background: none; cursor: pointer;
+  padding: 2px 8px; border-radius: 999px; font: inherit;
+  font-size: calc(var(--font-base) * 0.7931); letter-spacing: 0.02em; color: var(--muted);
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+.side-version:hover, .side-version:focus-visible { color: var(--ink); background: var(--surface2); }
+.side-version:active { transform: scale(0.97); }
+.sidebar.rail .side-version { display: none; }
 .side-foot > * { flex: 1 1 auto; min-width: 0; }
 
 .dd-trigger-custom {
@@ -685,9 +694,17 @@ textarea, select { background: var(--surface); }
 .canvas-min-hint { margin: 0; font-size: calc(var(--font-base) * 0.86207); line-height: 1.6; max-width: 400px; }
 
 .canvas-version {
-  position: absolute; left: 0; right: 0; bottom: 14px; text-align: center;
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  border: none; background: none; cursor: pointer; font: inherit;
+  padding: 4px 10px; border-radius: 999px; white-space: nowrap;
   font-size: calc(var(--font-base) * 0.82759); letter-spacing: 0.02em; color: var(--muted);
-  pointer-events: none; animation: fadeIn 0.25s ease;
+  animation: fadeIn 0.25s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.canvas-version:hover, .canvas-version:focus-visible { color: var(--ink); background: var(--surface2); }
+@media (prefers-reduced-motion: reduce) {
+  .side-version, .canvas-version { transition: none; animation: none; }
+  .side-version:active { transform: none; }
 }
 .win {
   position: absolute;

@@ -21,6 +21,7 @@ import chironIcon from './assets/chiron-icon.png'
 import { useLogoVariant } from './logoAssets'
 import { APP_NAME, APP_VERSION_LABEL } from './version'
 import { Tour } from './tour'
+import { UpdateDialog } from './update'
 
 export interface ShellApi {
   openApp: (appId: string, arg?: string, label?: string) => void
@@ -643,12 +644,9 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
   const [convs, setConvs] = useState<SessionSummary[]>([])
   const [activeConv, setActiveConv] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<SessionSummary | null>(null)
+  const [updateOpen, setUpdateOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
 
-  const [selectMode, setSelectMode] = useState(false)
-  const [selectedConvs, setSelectedConvs] = useState<string[]>([])
-  const [confirmBulk, setConfirmBulk] = useState(false)
-  const [bulkBusy, setBulkBusy] = useState(false)
   const [theme, setTheme] = useTheme()
 
   const [myDisplayName, setMyDisplayName] = useState('')
@@ -1004,47 +1002,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     }
   }, [confirmDelete, deleteBusy, activeConv, loadConvs])
 
-  const exitSelectMode = useCallback(() => {
-    setSelectMode(false)
-    setSelectedConvs([])
-  }, [])
-
-  useEffect(() => {
-    if (sidebarMode === 'rail' && selectMode) exitSelectMode()
-  }, [sidebarMode, selectMode, exitSelectMode])
-
-  const toggleConvSelection = useCallback((id: string) => {
-    setSelectedConvs((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }, [])
-
-  const doBulkDelete = useCallback(async () => {
-    if (bulkBusy || selectedConvs.length === 0) return
-    setBulkBusy(true)
-    const ids = [...selectedConvs]
-    let deleted = 0
-    let activeWasDeleted = false
-    for (const id of ids) {
-      try {
-        await deleteSession(id)
-        deleted += 1
-        if (id === activeConv) activeWasDeleted = true
-      } catch {  }
-    }
-    setBulkBusy(false)
-    setConfirmBulk(false)
-    exitSelectMode()
-    if (deleted > 0) {
-
-      window.dispatchEvent(new CustomEvent('chiron-sessions-refresh'))
-      if (activeWasDeleted) {
-        setActiveConv(null)
-        window.dispatchEvent(new CustomEvent('chiron-new-chat'))
-      }
-      toast({ kind: 'success', body: t('shell.bulkDeleted', { count: deleted }) })
-    }
-    await loadConvs()
-  }, [bulkBusy, selectedConvs, activeConv, loadConvs, exitSelectMode, t])
-
   const minimize = useCallback((id: number) => setWins((ws) => ws.map((w) => (w.id === id ? { ...w, minimized: true } : w))), [])
 
   const [animating, setAnimating] = useState<number[]>([])
@@ -1196,17 +1153,6 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
     .filter((s) => sessionArchived(s))
     .sort((a, b) => tsOf(b) - tsOf(a))
 
-  const allConvsChecked = visibleConvs.length > 0 && visibleConvs.every((s) => selectedConvs.includes(s.id))
-  const someConvsChecked = !allConvsChecked && visibleConvs.some((s) => selectedConvs.includes(s.id))
-  const toggleAllConvs = () => {
-    if (allConvsChecked) {
-      const ids = new Set(visibleConvs.map((s) => s.id))
-      setSelectedConvs((prev) => prev.filter((id) => !ids.has(id)))
-    } else {
-      setSelectedConvs((prev) => [...new Set([...prev, ...visibleConvs.map((s) => s.id)])])
-    }
-  }
-
   return (
     <ShellCtx.Provider value={{ openApp }}>
       <AppGate />
@@ -1313,93 +1259,15 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
                 window.dispatchEvent(new CustomEvent('chiron-calendar-goto', { detail: key }))
                 openApp('calendar')
               }} />
-              {visibleConvs.length > 0 && (
-                <div className="nav-group conv-group">
-                  <div className="conv-clip">
-                  <div className="conv-head">
-                    <p className="nav-group-title">{t('shell.conversations')}</p>
-                    {selectMode ? (
-                      <span className="conv-select-all">
-                        <button type="button" className={`conv-check head${allConvsChecked ? ' on' : ''}${someConvsChecked ? ' some' : ''}`}
-                          role="checkbox" aria-checked={allConvsChecked ? true : someConvsChecked ? 'mixed' : false}
-                          aria-label={allConvsChecked ? t('shell.deselectAll') : t('shell.selectAll')}
-                          onClick={toggleAllConvs}>
-                          {allConvsChecked && <Icon name="check" size={12} />}
-                          {someConvsChecked && <Icon name="minus" size={12} />}
-                        </button>
-                        <button type="button" className="conv-head-btn" onClick={toggleAllConvs}>
-                          {allConvsChecked ? t('shell.deselectAll') : t('shell.selectAll')}
-                        </button>
-                      </span>
-                    ) : (
-                      <button type="button" className="conv-head-btn" onClick={() => setSelectMode(true)}>
-                        {t('shell.select')}
-                      </button>
-                    )}
-                  </div>
-                  <div className={`conv-items${ui.chatListLimit > 0 ? ' limited' : ''}`}
-                    style={ui.chatListLimit > 0 ? ({ '--conv-limit': ui.chatListLimit } as React.CSSProperties) : undefined}>
-                  {visibleConvs.map((s) => {
-                    const pinned = sessionPinned(s)
-                    const checked = selectMode && selectedConvs.includes(s.id)
-                    return (
-                      <div key={s.id} className={`conv-item${activeConv === s.id ? ' active' : ''}${checked ? ' checked' : ''}${selectMode ? ' selecting' : ''}`}
-                        onClick={selectMode ? () => toggleConvSelection(s.id) : undefined}
-                        role={selectMode ? 'checkbox' : undefined} aria-checked={selectMode ? checked : undefined}>
-                        {selectMode && (
-                          <span className={`conv-check${checked ? ' on' : ''}`} aria-hidden="true">
-                            {checked && <Icon name="check" size={12} />}
-                          </span>
-                        )}
-                        <button className="conv-main" tabIndex={selectMode ? -1 : undefined}
-                          onClick={() => { if (!selectMode) void openConversation(s) }} title={s.title ?? t('shell.conversation')}>
-                          {pinned && <Icon name="pin" size={12} style={{ color: 'var(--accent)' }} />}
-                          <span className="conv-title">{s.title?.trim() || t('shell.conversation')}</span>
-                          <span className="conv-time">{relTime(s.updated_at, lang)}</span>
-                        </button>
-                        {!selectMode && (
-                        <span className="conv-actions">
-                          <button type="button" className="conv-act" aria-label={pinned ? t('shell.unpin') : t('shell.pinChat')}
-                            title={pinned ? t('shell.unpin') : t('shell.pin')}
-                            onClick={(e) => { e.stopPropagation(); void togglePinConv(s) }}>
-                            <Icon name={pinned ? 'pin-off' : 'pin'} size={13} />
-                          </button>
-                          <button type="button" className="conv-act" aria-label={t('shell.archiveChat')} title={t('shell.archive')}
-                            onClick={(e) => { e.stopPropagation(); void archiveConv(s) }}>
-                            <Icon name="archive" size={13} />
-                          </button>
-                          <button type="button" className="conv-act danger" aria-label={t('shell.deleteChat')} title={t('common.delete')}
-                            onClick={(e) => { e.stopPropagation(); setConfirmDelete(s) }}>
-                            <Icon name="trash-2" size={13} />
-                          </button>
-                        </span>
-                        )}
-                      </div>
-                    )
-                  })}
-                  </div>
-                  {selectMode && (
-                    <div className="conv-bulkbar">
-                      <span className="conv-bulk-count">{t('shell.selectedCount', { count: selectedConvs.length })}</span>
-                      <span className="conv-bulk-actions">
-                        <button type="button" className="conv-bulk-del" disabled={selectedConvs.length === 0 || bulkBusy}
-                          onClick={() => setConfirmBulk(true)}>
-                          <Icon name="trash-2" size={13} /> {t('shell.deleteSelected', { count: selectedConvs.length })}
-                        </button>
-                        <button type="button" className="conv-bulk-cancel" onClick={exitSelectMode}>
-                          {t('common.cancel')}
-                        </button>
-                      </span>
-                    </div>
-                  )}
-                  </div>
-                </div>
-              )}
             </nav>
             <div className="side-foot">
               <button className="new-chat-btn" onClick={newChat} title={t('shell.newChat')}>
                 <Icon name="square-pen" size={16} />
                 {t('shell.newChat')}
+              </button>
+              <button type="button" className="side-version" onClick={() => setUpdateOpen(true)}
+                title={t('update.check')} aria-label={`${APP_VERSION_LABEL}. ${t('update.check')}`}>
+                {APP_VERSION_LABEL}
               </button>
             </div>
             <div className="side-resize" onPointerDown={onSidebarResizeDown} aria-hidden="true" />
@@ -1465,7 +1333,10 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
                 </div>
               )}
               {(wins.length === 0 || allMinimized) && (
-                <div className="canvas-version">{APP_VERSION_LABEL}</div>
+                <button type="button" className="canvas-version" onClick={() => setUpdateOpen(true)}
+                  title={t('update.check')} aria-label={`${APP_VERSION_LABEL}. ${t('update.check')}`}>
+                  {APP_VERSION_LABEL}
+                </button>
               )}
             </div>
           </div>
@@ -1530,14 +1401,7 @@ export function Shell({ username, isAdmin, onLogout }: { username: string; isAdm
             {t('shell.deleteBodyA')}<b>{confirmDelete.title?.trim() || t('shell.conversation')}</b>{t('shell.deleteBodyB')}
           </Dialog>
         )}
-        {confirmBulk && (
-          <Dialog title={t('shell.bulkDeleteTitle')} danger busy={bulkBusy}
-            confirmLabel={t('common.delete')} cancelLabel={t('common.cancel')}
-            onConfirm={() => void doBulkDelete()}
-            onCancel={() => setConfirmBulk(false)}>
-            {t('shell.bulkDeleteBody', { count: selectedConvs.length })}
-          </Dialog>
-        )}
+        {updateOpen && <UpdateDialog isAdmin={isAdmin} onClose={() => setUpdateOpen(false)} />}
       </div>
     </ShellCtx.Provider>
   )
