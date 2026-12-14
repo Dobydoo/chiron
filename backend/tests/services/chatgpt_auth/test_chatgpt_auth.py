@@ -123,6 +123,7 @@ class FakeOpenAI:
         self.models_status = 200
         self.models_payload: Any = {"data": [{"id": "gpt-5"}, {"id": "gpt-5-mini"}]}
         self.refresh_status = 200
+        self.exchange_status = 200
         self.refresh_counter = 0
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -148,6 +149,8 @@ class FakeOpenAI:
                         "scope": self.scope,
                     },
                 )
+            if self.exchange_status != 200:
+                return httpx.Response(self.exchange_status, json={"error": "invalid_grant"})
             return httpx.Response(
                 200,
                 json={
@@ -603,3 +606,24 @@ async def test_loopback_listener_receives_callback(tmp_path: Path) -> None:
     status = await _wait_terminal(service)
     assert status["operation_state"] == "completed"
     assert status["connected"] is True
+
+
+@pytest.mark.asyncio
+async def test_invalid_grant_retains_issued_client_id_for_fresh_authorization(tmp_path: Path) -> None:
+    fake = FakeOpenAI()
+    fake.exchange_status = 400
+    service, store, _catalog_service = _service(tmp_path, fake)
+
+    status = await _login(service, fake)
+
+    assert status["operation_state"] == "failed"
+    assert status["error_code"] == "token_exchange_invalid_grant"
+    assert "invalid_grant" in status["error_message"]
+    assert store.retained_client_id() == ISSUED_CLIENT_ID
+
+    fake.exchange_status = 200
+    start = await service.start_login()
+    params = dict(parse_qsl(urlsplit(start["authorize_url"]).query))
+    assert params["client_id"] == ISSUED_CLIENT_ID
+    assert "agent_name_hint" not in params
+    await service.cancel_login()

@@ -13,6 +13,8 @@ import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass
 import json
+import logging
+import re
 import secrets
 import time
 from typing import Any
@@ -38,6 +40,8 @@ from .constants import (
     CHATGPT_TOKEN_URL,
 )
 from .contracts import ChatGPTAuthError, api_error_from_payload
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "ChatGPTOAuthClient",
@@ -366,7 +370,34 @@ class ChatGPTOAuthClient:
                 rejection = response.json()
             except ValueError:
                 rejection = None
-            error_name = rejection.get("error") if isinstance(rejection, dict) else None
+            raw_error = rejection.get("error") if isinstance(rejection, dict) else None
+            error_name = (
+                raw_error
+                if isinstance(raw_error, str)
+                and re.fullmatch(r"[a-z0-9_.-]{1,80}", raw_error)
+                else None
+            )
+            logger.warning(
+                "ChatGPT token request rejected: status=%s error=%s",
+                response.status_code,
+                error_name or "unknown",
+            )
+            if not refresh and error_name == "invalid_grant":
+                raise ChatGPTAuthError(
+                    "token_exchange_invalid_grant",
+                    "OpenAI rejected the authorization code (invalid_grant). "
+                    "That callback address cannot be reused. Your ChatGPT "
+                    "registration was saved, so start sign-in again and paste "
+                    "the new callback address.",
+                    502,
+                )
+            if not refresh and error_name:
+                raise ChatGPTAuthError(
+                    f"token_exchange_{error_name}",
+                    f"OpenAI rejected the ChatGPT sign-in exchange ({error_name}). "
+                    "Start sign-in again and paste the new callback address.",
+                    502,
+                )
             if (
                 refresh
                 and response.status_code in {400, 401}

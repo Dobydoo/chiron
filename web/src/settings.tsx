@@ -907,7 +907,16 @@ function ChatGPTPanel() {
   }
 
   const start = () => act('start', async () => {
+    setCallbackUrl('')
     const started = await post('/api/settings/providers/chatgpt/oauth/start') as ChatGPTStatus & { authorize_url?: string }
+    setStatus((prev) => ({
+      connection: 'authorizing', connected: false, operation_state: 'waiting',
+      authorize_url: started.authorize_url ?? null, email: null, plan: null,
+      plan_usage_enabled: false, models: [], active_model: null,
+      error_code: null, error_message: null,
+      ...(prev?.connected ? { connected: true, email: prev.email, plan: prev.plan, plan_usage_enabled: prev.plan_usage_enabled, models: prev.models, active_model: prev.active_model } : {}),
+    }))
+    setPolling(true)
     if (started.authorize_url) window.open(started.authorize_url, '_blank', 'noopener')
     await load()
   })
@@ -925,7 +934,9 @@ function ChatGPTPanel() {
       ? t('settings.chatgpt.eligibleError')
       : status.error_code === 'subscription_sharing_usage_limit_exceeded'
         ? t('settings.chatgpt.limitError')
-        : status.error_message
+        : status.error_code === 'token_exchange_invalid_grant'
+          ? t('settings.chatgpt.invalidGrant')
+          : status.error_message
     : null
 
   return (
@@ -986,6 +997,7 @@ function ChatGPTPanel() {
         {!status?.connected && !authorizing && (
           <>
             <p className="desc">{t('settings.chatgpt.notConnected')}</p>
+            {status?.error_code && <p className="desc">{t('settings.chatgpt.restartHint')}</p>}
             <button type="button" className="btn-primary" disabled={busy !== ''} data-oai-siwc-button
               style={{ width: 'auto', padding: '0 22px' }} onClick={() => void start()}>
               {busy === 'start' ? t('settings.chatgpt.starting') : t('settings.chatgpt.continue')}
@@ -1002,7 +1014,7 @@ function ChatGPTPanel() {
                 </a>
               )}
               <button type="button" className="btn-ghost small" disabled={busy !== ''}
-                onClick={() => act('cancel', async () => applyStatus(await post('/api/settings/providers/chatgpt/oauth/cancel')))}>
+                onClick={() => act('cancel', async () => { setCallbackUrl(''); applyStatus(await post('/api/settings/providers/chatgpt/oauth/cancel')) })}>
                 {t('settings.chatgpt.cancel')}
               </button>
             </div>

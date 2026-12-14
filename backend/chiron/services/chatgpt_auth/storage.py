@@ -207,6 +207,26 @@ class ChatGPTCredentialStore:
                 return client_id
             return None
 
+    def retain_client_id(self, client_id: str) -> None:
+        """Persist the issued registration before code exchange.
+
+        OpenAI's invalid_grant recovery is a fresh authorization with
+        the issued client_id retained from the failed attempt, so it
+        must survive an exchange that never commits credentials.
+        """
+        if not client_id or client_id == "dynamic_agent_client" or len(client_id) > 256:
+            raise ChatGPTAuthError(
+                "registration_incomplete",
+                "ChatGPT registration did not return an issued client ID.",
+                502,
+            )
+        with self._locked():
+            state = self._read_state_unlocked()
+            _atomic_write_json(
+                self.state_path,
+                {**state, "schema_version": _SCHEMA_VERSION, "client_id": client_id},
+            )
+
     def mark_authentication_rejected(self, generation: int) -> None:
         with self._locked():
             state = self._read_state_unlocked()

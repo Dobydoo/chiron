@@ -444,6 +444,7 @@ class ChatGPTOAuthService:
                 timeout=max(0, operation.deadline - self._clock())
             )
             client_id = self._resolve_callback_client_id(callback, operation)
+            self._store.retain_client_id(client_id)
             operation.operation_state = "exchanging"
             payload = await self._oauth.exchange_code(
                 client_id=client_id,
