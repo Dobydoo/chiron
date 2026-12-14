@@ -4166,3 +4166,12 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
   .reader-nav:active:not(:disabled) { transform: translateY(-50%); }
   .epub-loading { animation: none; }
 }
+
+.auth-switch { margin: 16px 0 0; text-align: center; color: var(--muted); font-size: calc(var(--font-base) * 0.93103); }
+.auth-switch-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+.auth-switch-btn:hover { text-decoration: underline; }
+.open-register-row { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.open-register-row .switch { flex: 0 0 auto; margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .auth-switch-btn { transition: none; }
+}

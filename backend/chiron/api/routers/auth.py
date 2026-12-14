@@ -174,6 +174,37 @@ def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
+# Open registration abuse guard: a handful of sign-ups per address per
+# hour, plus a global ceiling so a distributed flood still stops.
+_REGISTER_ATTEMPTS: dict[str, list[float]] = {}
+_REGISTER_PER_IP_HOUR = 5
+_REGISTER_GLOBAL_HOUR = 30
+
+
+def _register_client_key(request: Request) -> str:
+    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get(
+        "x-forwarded-for", ""
+    ).split(",")[0].strip()
+    return forwarded or (request.client.host if request.client else "unknown")
+
+
+def _check_register_rate(request: Request) -> None:
+    now = time.time()
+    cutoff = now - 3600
+    for key in list(_REGISTER_ATTEMPTS):
+        _REGISTER_ATTEMPTS[key] = [t for t in _REGISTER_ATTEMPTS[key] if t > cutoff]
+        if not _REGISTER_ATTEMPTS[key]:
+            del _REGISTER_ATTEMPTS[key]
+    key = _register_client_key(request)
+    total = sum(len(v) for v in _REGISTER_ATTEMPTS.values())
+    if len(_REGISTER_ATTEMPTS.get(key, [])) >= _REGISTER_PER_IP_HOUR or total >= _REGISTER_GLOBAL_HOUR:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many registration attempts. Try again later.",
+        )
+    _REGISTER_ATTEMPTS.setdefault(key, []).append(now)
+
+
 class LoginRequest(BaseModel):
     """Payload for the POST /login endpoint."""
 
@@ -240,6 +271,12 @@ class RegisterRequest(BaseModel):
     @classmethod
     def password_valid(cls, v: str) -> str:
         return _validate_password(v)
+
+
+class OpenRegisterRequest(BaseModel):
+    """Admin payload for the open-registration switch."""
+
+    enabled: bool
 
 
 class SessionHandoffCreateRequest(BaseModel):
@@ -1251,39 +1288,67 @@ async def logout(response: Response) -> dict:
     return {"ok": True}
 
 
+@router.get("/open-register")
+async def open_register_status() -> dict:
+    """Public: whether visitors may create their own account."""
+    from chiron.services.chiron_open_register import open_register_enabled
+
+    return {"enabled": bool(AUTH_ENABLED and open_register_enabled())}
+
+
+@router.put("/open-register")
+async def set_open_register_switch(
+    body: OpenRegisterRequest,
+    current: TokenPayload = Depends(require_admin),
+) -> dict:
+    """Admin-only: turn open registration on or off for this instance."""
+    if not AUTH_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Auth is disabled \u2014 open registration is not available.",
+        )
+    from chiron.services.chiron_open_register import set_open_register
+
+    enabled = set_open_register(body.enabled)
+    logger.info("Admin '%s' set open registration %s", current.username, enabled)
+    return {"enabled": enabled}
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterRequest, request: Request, response: Response) -> dict:
     """
-    Bootstrap-only registration.
+    Create an account.
 
-    Public endpoint that creates the *first* admin account when the user store
-    is empty. Once an admin exists, this endpoint is closed; further accounts
-    must be created by an admin via ``POST /api/auth/users``.
-
-    Only available when AUTH_ENABLED=true.
+    The first account on an empty instance becomes admin (bootstrap).
+    After that, self-registration only works while the admin has the
+    open-register switch on, and it always creates an ordinary user.
     """
     if not AUTH_ENABLED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Auth is disabled — registration is not available.",
+            detail="Auth is disabled \u2014 registration is not available.",
         )
 
     _require_private_frontend(request)
     _no_store(response)
 
-    if POCKETBASE_ENABLED:
+    from chiron.services.chiron_open_register import open_register_enabled
 
-
-        if not is_first_user():
+    first = is_first_user()
+    if not first:
+        if not open_register_enabled():
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Self-registration is closed. Ask an administrator to create your account.",
             )
+        _check_register_rate(request)
+
+    if POCKETBASE_ENABLED:
         result = register_pb(username=body.username, email=body.username, password=body.password)
         if not result:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Registration failed — username or email may already be taken.",
+                detail="Registration failed \u2014 username or email may already be taken.",
             )
         try:
             from chiron.api.routers.chiron_prefs import mark_tour_pending
@@ -1291,22 +1356,15 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
             mark_tour_pending(str(result.get("id") or ""))
         except Exception:
             pass
-        logger.info(f"First user registered via PocketBase: '{body.username}'")
+        logger.info("User registered via PocketBase: '%s' (first=%s)", body.username, first)
         return {
             "ok": True,
             "user_id": result.get("id", ""),
             "username": body.username,
             "role": "user",
-            "is_first_user": True,
+            "is_first_user": first,
             "is_admin": False,
         }
-
-
-    if not is_first_user():
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Self-registration is closed. Ask an administrator to create your account.",
-        )
 
     existing = {u["username"] for u in list_users()}
     if body.username in existing:
@@ -1315,7 +1373,7 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
             detail="Username already taken",
         )
 
-    add_user(body.username, body.password)
+    add_user(body.username, body.password, role="admin" if first else "user")
     user_id = ""
     role = "user"
     for item in list_users():
@@ -1324,10 +1382,17 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
             role = str(item.get("role") or "user")
             break
 
+    if not first and role != "user":
+        delete_user(body.username)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Self-registration can only create ordinary users.",
+        )
+
     try:
         from chiron.api.routers.chiron_library import ensure_library_kb
 
-        ensure_library_kb(user_id, is_admin=True)
+        ensure_library_kb(user_id, is_admin=first)
     except Exception:
         pass
     try:
@@ -1336,13 +1401,13 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
         mark_tour_pending(user_id)
     except Exception:
         pass
-    logger.info(f"First user (admin) registered: '{body.username}'")
+    logger.info("User registered: '%s' (role=%r, first=%s)", body.username, role, first)
     return {
         "ok": True,
         "user_id": user_id,
         "username": body.username,
         "role": role,
-        "is_first_user": True,
+        "is_first_user": first,
         "is_admin": role == "admin",
     }
 

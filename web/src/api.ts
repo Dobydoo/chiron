@@ -40,6 +40,39 @@ export async function registerFirstAdmin(username: string, password: string): Pr
   }
 }
 
+export async function getOpenRegister(): Promise<boolean> {
+  const r = await req('/api/auth/open-register').catch(() => null)
+  if (!r || !r.ok) return false
+  const d = await r.json().catch(() => ({}))
+  return Boolean(d.enabled)
+}
+
+export async function setOpenRegister(enabled: boolean): Promise<boolean> {
+  const r = await req('/api/auth/open-register', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}))
+    throw new Error(d.detail || tr('api.registerFail'))
+  }
+  const d = await r.json()
+  return Boolean(d.enabled)
+}
+
+export async function registerAccount(username: string, password: string): Promise<void> {
+  const r = await req('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}))
+    throw new Error(d.detail || tr('api.registerFail'))
+  }
+}
+
 export async function login(username: string, password: string): Promise<void> {
   const r = await req('/api/auth/login', {
     method: 'POST',

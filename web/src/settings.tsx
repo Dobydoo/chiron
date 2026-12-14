@@ -19,7 +19,7 @@ import {
   activateEmailAccount, disconnectEmailAccount, EmailAccountForm, getEmailAccounts, getOAuthConfig, hasContactsScope, OAuthButtons, oauthStartUrl, patchEmailSyncPrefs, ProviderLogo, saveOAuthConfig, syncEmailAccountNow, type EmailAccount, type OAuthClientConfig,
 } from './emailAccount'
 import { relTime } from './wm'
-import { discardTelemetryCrash, getTelemetry, sendTelemetryCrash, setTelemetry, type TelemetryState } from './api'
+import { discardTelemetryCrash, getOpenRegister, getTelemetry, sendTelemetryCrash, setOpenRegister, setTelemetry, type TelemetryState } from './api'
 import { TelemetryExplainer, TelemetryToggle } from './telemetry'
 import chironIcon from './assets/chiron-icon.png'
 import { MemoryGraph } from './memoryGraph'
@@ -2138,6 +2138,8 @@ function UsersPanel({ isAdmin, me: meProp }: { isAdmin: boolean; me: string }) {
   const [resetVal, setResetVal] = useState('')
   const [resetErr, setResetErr] = useState('')
   const [deleteOf, setDeleteOf] = useState<ProfileInfo | null>(null)
+  const [openReg, setOpenReg] = useState<boolean | null>(null)
+  const [openRegBusy, setOpenRegBusy] = useState(false)
   const [dlgBusy, setDlgBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -2151,6 +2153,17 @@ function UsersPanel({ isAdmin, me: meProp }: { isAdmin: boolean; me: string }) {
   }, [])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => { void getOpenRegister().then(setOpenReg) }, [])
+
+  const toggleOpenRegister = async () => {
+    if (openReg === null || openRegBusy) return
+    setOpenRegBusy(true); setErr('')
+    try {
+      setOpenReg(await setOpenRegister(!openReg))
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : t('settings.users.openRegisterFail'))
+    } finally { setOpenRegBusy(false) }
+  }
 
   if (!isAdmin) {
 
@@ -2251,6 +2264,26 @@ function UsersPanel({ isAdmin, me: meProp }: { isAdmin: boolean; me: string }) {
   return (
     <Section icon="users" title={t('settings.users.title')}>
       <p className="desc">{t('settings.users.desc')}</p>
+      <div className="open-register-row">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 650 }}>{t('settings.users.openRegister')}</div>
+          <p className="desc" style={{ margin: '4px 0 0' }}>{t('settings.users.openRegisterDesc')}</p>
+          {openReg !== null && (
+            <p className="desc" style={{ margin: '6px 0 0', fontWeight: 600 }}>
+              {t(openReg ? 'settings.users.openRegisterOn' : 'settings.users.openRegisterOff')}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!!openReg}
+          aria-label={t('settings.users.openRegister')}
+          className="switch"
+          disabled={openReg === null || openRegBusy}
+          onClick={() => void toggleOpenRegister()}
+        />
+      </div>
       <div style={{ marginBottom: 14 }}>
         {users === null && !listErr && (
           <p className="desc" style={{ margin: 0 }}>{t('settings.users.loading')}</p>

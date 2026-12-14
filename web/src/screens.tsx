@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { completeSetup, detectHermes, login, saveHermesChoice, setTelemetry, testSetupProvider, type HermesDetect } from './api'
+import { useEffect, useState } from 'react'
+import { completeSetup, detectHermes, getOpenRegister, login, registerAccount, saveHermesChoice, setTelemetry, testSetupProvider, type HermesDetect } from './api'
 import { TelemetryExplainer } from './telemetry'
 import { useLang, useT, type Lang } from './i18n'
 import { Dropdown, PasswordStrength, passwordOk } from './ui'
@@ -292,44 +292,81 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
 
 export function LoginScreen({ onDone }: { onDone: () => void }) {
   const { t } = useT()
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [openRegister, setOpenRegister] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => { void getOpenRegister().then(setOpenRegister) }, [])
+
+  const switchMode = (next: 'login' | 'register') => {
+    setMode(next); setErr(''); setPassword(''); setConfirm('')
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErr('')
-    if (!username.trim() || !password) { setErr(t('screens.login.errEmpty')); return }
+    if (mode === 'register') {
+      if (!/^[a-z][a-z0-9_]{2,23}$/.test(username.trim().toLowerCase())) { setErr(t('screens.setup.errUsernameRule')); return }
+      if (!passwordOk(password)) { setErr(t('screens.setup.errShort')); return }
+      if (password !== confirm) { setErr(t('screens.setup.errMismatch')); return }
+    } else if (!username.trim() || !password) { setErr(t('screens.login.errEmpty')); return }
     setBusy(true)
     try {
+      if (mode === 'register') await registerAccount(username.trim().toLowerCase(), password)
       await login(username.trim(), password)
       onDone()
     } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : t('screens.login.fail'))
+      setErr(ex instanceof Error ? ex.message : t(mode === 'register' ? 'screens.register.fail' : 'screens.login.fail'))
     } finally { setBusy(false) }
   }
 
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        {
-
-}
         <BrandLogo height={100} />
-        <p className="sub">{t('screens.login.sub')}</p>
-        <form onSubmit={submit}>
-          <div className="field">
-            <label>{t('screens.username')}</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
-          </div>
-          <div className="field">
-            <label>{t('screens.password')}</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-          </div>
-          <button className="btn-primary" disabled={busy}>{busy ? t('screens.login.signingIn') : t('screens.login.signIn')}</button>
-          {err && <p className="err">{err}</p>}
-        </form>
+        <div className="setup-step" key={mode}>
+          {mode === 'register' && <h1>{t('screens.register.title')}</h1>}
+          <p className="sub">{t(mode === 'register' ? 'screens.register.sub' : openRegister ? 'screens.login.subOpen' : 'screens.login.sub')}</p>
+          <form onSubmit={submit}>
+            <div className="field">
+              <label>{t('screens.username')}</label>
+              <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
+              {mode === 'register' && <p className="hint">{t('screens.setup.usernameHint')}</p>}
+            </div>
+            <div className="field">
+              <label>{t('screens.password')}</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} />
+              {mode === 'register' && (password
+                ? <PasswordStrength value={password} />
+                : <p className="hint">{t('screens.setup.passwordHint')}</p>)}
+            </div>
+            {mode === 'register' && (
+              <div className="field">
+                <label>{t('screens.confirm')}</label>
+                <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+                <p className="hint">{t('screens.setup.confirmHint')}</p>
+              </div>
+            )}
+            <button className="btn-primary" disabled={busy}>
+              {busy
+                ? t(mode === 'register' ? 'screens.register.creating' : 'screens.login.signingIn')
+                : t(mode === 'register' ? 'screens.login.createAccount' : 'screens.login.signIn')}
+            </button>
+            {err && <p className="err">{err}</p>}
+          </form>
+          {openRegister && (
+            <p className="auth-switch">
+              {t(mode === 'register' ? 'screens.login.haveAccount' : 'screens.login.noAccount')}{' '}
+              <button type="button" className="auth-switch-btn" onClick={() => switchMode(mode === 'register' ? 'login' : 'register')}>
+                {t(mode === 'register' ? 'screens.login.backToSignIn' : 'screens.login.createAccount')}
+              </button>
+            </p>
+          )}
+        </div>
       </div>
     </div>
   )
