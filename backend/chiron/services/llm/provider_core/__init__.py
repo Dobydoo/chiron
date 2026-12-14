@@ -10,6 +10,7 @@ from .base import GenerationSettings, LLMProvider, LLMResponse, ToolCallRequest
 if TYPE_CHECKING:
     from .anthropic_provider import AnthropicProvider
     from .azure_openai_provider import AzureOpenAIProvider
+    from .chatgpt_provider import ChatGPTProvider
     from .claude_code_provider import ClaudeCodeProvider
     from .codebuddy_http_provider import CodeBuddyHTTPProvider
     from .codebuddy_provider import CodeBuddyProvider
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AnthropicProvider",
+    "ChatGPTProvider",
     "AzureOpenAIProvider",
     "ClaudeCodeProvider",
     "CodeBuddyHTTPProvider",
@@ -35,6 +37,7 @@ __all__ = [
 
 _LAZY_TYPES = {
     "AnthropicProvider": ("anthropic_provider", "AnthropicProvider"),
+    "ChatGPTProvider": ("chatgpt_provider", "ChatGPTProvider"),
     "AzureOpenAIProvider": ("azure_openai_provider", "AzureOpenAIProvider"),
     "ClaudeCodeProvider": ("claude_code_provider", "ClaudeCodeProvider"),
     "CodeBuddyHTTPProvider": ("codebuddy_http_provider", "CodeBuddyHTTPProvider"),

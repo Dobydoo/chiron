@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 from chiron.multi_user.context import get_current_user
 from chiron.multi_user.model_access import allowed_llm_options
+from chiron.services.chatgpt_auth import (
+    ChatGPTAuthError,
+    get_chatgpt_oauth_service,
+    reconcile_chatgpt_catalog_update,
+)
 from chiron.services.codebuddy_auth import get_codebuddy_auth_service
 from chiron.services.codex_auth import (
     CodexAuthError,
@@ -648,6 +653,44 @@ def _require_codex_oauth_actor() -> None:
         )
 
 
+def _require_chatgpt_oauth_actor() -> None:
+    """Gate the ChatGPT sign-in lifecycle to administrators.
+
+    Unlike Codex (personal, per-account), the official ChatGPT login
+    is an admin-managed connection for this deployment: the managed
+    profile lands in the shared catalog and is owner-bound there, so
+    only an administrator may start, complete, or end it. A partner is
+    refused for the same reason as Codex: it would act on its owner's
+    login.
+    """
+    _require_settings_admin()
+    from chiron.core.identities import is_partner_user_id
+
+    if is_partner_user_id(get_current_user().id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A partner uses the ChatGPT login of the account that owns it.",
+        )
+
+
+def _chatgpt_http_exception(error: ChatGPTAuthError) -> HTTPException:
+    return HTTPException(
+        status_code=error.http_status,
+        detail={
+            "code": error.code,
+            "message": error.public_message,
+        },
+    )
+
+
+def _reconcile_managed_catalogs(
+    current: dict[str, Any], proposed: dict[str, Any]
+) -> dict[str, Any]:
+    """Keep both provider-owned OAuth profiles authoritative on writes."""
+    reconciled = reconcile_codex_catalog_update(current, proposed)
+    return reconcile_chatgpt_catalog_update(current, reconciled)
+
+
 def _codex_http_exception(error: CodexAuthError) -> HTTPException:
     return HTTPException(
         status_code=error.http_status,
@@ -1044,6 +1087,74 @@ async def refresh_openai_codex_models() -> dict[str, Any]:
         return await get_codex_oauth_service().refresh_models()
     except CodexAuthError as exc:
         raise _codex_http_exception(exc) from None
+
+
+@router.post("/providers/chatgpt/oauth/start")
+async def start_chatgpt_oauth() -> dict[str, Any]:
+    _require_chatgpt_oauth_actor()
+    try:
+        return await get_chatgpt_oauth_service().start_login()
+    except ChatGPTAuthError as exc:
+        raise _chatgpt_http_exception(exc) from None
+
+
+@router.get("/providers/chatgpt/oauth/status")
+async def get_chatgpt_oauth_status() -> dict[str, Any]:
+    _require_chatgpt_oauth_actor()
+    try:
+        return get_chatgpt_oauth_service().public_status()
+    except ChatGPTAuthError as exc:
+        raise _chatgpt_http_exception(exc) from None
+
+
+class ChatGPTOAuthCallbackPayload(BaseModel):
+    callback_url: str
+
+
+@router.post("/providers/chatgpt/oauth/complete")
+async def complete_chatgpt_oauth(payload: ChatGPTOAuthCallbackPayload) -> dict[str, Any]:
+    """Finish a waiting ChatGPT login from a pasted callback address.
+
+    The remote-server/Docker path: OpenAI redirects the browser to a
+    127.0.0.1 loopback address on the user's own machine, which never
+    reaches the listener on the server. The address is parsed for its
+    OAuth result and discarded; the exchange is the same one the
+    listener would have driven.
+    """
+    _require_chatgpt_oauth_actor()
+    try:
+        return await get_chatgpt_oauth_service().complete_login_with_callback_url(
+            payload.callback_url
+        )
+    except ChatGPTAuthError as exc:
+        raise _chatgpt_http_exception(exc) from None
+
+
+@router.post("/providers/chatgpt/oauth/cancel")
+async def cancel_chatgpt_oauth() -> dict[str, Any]:
+    _require_chatgpt_oauth_actor()
+    try:
+        return await get_chatgpt_oauth_service().cancel_login()
+    except ChatGPTAuthError as exc:
+        raise _chatgpt_http_exception(exc) from None
+
+
+@router.post("/providers/chatgpt/oauth/logout")
+async def logout_chatgpt_oauth() -> dict[str, Any]:
+    _require_chatgpt_oauth_actor()
+    try:
+        return await get_chatgpt_oauth_service().logout()
+    except ChatGPTAuthError as exc:
+        raise _chatgpt_http_exception(exc) from None
+
+
+@router.post("/providers/chatgpt/models/refresh")
+async def refresh_chatgpt_models() -> dict[str, Any]:
+    _require_chatgpt_oauth_actor()
+    try:
+        return await get_chatgpt_oauth_service().refresh_models()
+    except ChatGPTAuthError as exc:
+        raise _chatgpt_http_exception(exc) from None
 
 
 @router.get("/providers/codebuddy/auth/status")
@@ -1819,7 +1930,7 @@ async def update_catalog(payload: CatalogPayload):
     service = get_model_catalog_service()
     current = service.load()
     restored = restore_catalog_secrets(payload.catalog, current)
-    proposed = reconcile_codex_catalog_update(current, restored)
+    proposed = _reconcile_managed_catalogs(current, restored)
     with _runtime_catalog_write():
         catalog = service.save(proposed)
     return {"catalog": redact_catalog_secrets(catalog)}
@@ -1838,7 +1949,7 @@ async def apply_registry_edit(payload: RegistryEditPayload):
     edit = payload.model_dump(exclude_none=True)
     try:
         proposed = merge_registry_edit(current, edit, stored_draft=stored.get("catalog"))
-        proposed = reconcile_codex_catalog_update(current, proposed)
+        proposed = _reconcile_managed_catalogs(current, proposed)
         draft_catalog = stored.get("catalog")
         if isinstance(draft_catalog, dict):
             stored["catalog"] = merge_registry_edit(draft_catalog, edit, stored_draft=proposed)
@@ -1879,7 +1990,7 @@ async def apply_provider_edit(payload: ProviderEditPayload):
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    reconciled = reconcile_codex_catalog_update(current, proposed)
+    reconciled = _reconcile_managed_catalogs(current, proposed)
     with _runtime_catalog_write():
         service.apply(reconciled)
     catalog = service.load()
@@ -1946,7 +2057,7 @@ async def apply_catalog_service(payload: CatalogServicePayload):
             apply_llm_selection_to_catalog(restored, selection)
         except (ValueError, AttributeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-    reconciled = reconcile_codex_catalog_update(current, restored)
+    reconciled = _reconcile_managed_catalogs(current, restored)
     with _runtime_catalog_write():
         runtime = service.apply(reconciled)
     catalog = service.load()
@@ -2033,7 +2144,7 @@ async def apply_catalog(payload: CatalogPayload | None = None):
             if isinstance(draft_catalog, dict)
             else current
         )
-    catalog = reconcile_codex_catalog_update(current, proposed)
+    catalog = _reconcile_managed_catalogs(current, proposed)
     with _runtime_catalog_write():
         applied = service.apply(catalog)
     catalog_after = service.load()

@@ -2198,6 +2198,13 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 }
 .settings-card-head h2 { font-size: calc(var(--font-base) * 1.06897); margin: 0; }
 .settings-card p.desc { color: var(--muted); font-size: calc(var(--font-base) * 0.93103); line-height: 1.55; margin: 0 0 var(--sp-3); }
+.chatgpt-panel-body { animation: fadeUp 0.25s ease both; }
+.chatgpt-model-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.chatgpt-model-list li { display: flex; align-items: center; gap: 10px; font-size: calc(var(--font-base) * 0.93103); }
+.chatgpt-model-active { display: inline-flex; align-items: center; gap: 4px; color: var(--ok); font-size: calc(var(--font-base) * 0.86207); }
+@media (prefers-reduced-motion: reduce) {
+  .chatgpt-panel-body { animation: none; }
+}
 .settings-subgroup { margin-top: var(--sp-5); }
 .settings-sub-label { display: block; font-size: calc(var(--font-base) * 0.86207); font-weight: 600; margin-bottom: var(--sp-2); }
 

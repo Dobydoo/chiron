@@ -35,6 +35,7 @@ from chiron.services.config.model_catalog import ModelCatalogService
 from .paths import get_owner_path_service
 
 _CODEX_MANAGED_BY = "openai_codex_oauth"
+_CHATGPT_MANAGED_BY = "chatgpt_oauth"
 
 
 def _codex_profile_is_current(profile: dict[str, Any]) -> bool:
@@ -42,6 +43,15 @@ def _codex_profile_is_current(profile: dict[str, Any]) -> bool:
         from chiron.services.codex_auth import get_codex_oauth_service
 
         return get_codex_oauth_service().profile_matches_current_account(profile)
+    except Exception:
+        return False
+
+
+def _chatgpt_profile_is_current(profile: dict[str, Any]) -> bool:
+    try:
+        from chiron.services.chatgpt_auth import get_chatgpt_oauth_service
+
+        return get_chatgpt_oauth_service().profile_matches_current_account(profile)
     except Exception:
         return False
 
@@ -84,6 +94,10 @@ def _personal_catalog_profiles() -> list[dict[str, Any]]:
         if isinstance(profile, dict)
         and is_owner_bound(profile)
         and (profile.get("managed_by") != _CODEX_MANAGED_BY or _codex_profile_is_current(profile))
+        and (
+            profile.get("managed_by") != _CHATGPT_MANAGED_BY
+            or _chatgpt_profile_is_current(profile)
+        )
     ]
 
 

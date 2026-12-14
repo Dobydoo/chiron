@@ -39,6 +39,10 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, object]] = {
         "supports_vision": True,
     },
 
+    "chatgpt": {
+        "supports_vision": True,
+    },
+
     "custom": {
         "supports_response_format": True,
         "supports_streaming": True,

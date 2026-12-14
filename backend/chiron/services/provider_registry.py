@@ -486,6 +486,16 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         default_api_base="https://chatgpt.com/backend-api",
     ),
     ProviderSpec(
+        name="chatgpt",
+        keywords=("chatgpt",),
+        env_key="",
+        display_name="ChatGPT",
+        backend="chatgpt",
+        is_oauth=True,
+        default_api_base="https://api.openai.com/v1",
+        model_overrides=_OPENAI_REASONING_OVERRIDES,
+    ),
+    ProviderSpec(
         name="github_copilot",
         keywords=("github_copilot", "copilot"),
         env_key="",

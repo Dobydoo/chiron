@@ -151,6 +151,7 @@ export function SettingsApp() {
           {active === 'koneksi' && (
             <>
               {auth?.isAdmin && <ConnectionPanel />}
+              {auth?.isAdmin && <ChatGPTPanel />}
               <PersonalityPanel />
               <AIPrefsPanel onOpenMemory={() => setGroup('memori')} />
               <StoragePanel />
@@ -829,6 +830,208 @@ function ConnectionPanel() {
         {err && <p className="err">{err}</p>}
       </form>
       <ModelSlots mainModels={models} />
+    </Section>
+  )
+}
+
+
+interface ChatGPTStatus {
+  connection: string
+  connected: boolean
+  operation_state: string | null
+  authorize_url: string | null
+  email: string | null
+  plan: string | null
+  plan_usage_enabled: boolean
+  models: Array<{ model: string; name: string }>
+  active_model: string | null
+  error_code: string | null
+  error_message: string | null
+}
+
+function ChatGPTPanel() {
+  const { t } = useT()
+  const [status, setStatus] = useState<ChatGPTStatus | null>(null)
+  const [loadErr, setLoadErr] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState('')
+  const [callbackUrl, setCallbackUrl] = useState('')
+  const [polling, setPolling] = useState(false)
+
+  const applyStatus = useCallback((next: ChatGPTStatus) => {
+    setStatus(next)
+    const active = ['waiting', 'exchanging', 'fetching_models'].includes(next.operation_state ?? '')
+    setPolling(active)
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch('/api/settings/providers/chatgpt/oauth/status', { credentials: 'include' })
+      if (!r.ok) throw new Error(String(r.status))
+      applyStatus(await r.json())
+      setLoadErr('')
+    } catch {
+      setLoadErr(t('settings.chatgpt.loadFail'))
+    }
+  }, [applyStatus, t])
+
+  useEffect(() => { void load() }, [load])
+
+  useEffect(() => {
+    if (!polling) return
+    const timer = setInterval(() => { void load() }, 2000)
+    return () => clearInterval(timer)
+  }, [polling, load])
+
+  const post = async (path: string, body?: unknown): Promise<ChatGPTStatus> => {
+    const r = await fetch(path, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) {
+      const detail = (d as { detail?: { code?: string; message?: string } | string }).detail
+      const message = typeof detail === 'object' && detail?.message ? detail.message : t('settings.chatgpt.actionFail')
+      throw new Error(message)
+    }
+    return d as ChatGPTStatus
+  }
+
+  const act = async (name: string, run: () => Promise<void>) => {
+    setErr(''); setBusy(name)
+    try { await run() } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : t('settings.chatgpt.actionFail'))
+      void load()
+    } finally { setBusy('') }
+  }
+
+  const start = () => act('start', async () => {
+    const started = await post('/api/settings/providers/chatgpt/oauth/start') as ChatGPTStatus & { authorize_url?: string }
+    if (started.authorize_url) window.open(started.authorize_url, '_blank', 'noopener')
+    await load()
+  })
+
+  const complete = () => act('complete', async () => {
+    await post('/api/settings/providers/chatgpt/oauth/complete', { callback_url: callbackUrl.trim() })
+    setCallbackUrl('')
+    setPolling(true)
+    await load()
+  })
+
+  const authorizing = polling || status?.connection === 'authorizing'
+  const statusError = !err && status?.error_code
+    ? status.error_code === 'subscription_sharing_user_not_eligible'
+      ? t('settings.chatgpt.eligibleError')
+      : status.error_code === 'subscription_sharing_usage_limit_exceeded'
+        ? t('settings.chatgpt.limitError')
+        : status.error_message
+    : null
+
+  return (
+    <Section icon="sparkle" title={t('settings.chatgpt.title')}>
+      <div className="chatgpt-panel-body">
+        <p className="desc">{t('settings.chatgpt.desc')}</p>
+        <p className="desc">{t('settings.chatgpt.eligibility')}</p>
+        {loadErr && (
+          <div style={{ marginBottom: 10 }}>
+            <p className="err" style={{ margin: '0 0 6px' }}>{loadErr}</p>
+            <button type="button" className="btn-ghost small" onClick={() => void load()}>
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
+        {status?.connected && !authorizing && (
+          <>
+            <p className="ok-msg" style={{ marginTop: 0 }}>
+              {status.email
+                ? t('settings.chatgpt.connectedAs', { email: status.email })
+                : t('settings.chatgpt.connected')}
+              {status.plan ? ` ${t('settings.chatgpt.plan', { plan: status.plan })}` : ''}
+            </p>
+            <p className="desc">
+              {status.plan_usage_enabled
+                ? t('settings.chatgpt.planUsageOn')
+                : t('settings.chatgpt.planUsageOff')}
+            </p>
+            {status.models.length > 0 && (
+              <div className="field">
+                <label>{t('settings.chatgpt.models')}</label>
+                <ul className="chatgpt-model-list">
+                  {status.models.map((m) => (
+                    <li key={m.model}>
+                      <span>{m.name}</span>
+                      {status.active_model === m.model && (
+                        <span className="chatgpt-model-active">
+                          <Icon name="check" size={13} /> {t('settings.chatgpt.activeModel')}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn-ghost small" disabled={busy !== ''}
+                onClick={() => act('refresh', async () => applyStatus(await post('/api/settings/providers/chatgpt/models/refresh')))}>
+                <Icon name="refresh-cw" size={13} /> {busy === 'refresh' ? t('settings.chatgpt.refreshing') : t('settings.chatgpt.refreshModels')}
+              </button>
+              <button type="button" className="btn-ghost small" disabled={busy !== ''}
+                onClick={() => act('logout', async () => applyStatus(await post('/api/settings/providers/chatgpt/oauth/logout')))}>
+                <Icon name="log-out" size={13} /> {t('settings.chatgpt.logout')}
+              </button>
+            </div>
+          </>
+        )}
+        {!status?.connected && !authorizing && (
+          <>
+            <p className="desc">{t('settings.chatgpt.notConnected')}</p>
+            <button type="button" className="btn-primary" disabled={busy !== ''} data-oai-siwc-button
+              style={{ width: 'auto', padding: '0 22px' }} onClick={() => void start()}>
+              {busy === 'start' ? t('settings.chatgpt.starting') : t('settings.chatgpt.continue')}
+            </button>
+          </>
+        )}
+        {authorizing && (
+          <>
+            <p className="desc">{t('settings.chatgpt.waiting')}</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+              {status?.authorize_url && (
+                <a className="btn-ghost small" href={status.authorize_url} target="_blank" rel="noopener noreferrer">
+                  <Icon name="external-link" size={13} /> {t('settings.chatgpt.openAgain')}
+                </a>
+              )}
+              <button type="button" className="btn-ghost small" disabled={busy !== ''}
+                onClick={() => act('cancel', async () => applyStatus(await post('/api/settings/providers/chatgpt/oauth/cancel')))}>
+                {t('settings.chatgpt.cancel')}
+              </button>
+            </div>
+            <div className="field">
+              <label>{t('settings.chatgpt.remoteTitle')}</label>
+              <p className="desc">{t('settings.chatgpt.remoteDesc')}</p>
+              <input value={callbackUrl} onChange={(e) => setCallbackUrl(e.target.value)}
+                placeholder={t('settings.chatgpt.remotePlaceholder')} autoComplete="off" />
+              <div style={{ marginTop: 8 }}>
+                <button type="button" className="btn-ghost small" disabled={busy !== '' || !callbackUrl.trim()}
+                  onClick={() => void complete()}>
+                  {t('settings.chatgpt.remoteSubmit')}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+        {err && <p className="err">{err}</p>}
+        {statusError && (
+          <p className="err">
+            {statusError}{' '}
+            {status?.error_code === 'subscription_sharing_usage_limit_exceeded' && (
+              <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">
+                {t('settings.chatgpt.usageLink')}
+              </a>
+            )}
+          </p>
+        )}
+      </div>
     </Section>
   )
 }

@@ -104,6 +104,14 @@ def _build_runtime_provider(
         provider = OpenAICodexProvider(
             default_model=llm_config.model, extra_headers=llm_config.extra_headers
         )
+    elif backend == "chatgpt":
+        from chiron.services.llm.provider_core.chatgpt_provider import (
+            ChatGPTProvider,
+        )
+
+        provider = ChatGPTProvider(
+            default_model=llm_config.model, extra_headers=llm_config.extra_headers
+        )
     elif backend == "github_copilot":
         from chiron.services.llm.provider_core.github_copilot_provider import (
             GitHubCopilotProvider,

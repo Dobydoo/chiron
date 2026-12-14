@@ -52,7 +52,7 @@ _NATIVE_TOOL_BLOCKED_BINDINGS: frozenset[str] = frozenset(
 
 
 _NATIVE_TOOL_BACKENDS: frozenset[str] = frozenset(
-    {"anthropic", "openai_codex", "codebuddy", "claude_code"}
+    {"anthropic", "openai_codex", "chatgpt", "codebuddy", "claude_code"}
 )
 _AGENTIC_CLIENT_POOL_MAXSIZE = 2
 _agentic_client_pool: "OrderedDict[tuple[Any, ...], Any]" = OrderedDict()
@@ -353,6 +353,16 @@ def _build_codex_adapter(config: LLMClientConfig, spec: Any) -> Any:
     return _ProviderOpenAIAdapter(oauth_provider)
 
 
+def _build_chatgpt_adapter(config: LLMClientConfig, spec: Any) -> Any:
+    from chiron.services.llm.provider_core import ChatGPTProvider
+
+    oauth_provider = ChatGPTProvider(
+        default_model=config.model or "gpt-5",
+        extra_headers=config.extra_headers,
+    )
+    return _ProviderOpenAIAdapter(oauth_provider)
+
+
 def _build_copilot_adapter(config: LLMClientConfig, spec: Any) -> Any:
     from chiron.services.llm.provider_core import GitHubCopilotProvider
 
@@ -398,6 +408,7 @@ def _build_direct_openai_adapter(config: LLMClientConfig, spec: Any) -> Any:
 _NATIVE_ADAPTER_BUILDERS: dict[str, Callable[[LLMClientConfig, Any], Any]] = {
     "anthropic": _build_anthropic_adapter,
     "openai_codex": _build_codex_adapter,
+    "chatgpt": _build_chatgpt_adapter,
     "github_copilot": _build_copilot_adapter,
     "codebuddy": _build_codebuddy_adapter,
     "claude_code": _build_claude_code_adapter,
