@@ -6,11 +6,15 @@
 #
 #   desktop/resources/backend/    copy of backend/, minus runtime state
 #   desktop/resources/web/dist/   copy of the built web/dist/
+#   desktop/resources/python/     bundled Python interpreter with the
+#                                 backend dependencies installed
+#                                 (packaging/bundle-python.sh)
 #
-# No virtual environment is created or copied here. The desktop shell
-# creates one per user on first local-mode launch and installs
-# backend/requirements/full.txt into it, so installers stay free of
-# platform-specific Python binaries.
+# The bundled interpreter is what lets full local mode run without
+# the user installing Python: the shell starts resources/python
+# directly, no venv and no first-run pip install. Set
+# CHIRON_SKIP_BUNDLED_PYTHON=1 to skip it for a quick local shell
+# build; the shell then falls back to a system Python venv.
 #
 # Run from anywhere; paths are resolved from this script's location.
 # web/dist must already exist (CI builds it with `npm run build` in web/).
@@ -69,6 +73,12 @@ fi
 
 cp -R "$ROOT/web/dist" "$RESOURCES/web/dist"
 
+if [ "${CHIRON_SKIP_BUNDLED_PYTHON:-0}" = "1" ]; then
+  echo "CHIRON_SKIP_BUNDLED_PYTHON=1: skipping the bundled Python interpreter."
+else
+  bash "$ROOT/packaging/bundle-python.sh"
+fi
+
 # Fail loudly rather than shipping a bundle with state or a venv in it.
 for forbidden in \
   "$RESOURCES/backend/data" \
@@ -96,6 +106,13 @@ for required in \
   fi
 done
 
+if [ "${CHIRON_SKIP_BUNDLED_PYTHON:-0}" != "1" ] && \
+   [ ! -x "$RESOURCES/python/bin/python3" ] && \
+   [ ! -f "$RESOURCES/python/python.exe" ]; then
+  echo "error: bundled Python interpreter is missing under $RESOURCES/python" >&2
+  exit 1
+fi
+
 echo "Prepared desktop resources:"
-du -sh "$RESOURCES/backend" "$RESOURCES/web/dist" 2>/dev/null || true
+du -sh "$RESOURCES/backend" "$RESOURCES/web/dist" "$RESOURCES/python" 2>/dev/null || true
 find "$RESOURCES" -type f | wc -l | xargs echo "files:"

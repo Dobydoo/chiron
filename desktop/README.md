@@ -11,11 +11,14 @@ the newer copy and preserve the older one as a .conflict- copy; SQLite
 databases merge row by row). Sync status shows in the sidebar; logging
 out revokes the device sync token and wipes the local copy. Provider
 API keys and email credentials never sync, so offline AI chat needs a
-provider configured locally in the replica. Both modes need Python 3.11
-or newer; first start creates a virtual environment and installs
-dependencies there.
+provider configured locally in the replica. Python is bundled in
+every installer, with the backend dependencies already installed, so
+neither mode needs Python on the machine and first start downloads
+nothing. Backend output is logged to backend.log in the app-data
+folder.
 
-Builds for Debian (.deb), Fedora (.rpm), Arch (.pkg.tar.zst), and Windows
-(NSIS .exe, unsigned, so SmartScreen will warn) run in GitHub Actions:
+Builds for Debian (.deb), Fedora (.rpm), Arch (.pkg.tar.zst), AppImage,
+and Windows (NSIS .exe, unsigned, so SmartScreen will warn) run in
+GitHub Actions:
 .github/workflows/desktop.yml. Version is written without a v prefix,
 for example 0.1.0.

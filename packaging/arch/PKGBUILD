@@ -5,15 +5,17 @@
 # The package installs:
 #   /usr/bin/chiron-desktop                 the Tauri binary
 #   /usr/lib/chiron/resources/backend/      Python engine
+#   /usr/lib/chiron/resources/python/       bundled Python + dependencies
 #   /usr/lib/chiron/resources/web/dist/     built web interface
 #   /usr/share/applications/app.usechiron.desktop.desktop
 #   /usr/share/icons/hicolor/512x512/apps/chiron.png
 #
-# No Python virtual environment is packaged. On first local-mode
-# launch the shell creates one under the user's data directory and
-# installs /usr/lib/chiron/resources/backend/requirements/full.txt.
-# Client mode (connect to an existing Chiron server) needs no Python,
-# but python is a hard dependency so local mode works out of the box.
+# Python is bundled, not a system dependency: build() runs
+# packaging/bundle-python.sh, which downloads a pinned standalone
+# CPython and installs backend/requirements/full.txt into it. Full
+# local mode and the client-mode offline replica both run on that
+# interpreter, so the package needs no python on the target machine.
+# Building therefore needs network access (npm and pip already did).
 #
 # Building by hand:
 #   cd packaging/arch && makepkg -si
@@ -35,11 +37,6 @@ depends=(
   'libappindicator-gtk3'
   'openssl'
   'hicolor-icon-theme'
-  # backend/pyproject.toml: requires-python >=3.11,<3.15
-  'python>=3.11'
-  'python<3.15'
-  # Lets the first-run venv bootstrap pip (ensurepip) on Arch.
-  'python-pip'
 )
 makedepends=(
   'rust'
@@ -47,6 +44,8 @@ makedepends=(
   'nodejs'
   'npm'
   'pkgconf'
+  # packaging/bundle-python.sh downloads the pinned interpreter.
+  'curl'
 )
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/Dobydoo/chiron/archive/refs/tags/$pkgver.tar.gz")
@@ -71,8 +70,9 @@ build() {
   npm run build --prefix web
 
   # Same resource layout as the .deb/.rpm/NSIS bundles:
-  # desktop/resources/backend + desktop/resources/web/dist, without
-  # backend/data, __pycache__ or any .venv.
+  # desktop/resources/backend + desktop/resources/web/dist +
+  # desktop/resources/python (bundled interpreter and dependencies),
+  # without backend/data, __pycache__ or any .venv.
   bash packaging/prepare-resources.sh
 
   # Plain cargo build, not `cargo tauri build`: the Arch package lays
@@ -90,6 +90,7 @@ check() {
   test -x desktop/src-tauri/target/release/chiron-desktop
   test -f desktop/resources/backend/pyproject.toml
   test -f desktop/resources/backend/requirements/full.txt
+  test -x desktop/resources/python/bin/python3
   test -f desktop/resources/web/dist/index.html
   test ! -e desktop/resources/backend/data
   test ! -e desktop/resources/backend/.venv
@@ -108,10 +109,12 @@ package() {
   # packaging/README.md.
   install -dm755 "$pkgdir/usr/lib/chiron/resources/web"
   cp -a desktop/resources/backend "$pkgdir/usr/lib/chiron/resources/backend"
+  cp -a desktop/resources/python "$pkgdir/usr/lib/chiron/resources/python"
   cp -a desktop/resources/web/dist "$pkgdir/usr/lib/chiron/resources/web/dist"
 
-  # Bytecode from the build machine must not ship; the first run
-  # compiles what it needs inside the user's venv.
+  # Bytecode from the build machine must not ship; the shell runs
+  # the bundled interpreter with PYTHONDONTWRITEBYTECODE because
+  # /usr/lib is read-only for the user.
   find "$pkgdir/usr/lib/chiron" -name __pycache__ -type d -prune \
     -exec rm -rf {} +
 

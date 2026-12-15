@@ -75,8 +75,10 @@ quota and no middleman.
   | 🪟 Windows | `chiron-0.1.0-windows-x64-setup.exe` |
 
   First launch asks one question: connect to your server, or run
-  everything locally. Local mode needs Python 3.11 or newer; the
-  AppImage also needs WebKitGTK 4.1 and GTK 3 on the system. The
+  everything locally. From 0.1.1 the desktop installers bundle
+  Python with everything it needs, so local mode runs without
+  installing Python; the AppImage still needs WebKitGTK 4.1 and
+  GTK 3 on the system. The
   Windows installer is not code signed yet, so SmartScreen may warn
   on first run; choose **More info**, then **Run anyway**, and verify
   the SHA256 checksum published with the release.

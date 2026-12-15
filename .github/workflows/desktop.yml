@@ -11,8 +11,10 @@ name: Desktop
 #
 # The shell lives in desktop/ (desktop/src-tauri/tauri.conf.json,
 # identifier app.usechiron.desktop, productName Chiron). CI prepares
-# desktop/resources/ before building; see packaging/README.md for the
-# exact path contract the shell must match.
+# desktop/resources/ before building, including a bundled Python
+# interpreter with the backend dependencies (packaging/bundle-python.sh),
+# so no package needs Python on the user's machine. See
+# packaging/README.md for the exact path contract the shell must match.
 on:
   workflow_dispatch:
     inputs:
@@ -48,7 +50,7 @@ jobs:
     name: Desktop (${{ matrix.platform }})
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-desktop]')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -103,11 +105,13 @@ jobs:
           const resources = JSON.stringify(conf.bundle?.resources ?? "");
           if (
             !resources.includes("resources/backend") ||
-            !resources.includes("resources/web")
+            !resources.includes("resources/web") ||
+            !resources.includes("resources/python")
           ) {
             fail(
-              "bundle.resources must ship the prepared backend and web/dist " +
-                "from desktop/resources (see packaging/README.md).",
+              "bundle.resources must ship the prepared backend, web/dist " +
+                "and bundled Python from desktop/resources " +
+                "(see packaging/README.md).",
             );
           }
           if (process.env.GITHUB_REF_TYPE === "tag") {
@@ -196,11 +200,38 @@ jobs:
             echo "No desktop/package.json; skipping."
           fi
 
+      # The pinned Python interpreter downloads are cached between
+      # runs; bundle-python.sh verifies their sha256 either way.
+      - name: Cache bundled Python downloads
+        uses: actions/cache@v6
+        with:
+          path: desktop/.cache-python
+          key: bundled-python-${{ matrix.platform }}-${{ hashFiles('packaging/bundle-python.sh') }}
+
       # Copies backend/ (no data, __pycache__ or .venv) and web/dist
-      # into desktop/resources/. No venv is bundled on purpose.
+      # into desktop/resources/, then bundles a standalone Python
+      # with the backend dependencies installed
+      # (packaging/bundle-python.sh), so full local mode needs no
+      # Python on the user's machine and no first-run pip install.
       - name: Prepare bundled resources
         shell: bash
         run: bash packaging/prepare-resources.sh
+
+      # Prove the bundled interpreter runs the backend on its own:
+      # no system Python, no venv.
+      - name: Smoke test the bundled Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.platform }}" = "windows" ]; then
+            PY=desktop/resources/python/python.exe
+          else
+            PY=desktop/resources/python/bin/python3
+          fi
+          "$PY" --version
+          PYTHONPATH=desktop/resources/backend PYTHONDONTWRITEBYTECODE=1 \
+            "$PY" -c "import chiron, fastapi, uvicorn; print('bundled backend imports ok')"
+          du -sh desktop/resources/python
 
       - name: Build and bundle
         shell: bash
@@ -288,8 +319,7 @@ jobs:
             libappindicator-gtk3 \
             openssl \
             pkgconf \
-            python \
-            python-pip \
+            curl \
             hicolor-icon-theme
 
       # On a version tag the package version follows the tag; on a
@@ -409,9 +439,10 @@ jobs:
           other Linux distributions (make it executable, then run it;
           it still needs WebKitGTK 4.1 and GTK 3 on the system).
 
-          Local mode needs Python 3.11 or newer on the machine; the app
-          creates its own virtual environment on first launch. Client
-          mode (connecting to your own Chiron server) needs no Python.
+          Python is bundled in every package: full local mode and the
+          client-mode offline replica run without installing Python
+          and without a first-run download. The AppImage still needs
+          WebKitGTK 4.1 and GTK 3 on the system.
 
           The Windows installer is not code-signed yet, so SmartScreen
           may warn on first run: choose "More info", then "Run anyway".

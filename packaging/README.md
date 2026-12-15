@@ -8,8 +8,9 @@ shell code itself (`desktop/src-tauri/src`, `desktop/ui`) is separate.
 
 | Platform | Artifact | Built by |
 | --- | --- | --- |
-| Debian / Ubuntu | `.deb` | `ubuntu-22.04` runner, `cargo tauri build --bundles deb,rpm` |
+| Debian / Ubuntu | `.deb` | `ubuntu-22.04` runner, `cargo tauri build --bundles deb,rpm,appimage` |
 | Fedora / RHEL | `.rpm` | same Linux job as the `.deb` |
+| Other Linux | `.AppImage` | same Linux job as the `.deb` |
 | Windows | NSIS `-setup.exe` | `windows-latest` runner, `cargo tauri build --bundles nsis` |
 | Arch | `.pkg.tar.zst` | `archlinux` container running `makepkg` on `packaging/arch/PKGBUILD` |
 
@@ -32,6 +33,8 @@ runs `packaging/prepare-resources.sh`, which produces:
 desktop/resources/
   backend/          copy of backend/
   web/dist/         copy of the built web/dist/
+  python/           bundled Python interpreter with the backend
+                    dependencies installed
 ```
 
 The backend copy excludes `backend/data`, any `.venv` or `venv`,
@@ -41,11 +44,24 @@ the installer is as large as the backend tree; pruning `backend/tests`
 or `backend/web` out of the bundle is a backend-owner decision, not
 something packaging does silently.
 
-No Python virtual environment is bundled, on purpose: a venv contains
-platform-specific binaries and absolute paths. In local mode the shell
-creates a venv per user on first launch and installs
-`backend/requirements/full.txt` into it. Client mode (connecting to an
-existing Chiron server) needs no Python at all.
+Python is bundled, since 0.1.1: `packaging/bundle-python.sh` (called
+by prepare-resources) downloads a pinned standalone CPython, verifies
+its sha256, and installs `backend/requirements/full.txt` into it at
+build time. Linux uses python-build-standalone
+(`install_only_stripped`, relocatable, `resources/python/bin/python3`);
+Windows uses the python.org embeddable zip with site-packages enabled
+in `python313._pth` and pip bootstrapped from a pinned wheel
+(`resources/python/python.exe`). Full local mode and the client-mode
+offline replica both start that interpreter directly: no Python on
+the user's machine, no venv, no first-run download. The backend
+itself is not pip-installed; the shell runs it from
+`resources/backend` via `PYTHONPATH`. Downloads are cached in
+`desktop/.cache-python/` (gitignored, cached by CI). Set
+`CHIRON_SKIP_BUNDLED_PYTHON=1` for a quick local shell build without
+it; the shell then falls back to creating a venv from a system
+Python 3.11 to 3.14, which is a development path, not a release one.
+Installers are correspondingly larger: the interpreter plus
+dependencies is the bulk of every package.
 
 The relative layout mirrors the repo (`backend/` next to `web/dist/`),
 so backend code that locates the web build relative to itself keeps
@@ -87,10 +103,11 @@ and the Linux runtime dependencies below. Paths are relative to
 {
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "nsis"],
+    "targets": ["deb", "rpm", "appimage", "nsis"],
     "resources": {
       "../resources/backend": "resources/backend",
-      "../resources/web": "resources/web"
+      "../resources/web/dist": "resources/web/dist",
+      "../resources/python": "resources/python"
     },
     "linux": {
       "deb": {
@@ -98,10 +115,7 @@ and the Linux runtime dependencies below. Paths are relative to
           "libwebkit2gtk-4.1-0",
           "libgtk-3-0",
           "libayatana-appindicator3-1",
-          "librsvg2-2",
-          "python3 (>= 3.11) | python3.11",
-          "python3 (<< 3.15)",
-          "python3-venv | python3.11-venv"
+          "librsvg2-2"
         ]
       },
       "rpm": {
@@ -109,14 +123,12 @@ and the Linux runtime dependencies below. Paths are relative to
           "webkit2gtk4.1",
           "gtk3",
           "libappindicator-gtk3",
-          "librsvg2",
-          "python3 >= 3.11",
-          "python3 < 3.15"
+          "librsvg2"
         ]
       }
     },
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" }
+      "nsis": { "installMode": "currentUser" }
     }
   }
 }
@@ -124,26 +136,22 @@ and the Linux runtime dependencies below. Paths are relative to
 
 Notes on those dependencies:
 
-- Python bounds come from `backend/pyproject.toml`
-  (`requires-python = ">=3.11,<3.15"`).
-- Debian/Ubuntu: `python3` plus `python3-venv`, because the shell
-  creates a venv on first local-mode launch and Debian splits
-  `ensurepip` into the `-venv` package. The `python3.11` alternatives
-  keep the `.deb` installable on Ubuntu 22.04, whose default `python3`
-  is 3.10. The supported floor is otherwise Debian 12 / Ubuntu 24.04.
-- Fedora: there is no `python3-venv` package; `venv` is part of the
-  standard library in the `python3` package. Do not add
-  `python3-venv` to the RPM dependencies or `dnf` will refuse the
-  package. Verify on a clean Fedora install that `python3 -m venv`
-  also bootstraps pip (that part comes from `python3-pip-wheel`); if
-  it does not, add that package to the RPM list.
-- Arch: `packaging/arch/PKGBUILD` already declares `webkit2gtk-4.1`,
-  `gtk3`, `python>=3.11`, `python<3.15` and `python-pip` (for venv
-  pip bootstrapping). Keep the three lists in sync when they change.
-- Windows: the NSIS installer bundles no Python. Local mode needs
-  Python 3.11 or newer installed from python.org (with the `py`
-  launcher). `webviewInstallMode: downloadBootstrapper` makes the
-  installer fetch the WebView2 runtime on machines that lack it.
+- No package depends on a system Python anymore. The interpreter is
+  bundled (above), so the `.deb`, `.rpm` and Arch package declare no
+  `python3`/`python` dependency, and the NSIS installer needs no
+  python.org install or `py` launcher.
+- What remains is the webview stack: WebKitGTK 4.1, GTK 3,
+  libayatana-appindicator and librsvg. The AppImage cannot declare
+  dependencies, so it still needs WebKitGTK 4.1 and GTK 3 present on
+  the system; the download copy says so.
+- Arch: `packaging/arch/PKGBUILD` declares the same webview stack
+  (`webkit2gtk-4.1`, `gtk3`, `librsvg`, `libappindicator-gtk3`).
+  Building it needs network access, because bundle-python.sh
+  downloads the pinned interpreter and pip installs the backend
+  dependencies into it; `curl` is a makedepend for that.
+- Windows: the NSIS installer is per-user (`currentUser`), so the
+  bundled interpreter lands in a writable folder. SmartScreen still
+  warns because the installer is unsigned (below).
 
 At runtime the shell must resolve resources in this order:
 
@@ -156,13 +164,16 @@ At runtime the shell must resolve resources in this order:
    `resources/web/dist/` (development).
 
 Writable state never goes into the resource tree, which is read-only
-in `/usr/lib` or in the NSIS install directory. The venv, `CHIRON_HOME` data and
-settings belong in the per-user app data directory. The shell should
-probe interpreters in the order `python3.13`, `python3.12`,
-`python3.11`, then `python3` (on Windows: `py -3.13`, `py -3.12`,
-`py -3.11`, then `python`), reject anything outside 3.11 to 3.14,
-and enable auth on first local launch the way `tools/start.sh` does
-for server installs.
+in `/usr/lib`. `CHIRON_HOME` data, settings and `backend.log` belong
+in the per-user app data directory. The shell starts
+`resources/python/bin/python3` (Windows: `resources/python/python.exe`)
+with `PYTHONPATH` pointing at `resources/backend`,
+`PYTHONDONTWRITEBYTECODE=1`, and `PYTHONUSERBASE` in the app-data
+folder so optional one-click package installs from Settings land
+somewhere writable. Only a development build without prepared
+resources falls back to probing system interpreters and creating a
+venv. Auth is enabled before first local launch the way
+`tools/start.sh` does for server installs.
 
 ## Windows SmartScreen warning
 
@@ -221,29 +232,23 @@ Versions carry no `v` prefix anywhere.
 
 ## Testing limits
 
-What was verified when this packaging was written: the workflow YAML
-parses, `bash -n` passes on `packaging/prepare-resources.sh` and
-`packaging/arch/PKGBUILD`, and the resource preparation plus the Arch
-source-tarball step were exercised locally against this checkout.
+CI is the build test: every push touching `desktop/`, `packaging/` or
+the workflow builds all five packages, smoke-tests the bundled
+interpreter importing the backend, and uploads the installers as
+artifacts. What CI cannot prove, and what still needs a real machine
+before a release is called verified:
 
-What was not verified, because the desktop shell was not in the repo
-yet and there is no Windows or Arch runner on the authoring machine:
+- The NSIS installer on a clean Windows machine with no Python
+  installed: install, first local-mode launch, wizard, SmartScreen
+  flow.
+- The `.deb` on a clean Debian/Ubuntu, the `.rpm` on a clean Fedora,
+  and the Arch package with `pacman -U`, each with no Python
+  installed, first local-mode launch included.
+- The AppImage on a distribution other than the build runner, with
+  WebKitGTK 4.1 and GTK 3 present.
 
-- An end-to-end `cargo tauri build` for any bundle format.
-- That Tauri's generated `.deb`/`.rpm` dependency lists do not
-  duplicate the explicit ones above (harmless if they do, but check
-  `dpkg-deb -f` and `rpm -qp --requires` on the first build).
-- `makepkg` completing in the Arch container, and the resulting
-  package installing with `pacman -U`.
-- The NSIS installer on a clean Windows machine, including the
-  WebView2 bootstrapper and the SmartScreen flow.
-- First local-mode launch: venv creation, `pip install -r
-  requirements/full.txt`, and the backend serving `web/dist` from the
-  bundled layout, on each platform.
-
-The first `workflow_dispatch` run after the shell merges is the real
-test. Inspect bundle contents before tagging a release:
-`dpkg-deb -c` for the `.deb`, `rpm -qlp` for the `.rpm`,
-`pacman -Qlp` for the Arch package, and a clean-VM install for the
-NSIS setup. Confirm each one contains `backend/` and `web/dist/`
-resources, and contains no `data/`, `.venv` or `__pycache__`.
+Inspect bundle contents before tagging a release: `dpkg-deb -c` for
+the `.deb`, `rpm -qlp` for the `.rpm`, `pacman -Qlp` for the Arch
+package. Confirm each one contains `backend/`, `web/dist/` and
+`python/` resources, and contains no `data/`, `.venv` or
+`__pycache__`.

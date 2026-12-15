@@ -43,7 +43,7 @@
 
   <button class="card" id="local">
     <strong>Run everything on this computer</strong>
-    <span>Full local mode. Chiron starts its own backend here and keeps your books, notes, and data in your user folder. First start installs Python dependencies and can take a few minutes.</span>
+    <span>Full local mode. Chiron starts its own backend here and keeps your books, notes, and data in your user folder. Python and everything it needs are bundled in the app, so it starts right away, online or offline.</span>
   </button>
 
   <button class="card" id="client">
@@ -69,7 +69,7 @@
   async function go(mode, server, username, password) {
     try {
       say(mode === 'local'
-        ? 'Starting Chiron on this computer. First start can take a few minutes.'
+        ? 'Starting Chiron on this computer.'
         : 'Connecting and syncing your local copy. First sync can take a while.');
       await invoke('choose_mode', { mode, server: server || null,
         username: username || null, password: password || null });

@@ -32,9 +32,7 @@
           "libwebkit2gtk-4.1-0",
           "libgtk-3-0",
           "libayatana-appindicator3-1",
-          "librsvg2-2",
-          "python3 (>= 3.11) | python3.11",
-          "python3-venv | python3.11-venv"
+          "librsvg2-2"
         ]
       },
       "rpm": {
@@ -42,15 +40,15 @@
           "webkit2gtk4.1",
           "gtk3",
           "libayatana-appindicator-gtk3",
-          "librsvg2",
-          "python3 >= 3.11"
+          "librsvg2"
         ]
       }
     },
     "longDescription": "Chiron is a self-hosted AI learning and workspace. Run it fully on this computer, or connect to your own Chiron server. Bring your own AI provider key.",
     "resources": {
       "../resources/backend": "resources/backend",
-      "../resources/web/dist": "resources/web/dist"
+      "../resources/web/dist": "resources/web/dist",
+      "../resources/python": "resources/python"
     },
     "shortDescription": "Self-hosted AI learning and workspace",
     "targets": [

@@ -1,10 +1,14 @@
 // Chiron desktop shell (Tauri 2).
 //
-// First run shows a mode picker (desktop/ui): client mode points the
-// webview at the user's own Chiron server; full local mode starts the
-// bundled Python backend as a sidecar on 127.0.0.1 with its data in the
-// user's app-data folder, then points the webview at it. Auth and the
-// first-run wizard are the backend's own, identical to the server package.
+// First run shows a mode picker (desktop/ui): client mode pairs with
+// the user's own Chiron server and runs the bundled backend as an
+// offline replica; full local mode starts the same backend with its
+// own data. Both run on 127.0.0.1 with data in the user's app-data
+// folder, then the webview points at the local backend. The Python
+// interpreter and its dependencies ship inside the installer
+// (resources/python, see packaging/bundle-python.sh), so neither
+// mode needs Python installed on the machine. Auth and the first-run
+// wizard are the backend's own, identical to the server package.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::{Deserialize, Serialize};
@@ -75,7 +79,7 @@ fn find_python() -> Result<String, String> {
             return Ok(cand.to_string());
         }
     }
-    Err("Python 3.11 or newer is required for full local mode. Install it, or use client mode with your own server.".into())
+    Err("This install has no bundled Python and no Python 3.11 or newer was found on the machine. Reinstall Chiron, or install Python 3.11+ and try again.".into())
 }
 
 fn venv_python(venv: &Path) -> PathBuf {
@@ -84,6 +88,20 @@ fn venv_python(venv: &Path) -> PathBuf {
     } else {
         venv.join("bin").join("python")
     }
+}
+
+/// The interpreter shipped in the installer, if this build has one.
+/// Release builds always do; a bare `cargo run` in a checkout without
+/// prepared resources does not, and falls back to a system-Python venv.
+fn bundled_python(resources: &Path) -> Option<PathBuf> {
+    let candidate = if cfg!(windows) {
+        // pythonw.exe: no console window flashes behind the app.
+        // Output still lands in backend.log.
+        resources.join("python").join("pythonw.exe")
+    } else {
+        resources.join("python").join("bin").join("python3")
+    };
+    candidate.is_file().then_some(candidate)
 }
 
 fn run_checked(cmd: &mut Command, what: &str) -> Result<(), String> {
@@ -142,42 +160,77 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
         let _ = fs::set_permissions(&data_dir, fs::Permissions::from_mode(0o700));
     }
 
-    let venv = base_dir.join("venv");
-    let py = venv_python(&venv);
-    if !py.exists() {
-        let system_py = find_python()?;
-        run_checked(
-            Command::new(&system_py).args(["-m", "venv"]).arg(&venv),
-            "creating the Python environment",
-        )?;
-        run_checked(
-            Command::new(&py).args(["-m", "pip", "install", "--upgrade", "pip", "-q"]),
-            "upgrading pip",
-        )?;
-        run_checked(
-            Command::new(&py)
-                .args(["-m", "pip", "install", "-q", "-r"])
-                .arg(backend.join("requirements").join("full.txt")),
-            "installing Chiron dependencies",
-        )?;
-        run_checked(
-            Command::new(&py)
-                .args(["-m", "pip", "install", "-q", "-e"])
-                .arg(&backend)
-                .arg("--no-deps"),
-            "installing the Chiron backend",
-        )?;
-    }
+    // Prefer the interpreter bundled in the installer: dependencies
+    // are already installed in it, so first start is immediate and
+    // works offline. The venv path below is only a fallback for
+    // development builds without prepared resources.
+    let py = match bundled_python(&resources) {
+        Some(bundled) => bundled,
+        None => {
+            let venv = base_dir.join("venv");
+            let venv_py = venv_python(&venv);
+            if !venv_py.exists() {
+                let system_py = find_python()?;
+                run_checked(
+                    Command::new(&system_py).args(["-m", "venv"]).arg(&venv),
+                    "creating the Python environment",
+                )?;
+                run_checked(
+                    Command::new(&venv_py).args(["-m", "pip", "install", "--upgrade", "pip", "-q"]),
+                    "upgrading pip",
+                )?;
+                run_checked(
+                    Command::new(&venv_py)
+                        .args(["-m", "pip", "install", "-q", "-r"])
+                        .arg(backend.join("requirements").join("full.txt")),
+                    "installing Chiron dependencies",
+                )?;
+                run_checked(
+                    Command::new(&venv_py)
+                        .args(["-m", "pip", "install", "-q", "-e"])
+                        .arg(&backend)
+                        .arg("--no-deps"),
+                    "installing the Chiron backend",
+                )?;
+            }
+            venv_py
+        }
+    };
 
     force_auth_on(&data_dir)?;
+    // Backend output goes to a log in the data folder instead of
+    // /dev/null, so a failed start can be diagnosed after the fact.
+    let log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data_dir.join("backend.log"))
+        .ok();
+    let (stdout, stderr) = match log {
+        Some(file) => {
+            let err = file.try_clone().ok();
+            (
+                Stdio::from(file),
+                err.map(Stdio::from).unwrap_or_else(Stdio::null),
+            )
+        }
+        None => (Stdio::null(), Stdio::null()),
+    };
     let child = Command::new(&py)
         .args(["-m", "chiron", "serve", "--host", "127.0.0.1", "--port"])
         .arg(port.to_string())
         .current_dir(&backend)
         .env("CHIRON_HOME", &data_dir)
         .env("CHIRON_DESKTOP_REPLICA", if replica { "1" } else { "0" })
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        // The backend package runs from the resources tree, the same
+        // layout as the repo; it is not pip-installed.
+        .env("PYTHONPATH", &backend)
+        // The install tree can be read-only (/usr/lib, Program Files).
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        // Optional one-click package installs from Settings land in a
+        // writable user site-packages instead of the install tree.
+        .env("PYTHONUSERBASE", base_dir.join("python-user"))
+        .stdout(stdout)
+        .stderr(stderr)
         .spawn()
         .map_err(|e| format!("starting the Chiron backend: {e}"))?;
     *slot.lock().unwrap() = Some(child);
@@ -189,7 +242,7 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
         }
         std::thread::sleep(Duration::from_millis(400));
     }
-    Err("The local Chiron backend did not start in time.".into())
+    Err("The local Chiron backend did not start in time. Details are in backend.log in the Chiron data folder.".into())
 }
 
 fn start_local_backend(app: &AppHandle, slot: &Mutex<Option<Child>>) -> Result<(), String> {

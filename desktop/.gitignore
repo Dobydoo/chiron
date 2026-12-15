@@ -1,2 +1,3 @@
 resources/
 src-tauri/target/
+.cache-python/
