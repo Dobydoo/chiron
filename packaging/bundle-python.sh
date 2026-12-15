@@ -155,16 +155,22 @@ if [ "$PLATFORM" = "linux" ]; then
     "$DEST/lib/python3.13/turtledemo"
 fi
 
-# Smoke test the exact way the shell will run it: backend on
-# PYTHONPATH, no venv, no system Python involved.
-BACKEND_DIR="$RESOURCES/backend"
-[ -d "$BACKEND_DIR/chiron" ] || BACKEND_DIR="$ROOT/backend"
-# python.exe does not understand MSYS paths (/d/a/...); the shell
-# passes a native Windows path at runtime, so do the same here.
+# Register the backend package with the interpreter. The Windows
+# embeddable build ignores PYTHONPATH entirely because python313._pth
+# defines sys.path, so an environment variable cannot do this; a .pth
+# file in site-packages with a path relative to site-packages works
+# on both platforms and survives the install folder moving.
 if [ "$PLATFORM" = "windows" ]; then
-  BACKEND_DIR="$(cygpath -w "$BACKEND_DIR")"
+  # Lib/site-packages -> resources/backend
+  printf '..\\..\\..\\backend\n' > "$DEST/Lib/site-packages/chiron-backend.pth"
+else
+  # lib/python3.13/site-packages -> resources/backend
+  printf '../../../../backend\n' > "$DEST/lib/python3.13/site-packages/chiron-backend.pth"
 fi
-PYTHONPATH="$BACKEND_DIR" PYTHONDONTWRITEBYTECODE=1 "$PYBIN" -c \
+
+# Smoke test the exact way the shell will run it: no PYTHONPATH, no
+# venv, no system Python involved.
+PYTHONDONTWRITEBYTECODE=1 "$PYBIN" -c \
   "import sys, chiron, fastapi, uvicorn; print('bundled python ok:', sys.version.split()[0])"
 
 echo "Bundled Python ($PLATFORM):"

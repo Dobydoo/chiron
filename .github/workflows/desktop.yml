@@ -233,7 +233,10 @@ jobs:
             PY=desktop/resources/python/bin/python3
           fi
           "$PY" --version
-          PYTHONPATH=desktop/resources/backend PYTHONDONTWRITEBYTECODE=1 \
+          # No PYTHONPATH: the backend is registered through a .pth
+          # file in site-packages (the Windows embeddable build
+          # ignores PYTHONPATH), and this proves it.
+          PYTHONDONTWRITEBYTECODE=1 \
             "$PY" -c "import chiron, fastapi, uvicorn; print('bundled backend imports ok')"
           du -sh desktop/resources/python
 
