@@ -62,7 +62,18 @@ download() {
   local url="$1" sha="$2" file="$3"
   if [ ! -f "$CACHE/$file" ]; then
     echo "Downloading $file"
-    curl -fL --retry 3 -o "$CACHE/$file.part" "$url"
+    if ! curl -fsSL --retry 3 -o "$CACHE/$file.part" "$url"; then
+      # Git Bash curl on the Windows runner fails against
+      # python.org; PowerShell's downloader does not.
+      if command -v powershell.exe >/dev/null 2>&1; then
+        echo "curl failed; retrying with PowerShell"
+        powershell.exe -NoProfile -Command \
+          "Invoke-WebRequest -Uri '$url' -OutFile '$(cygpath -w "$CACHE/$file.part")'"
+      else
+        echo "error: downloading $url failed" >&2
+        return 1
+      fi
+    fi
     mv "$CACHE/$file.part" "$CACHE/$file"
   fi
   echo "$sha  $CACHE/$file" | sha256sum -c - >/dev/null

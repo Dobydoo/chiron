@@ -265,9 +265,11 @@ jobs:
           for log in prepare-resources.log build-bundle.log; do
             [ -f "$log" ] || continue
             # One multiline annotation: GitHub caps annotations per
-            # step, so line-by-line echoes lose the tail.
-            tail -n 40 "$log" | sed 's/%/%25/g' > /tmp/tail.txt
-            echo "::error::tail of $log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
+            # step and truncates long messages, so surface the error
+            # lines plus the last few lines, not the verbose tail.
+            { grep -iE 'error|failed|fatal|panic' "$log" | tail -n 15; tail -n 5 "$log"; } \
+              | sed 's/%/%25/g' > /tmp/tail.txt
+            echo "::error::errors in $log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
           done
 
       # Uniform lowercase asset names across every distributor, so the
@@ -417,8 +419,9 @@ jobs:
         shell: bash
         run: |
           [ -f arch-build.log ] || exit 0
-          tail -n 40 arch-build.log | sed 's/%/%25/g' > /tmp/tail.txt
-          echo "::error::tail of arch-build.log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
+          { grep -iE 'error|failed|fatal|panic' arch-build.log | tail -n 15; tail -n 5 arch-build.log; } \
+            | sed 's/%/%25/g' > /tmp/tail.txt
+          echo "::error::errors in arch-build.log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
 
       - name: Rename Arch package to the uniform asset pattern
         shell: bash
