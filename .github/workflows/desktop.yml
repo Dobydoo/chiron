@@ -39,7 +39,9 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer main push supersedes the previous packaging run; tag
+  # builds (releases) are never cancelled.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -262,10 +264,10 @@ jobs:
         run: |
           for log in prepare-resources.log build-bundle.log; do
             [ -f "$log" ] || continue
-            echo "::error::tail of $log"
-            tail -n 60 "$log" | sed 's/%/%25/g' | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            # One multiline annotation: GitHub caps annotations per
+            # step, so line-by-line echoes lose the tail.
+            tail -n 40 "$log" | sed 's/%/%25/g' > /tmp/tail.txt
+            echo "::error::tail of $log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
           done
 
       # Uniform lowercase asset names across every distributor, so the
@@ -415,9 +417,8 @@ jobs:
         shell: bash
         run: |
           [ -f arch-build.log ] || exit 0
-          tail -n 60 arch-build.log | sed 's/%/%25/g' | while IFS= read -r line; do
-            echo "::error::$line"
-          done
+          tail -n 40 arch-build.log | sed 's/%/%25/g' > /tmp/tail.txt
+          echo "::error::tail of arch-build.log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
 
       - name: Rename Arch package to the uniform asset pattern
         shell: bash
