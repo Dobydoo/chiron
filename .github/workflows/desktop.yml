@@ -59,7 +59,7 @@ jobs:
         include:
           - platform: linux
             os: ubuntu-22.04
-            bundles: deb,rpm,appimage
+            bundles: deb,rpm
           - platform: windows
             os: windows-latest
             bundles: nsis
@@ -244,6 +244,17 @@ jobs:
           set -o pipefail
           cargo tauri build --bundles ${{ matrix.bundles }} --verbose 2>&1 | tee ../build-bundle.log
 
+      # The AppImage is built by hand with appimagetool: Tauri's
+      # linuxdeploy bundler scans every ELF file in the bundled
+      # Python and fails on hashed wheel libraries. See
+      # packaging/build-appimage.sh.
+      - name: Build AppImage
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -o pipefail
+          bash packaging/build-appimage.sh 2>&1 | tee build-appimage.log
+
       # Job logs need repo admin rights to download; keep the failing
       # step output as an artifact so packaging failures are visible.
       - name: Upload failure logs
@@ -254,6 +265,7 @@ jobs:
           path: |
             prepare-resources.log
             build-bundle.log
+            build-appimage.log
           if-no-files-found: ignore
 
       # Annotations are readable without repo admin rights, unlike
@@ -262,7 +274,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          for log in prepare-resources.log build-bundle.log; do
+          for log in prepare-resources.log build-bundle.log build-appimage.log; do
             [ -f "$log" ] || continue
             # One multiline annotation: GitHub caps annotations per
             # step and truncates long messages, so surface the error

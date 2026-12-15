@@ -159,6 +159,11 @@ fi
 # PYTHONPATH, no venv, no system Python involved.
 BACKEND_DIR="$RESOURCES/backend"
 [ -d "$BACKEND_DIR/chiron" ] || BACKEND_DIR="$ROOT/backend"
+# python.exe does not understand MSYS paths (/d/a/...); the shell
+# passes a native Windows path at runtime, so do the same here.
+if [ "$PLATFORM" = "windows" ]; then
+  BACKEND_DIR="$(cygpath -w "$BACKEND_DIR")"
+fi
 PYTHONPATH="$BACKEND_DIR" PYTHONDONTWRITEBYTECODE=1 "$PYBIN" -c \
   "import sys, chiron, fastapi, uvicorn; print('bundled python ok:', sys.version.split()[0])"
 

@@ -10,7 +10,7 @@ shell code itself (`desktop/src-tauri/src`, `desktop/ui`) is separate.
 | --- | --- | --- |
 | Debian / Ubuntu | `.deb` | `ubuntu-22.04` runner, `cargo tauri build --bundles deb,rpm,appimage` |
 | Fedora / RHEL | `.rpm` | same Linux job as the `.deb` |
-| Other Linux | `.AppImage` | same Linux job as the `.deb` |
+| Other Linux | `.AppImage` | same Linux job, `packaging/build-appimage.sh` (appimagetool) |
 | Windows | NSIS `-setup.exe` | `windows-latest` runner, `cargo tauri build --bundles nsis` |
 | Arch | `.pkg.tar.zst` | `archlinux` container running `makepkg` on `packaging/arch/PKGBUILD` |
 
@@ -103,7 +103,7 @@ and the Linux runtime dependencies below. Paths are relative to
 {
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "appimage", "nsis"],
+    "targets": ["deb", "rpm", "nsis"],
     "resources": {
       "../resources/backend": "resources/backend",
       "../resources/web/dist": "resources/web/dist",
@@ -143,7 +143,15 @@ Notes on those dependencies:
 - What remains is the webview stack: WebKitGTK 4.1, GTK 3,
   libayatana-appindicator and librsvg. The AppImage cannot declare
   dependencies, so it still needs WebKitGTK 4.1 and GTK 3 present on
-  the system; the download copy says so.
+  the system; the download copy says so. It is built by
+  `packaging/build-appimage.sh` with appimagetool, not Tauri's
+  linuxdeploy bundler: linuxdeploy scans every ELF file in the
+  bundled Python and fails on hashed wheel libraries
+  (`faiss_cpu.libs/libgfortran` needs `libquadmath-<hash>.so`). The
+  manual AppImage bundles no system libraries and mirrors the Tauri
+  layout (`usr/bin/chiron-desktop`,
+  `usr/lib/Chiron/resources/...`) so resource resolution is the
+  same. `appimage` is therefore not in `tauri.conf.json` targets.
 - Arch: `packaging/arch/PKGBUILD` declares the same webview stack
   (`webkit2gtk-4.1`, `gtk3`, `librsvg`, `libappindicator-gtk3`).
   Building it needs network access, because bundle-python.sh

@@ -224,6 +224,10 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
         // The backend package runs from the resources tree, the same
         // layout as the repo; it is not pip-installed.
         .env("PYTHONPATH", &backend)
+        // The AppImage runtime exports PYTHONHOME pointing into the
+        // bundle; it would send the bundled interpreter to the wrong
+        // prefix. The interpreter finds its own home from its path.
+        .env_remove("PYTHONHOME")
         // The install tree can be read-only (/usr/lib, Program Files).
         .env("PYTHONDONTWRITEBYTECODE", "1")
         // Optional one-click package installs from Settings land in a
