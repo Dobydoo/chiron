@@ -267,7 +267,7 @@ jobs:
             # One multiline annotation: GitHub caps annotations per
             # step and truncates long messages, so surface the error
             # lines plus the last few lines, not the verbose tail.
-            { grep -iE 'error|failed|fatal|panic' "$log" | tail -n 15; tail -n 5 "$log"; } \
+            { grep -iE 'error|failed|fatal|panic' "$log" | tail -n 15 || true; tail -n 5 "$log"; } \
               | sed 's/%/%25/g' > /tmp/tail.txt
             echo "::error::errors in $log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
           done
@@ -419,7 +419,7 @@ jobs:
         shell: bash
         run: |
           [ -f arch-build.log ] || exit 0
-          { grep -iE 'error|failed|fatal|panic' arch-build.log | tail -n 15; tail -n 5 arch-build.log; } \
+          { grep -iE 'error|failed|fatal|panic' arch-build.log | tail -n 15 || true; tail -n 5 arch-build.log; } \
             | sed 's/%/%25/g' > /tmp/tail.txt
           echo "::error::errors in arch-build.log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
 

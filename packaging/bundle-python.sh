@@ -88,8 +88,16 @@ extract_zip() {
   if command -v unzip >/dev/null 2>&1; then
     unzip -q -o "$archive" -d "$dest"
   else
+    # Expand-Archive only accepts a .zip extension; the pip wheel
+    # is a zip with a .whl name, so extract a renamed copy.
+    local zip="$archive"
+    if [ "${archive##*.}" != "zip" ]; then
+      zip="$dest/.extract.zip"
+      cp "$archive" "$zip"
+    fi
     powershell.exe -NoProfile -Command \
-      "Expand-Archive -Force -LiteralPath '$(cygpath -w "$archive")' -DestinationPath '$(cygpath -w "$dest")'"
+      "Expand-Archive -Force -LiteralPath '$(cygpath -w "$zip")' -DestinationPath '$(cygpath -w "$dest")'"
+    [ "$zip" = "$archive" ] || rm -f "$zip"
   fi
 }
 
