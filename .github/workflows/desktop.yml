@@ -254,6 +254,20 @@ jobs:
             build-bundle.log
           if-no-files-found: ignore
 
+      # Annotations are readable without repo admin rights, unlike
+      # job logs and artifacts, so surface the log tails there too.
+      - name: Surface failure log tails
+        if: failure()
+        shell: bash
+        run: |
+          for log in prepare-resources.log build-bundle.log; do
+            [ -f "$log" ] || continue
+            echo "::error::tail of $log"
+            tail -n 60 "$log" | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          done
+
       # Uniform lowercase asset names across every distributor, so the
       # release asset list reads as one pattern instead of each
       # bundler's own naming scheme.
@@ -395,6 +409,15 @@ jobs:
           name: chiron-failure-logs-arch
           path: arch-build.log
           if-no-files-found: ignore
+
+      - name: Surface Arch failure log tail
+        if: failure()
+        shell: bash
+        run: |
+          [ -f arch-build.log ] || exit 0
+          tail -n 60 arch-build.log | sed 's/%/%25/g' | while IFS= read -r line; do
+            echo "::error::$line"
+          done
 
       - name: Rename Arch package to the uniform asset pattern
         shell: bash
