@@ -56,10 +56,6 @@
   <provides>
     <binary>chiron-desktop</binary>
   </provides>
-  <branding>
-    <color type="primary" scheme_preference="light">#f7f2ea</color>
-    <color type="primary" scheme_preference="dark">#221a14</color>
-  </branding>
   <releases>
     <release version="0.1.1" date="2026-12-19">
       <description>

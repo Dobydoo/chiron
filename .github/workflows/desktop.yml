@@ -155,8 +155,16 @@ jobs:
       - name: Validate AppStream metainfo
         if: matrix.platform == 'linux'
         run: |
-          appstreamcli validate --no-net \
-            packaging/linux/app.usechiron.desktop.metainfo.xml
+          if ! appstreamcli validate --no-net \
+            packaging/linux/app.usechiron.desktop.metainfo.xml \
+            > /tmp/appstream-validate.txt 2>&1; then
+            cat /tmp/appstream-validate.txt
+            # Annotations are readable without repo admin rights.
+            sed 's/%/%25/g' /tmp/appstream-validate.txt > /tmp/av.txt
+            echo "::error::appstreamcli validate failed%0A$(paste -sd'|' /tmp/av.txt | sed 's/|/%0A/g')"
+            exit 1
+          fi
+          cat /tmp/appstream-validate.txt
 
       - uses: dtolnay/rust-toolchain@stable
 
