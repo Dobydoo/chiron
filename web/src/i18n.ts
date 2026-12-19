@@ -748,6 +748,7 @@ const STRINGS_B = {
   'update.availableVersion': S('Versi baru tersedia', 'A new version is available'),
   'update.availableRebuild': S('Build perbaikan tersedia untuk versi ini', 'A fix build is available for this version'),
   'update.upToDate': S('Sudah versi dan build terbaru.', 'You are on the latest version and build.'),
+  'update.buildChange': S('Build {from} menjadi {to} sesudah update. Sesudah memasang dan membuka lagi, build di bagian bawah sidebar harus menunjukkan {to}.', 'Build {from} becomes {to} after updating. After installing and reopening, the build at the bottom of the sidebar should show {to}.'),
   'update.changelogVersion': S('Changelog versi', 'Version changelog'),
   'update.changelogRebuild': S('Changelog build perbaikan', 'Fix-build changelog'),
   'update.installedBuildCommit': S('Commit build terpasang', 'Installed build commit'),

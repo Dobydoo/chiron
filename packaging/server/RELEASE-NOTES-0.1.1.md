@@ -43,6 +43,11 @@ Here is everything new in this version, in plain words.
   you do not need to reopen the book.
 - **The app remembers how you connect.** Set the desktop app up once and it opens straight into your choice every time, no Welcome screen on every launch. Want to switch between running on this computer and connecting to your own Chiron server later? Change it in Settings inside Chiron, then reopen the app.
 - **Updating from inside the app works.** The desktop app now downloads the right installer for your computer, checks it, and opens it, and backups are kept with your own data. It also clears out a leftover backend from an older version instead of quietly talking to it, which was the real cause of the permission error some people saw when pressing Update now.
+- **Updates tell you which build you will get.** When a fix build
+  is available, the Updates dialog now spells out the build you
+  have and the build you will have after updating, so you can
+  check the build at the bottom of the sidebar after reopening
+  and know the update really landed.
 - **Notes are nicer to write in.** A formatting bar for bold, italic, headings, quotes, code, and links, bullet, numbered, and task lists that indent properly with Tab and continue when you press Enter, and a preview that shows the finished note. Tick tasks off right in the preview. Your existing notes open exactly as before.
 - **Software centers know Chiron now.** Every Linux installer
   carries the app details, name, description, icon, and screenshot,

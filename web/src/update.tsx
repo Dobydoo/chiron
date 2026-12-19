@@ -58,6 +58,9 @@ export function UpdatePanel() {
           {': '}{info.latest.version}{info.latest.build ? ` (${info.latest.build})` : ''}
         </p>
       )}
+      {info?.update_available && APP_BUILD_HASH && info.latest.build && APP_BUILD_HASH !== info.latest.build && (
+        <p className="desc">{t('update.buildChange', { from: APP_BUILD_HASH, to: info.latest.build })}</p>
+      )}
       {info && !info.update_available && <p className="desc">{t('update.upToDate')}</p>}
       <div className="kv-row"><span className="k">{t('update.current')}</span>
         <span className="v">{APP_VERSION}{APP_BUILD_HASH ? ` (${APP_BUILD_HASH})` : ''}</span></div>
