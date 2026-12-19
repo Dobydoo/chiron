@@ -243,6 +243,7 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
         .arg(port.to_string())
         .current_dir(&backend)
         .env("CHIRON_HOME", &data_dir)
+        .env("CHIRON_DESKTOP", "1")
         .env("CHIRON_DESKTOP_REPLICA", if replica { "1" } else { "0" })
         // The backend package runs from the resources tree, the same
         // layout as the repo; it is not pip-installed.

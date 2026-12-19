@@ -764,6 +764,11 @@ const STRINGS_B = {
   'update.checkFail': S('Gagal memeriksa pembaruan.', 'Update check failed.'),
   'update.fail': S('Update gagal.', 'Update failed.'),
   'update.adminOnly': S('Hanya admin yang bisa memeriksa dan menjalankan pembaruan.', 'Only an admin can check for and run updates.'),
+  'update.err.permission': S('Chiron tidak bisa menulis ke tempat yang dibutuhkan. Datamu tidak berubah; coba pasang pembaruan manual dari halaman unduhan.', 'Chiron could not write where it needed to. Your data is unchanged; try installing the update manually from the download page.'),
+  'update.err.network': S('Pembaruan tidak bisa diunduh. Periksa koneksi internet lalu coba lagi.', 'The update could not be downloaded. Check the internet connection and try again.'),
+  'update.err.checksum': S('Pembaruan yang diunduh tidak lolos pemeriksaan keamanan, jadi tidak ada yang dipasang. Coba lagi ya.', 'The downloaded update did not pass its safety check, so nothing was installed. Please try again.'),
+  'update.err.missing': S('Installer untuk komputer ini tidak ditemukan di rilis terbaru. Datamu tidak berubah.', 'No installer for this computer was found in the latest release. Your data is unchanged.'),
+  'update.err.generic': S('Ada yang salah dan pembaruan tidak dipasang. Datamu tidak berubah; coba lagi ya.', 'Something went wrong and the update was not installed. Your data is unchanged; please try again.'),
   'update.backupFail': S('Backup gagal.', 'Backup failed.'),
 
   'telemetry.title': S('Telemetri anonim', 'Anonymous telemetry'),

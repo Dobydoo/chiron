@@ -52,7 +52,7 @@ HEADERS = {"Accept": "application/vnd.github+json",
            "User-Agent": "chiron-updater"}
 
 _state: dict = {"running": False, "step": "", "progress": 0,
-                "error": "", "done": False, "mode": ""}
+                "error": "", "error_code": "", "done": False, "mode": ""}
 _lock = threading.Lock()
 
 
@@ -68,14 +68,32 @@ def _data_dir() -> Path:
 
 
 def _backup_dir() -> Path:
-    d = _root() / "backups-updater"
+    # Backups live under the writable runtime home (the desktop app-data
+    # folder, or backend/ on a server), never in the install tree: a
+    # packaged desktop install sits in a root-owned folder such as
+    # /usr/lib, where creating backups-updater is permission-denied.
+    home = os.environ.get("CHIRON_HOME", "").strip()
+    base = Path(home) if home else _root() / "backend"
+    d = base / "backups-updater"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
+def _backup_dirs() -> list[Path]:
+    dirs = [_backup_dir()]
+    legacy = _root() / "backups-updater"
+    if legacy not in dirs and legacy.is_dir():
+        dirs.append(legacy)
+    return dirs
+
+
 def _mode() -> str:
     if os.environ.get("CHIRON_DESKTOP") == "1" or \
-            os.environ.get("CHIRON_MODE", "").strip().lower() == "desktop":
+            os.environ.get("CHIRON_MODE", "").strip().lower() == "desktop" or \
+            "CHIRON_DESKTOP_REPLICA" in os.environ:
+        # The desktop shell always sets CHIRON_DESKTOP_REPLICA (0 for
+        # full-local, 1 for the connect-mode replica), so its presence
+        # alone marks a desktop backend even if CHIRON_DESKTOP is unset.
         return "desktop"
     if Path("/.dockerenv").exists() or os.environ.get("CHIRON_DOCKER") == "1":
         return "docker"
@@ -84,8 +102,10 @@ def _mode() -> str:
 
 def _last_backup() -> dict | None:
     try:
-        files = sorted(_backup_dir().glob("chiron-data-*.tar.gz"),
-                       key=lambda p: p.stat().st_mtime, reverse=True)
+        files = sorted(
+            (f for d in _backup_dirs()
+             for f in d.glob("chiron-data-*.tar.gz")),
+            key=lambda p: p.stat().st_mtime, reverse=True)
     except Exception:
         return None
     if not files:
@@ -238,8 +258,9 @@ async def download_backup(name: str,
                           _: TokenPayload = Depends(require_admin)):
     if not re.fullmatch(r"chiron-data-[\d-]+\.tar\.gz", name):
         raise HTTPException(404, "Not found")
-    path = _backup_dir() / name
-    if not path.is_file():
+    path = next((d / name for d in _backup_dirs()
+                 if (d / name).is_file()), None)
+    if path is None:
         raise HTTPException(404, "Not found")
     return FileResponse(path, media_type="application/gzip",
                         filename=name)
@@ -251,11 +272,42 @@ class ApplyBody(BaseModel):
     build: str = ""
 
 
+def _friendly_error(e: Exception) -> tuple[str, str]:
+    """Plain-language (code, message); never raw errno or system paths."""
+    if isinstance(e, PermissionError):
+        return ("permission",
+                "Chiron could not write where it needed to. "
+                "Your data is unchanged; try installing the update "
+                "manually from the download page.")
+    if isinstance(e, httpx.HTTPError):
+        return ("network",
+                "The update could not be downloaded. Check the "
+                "internet connection and try again.")
+    msg = str(e)
+    if "Checksum" in msg or "checksums" in msg:
+        return ("checksum",
+                "The downloaded update did not pass its safety check, "
+                "so nothing was installed. Please try again.")
+    if "not found" in msg.lower() or "No macOS" in msg:
+        return ("missing",
+                "No installer for this computer was found in the "
+                "latest release. Your data is unchanged.")
+    return ("generic",
+            "Something went wrong and the update was not installed. "
+            "Your data is unchanged; please try again.")
+
+
 def _set(step: str, progress: int, error: str = "",
-         done: bool = False) -> None:
+         done: bool = False, error_code: str = "") -> None:
     with _lock:
         _state.update(step=step, progress=progress, error=error,
+                      error_code=error_code,
                       done=done, running=not done and not error)
+
+
+def _fail(e: Exception) -> None:
+    code, message = _friendly_error(e)
+    _set("failed", 100, error=message, done=True, error_code=code)
 
 
 def _sha256(path: Path) -> str:
@@ -298,7 +350,18 @@ def _desktop_asset_name(version: str) -> str:
         return f"chiron-{version}-windows-x64-setup.exe"
     if system == "darwin":
         raise RuntimeError("No macOS installer is published yet")
-
+    # Match the package family of the running distro so a Fedora rpm
+    # install updates with the rpm, not a stray AppImage.
+    try:
+        os_release = Path("/etc/os-release").read_text().lower()
+    except Exception:
+        os_release = ""
+    if any(k in os_release for k in ("fedora", "rhel", "centos", "suse")):
+        return f"chiron-{version}-fedora-x86_64.rpm"
+    if any(k in os_release for k in ("debian", "ubuntu", "mint")):
+        return f"chiron-{version}-debian-ubuntu-amd64.deb"
+    if "arch" in os_release:
+        return f"chiron-{version}-arch-x86_64.pkg.tar.zst"
     return f"chiron-{version}-appimage-x86_64.AppImage"
 
 
@@ -351,7 +414,7 @@ def _restore_code(snapshot: Path) -> None:
         p = root / rel
         if rel == "backend":
             for child in p.iterdir():
-                if child.name != "data":
+                if child.name not in ("data", "backups-updater"):
                     shutil.rmtree(child, ignore_errors=True) \
                         if child.is_dir() else child.unlink(missing_ok=True)
         elif p.exists():
@@ -417,7 +480,7 @@ def _apply_server(latest: dict) -> None:
             _restore_code(snapshot)
         except Exception:
             pass
-        _set("failed", 100, error=str(e), done=True)
+        _fail(e)
         return
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -470,7 +533,7 @@ async def apply(body: ApplyBody,
         if _state["running"]:
             raise HTTPException(409, "An update is already running")
         _state.update(running=True, step="check", progress=2,
-                      error="", done=False, mode=mode)
+                      error="", error_code="", done=False, mode=mode)
     async with httpx.AsyncClient(timeout=20, follow_redirects=True, trust_env=False) as c:
         latest = await _latest(c)
     latest.pop("build_sha", None)
@@ -482,7 +545,7 @@ async def apply(body: ApplyBody,
             else:
                 _apply_server(latest)
         except Exception as e:
-            _set("failed", 100, error=str(e), done=True)
+            _fail(e)
 
     threading.Thread(target=run, daemon=True).start()
     return {"ok": True, "mode": mode, "manual": False,

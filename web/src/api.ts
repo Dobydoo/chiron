@@ -1884,7 +1884,7 @@ export interface UpdateInfo {
   update_available: boolean
   update_kind: 'version' | 'rebuild' | null
   last_backup: { name: string; size: number; at: string } | null
-  state: { running: boolean; step: string; progress: number; error: string; done: boolean }
+  state: { running: boolean; step: string; progress: number; error: string; error_code?: string; done: boolean }
 }
 
 export async function checkUpdate(version: string, build: string): Promise<UpdateInfo> {

@@ -44,7 +44,7 @@ export function UpdatePanel() {
     try {
       const r = await applyUpdate()
       if (r.manual && r.commands) setDockerCmds(r.commands)
-      else setInfo((prev) => prev ? { ...prev, state: { running: true, step: 'check', progress: 2, error: '', done: false } } : prev)
+      else setInfo((prev) => prev ? { ...prev, state: { running: true, step: 'check', progress: 2, error: '', error_code: '', done: false } } : prev)
     } catch (e) { setErr(e instanceof Error ? e.message : t('update.fail')) }
     finally { setBusy(null) }
   }
@@ -95,7 +95,7 @@ export function UpdatePanel() {
         </div>
       )}
       {info?.state.done && !info.state.error && <p className="ok-msg">{t('update.done')}</p>}
-      {info?.state.error && <p className="err">{t('update.fail')} {info.state.error}</p>}
+      {info?.state.error && <p className="err">{t('update.fail')} {info.state.error_code === 'permission' ? t('update.err.permission') : info.state.error_code === 'network' ? t('update.err.network') : info.state.error_code === 'checksum' ? t('update.err.checksum') : info.state.error_code === 'missing' ? t('update.err.missing') : info.state.error_code ? t('update.err.generic') : info.state.error}</p>}
       {dockerCmds.length > 0 && (
         <><p className="desc">{t('update.dockerNote')}</p>
         <pre className="update-cmds">{dockerCmds.join('\n')}</pre></>

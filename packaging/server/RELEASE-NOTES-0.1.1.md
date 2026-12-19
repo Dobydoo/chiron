@@ -42,6 +42,7 @@ Here is everything new in this version, in plain words.
   underneath. Your reading position stays exactly where it was, and
   you do not need to reopen the book.
 - **The app remembers how you connect.** Set the desktop app up once and it opens straight into your choice every time, no Welcome screen on every launch. Want to switch between running on this computer and connecting to your own Chiron server later? Change it in Settings inside Chiron, then reopen the app.
+- **Updating from inside the app works.** The desktop app now downloads the right installer for your computer, checks it, and opens it, and backups are kept with your own data. No more permission errors when you press Update now.
 - **Finding books feels alive.** Book search now shows results as
   soon as each catalog answers, one batch at a time, instead of
   waiting for the slowest one. While it searches you see how many
