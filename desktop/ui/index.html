@@ -59,9 +59,17 @@
 </style>
 </head>
 <body>
-<main>
+<main id="starting">
+  <h1>Chiron</h1>
+  <div id="progress" role="progressbar" aria-label="Starting Chiron">
+    <div class="track"><div class="fill"></div></div>
+    <div class="label"><span class="spinner" aria-hidden="true"></span><span id="progress-text">Starting Chiron</span></div>
+  </div>
+  <p class="ver">Chiron 0.1.1</p>
+</main>
+<main id="picker" hidden>
   <h1>Welcome to Chiron</h1>
-  <p class="sub">Choose how this app connects. You can change this later by removing the app config.</p>
+  <p class="sub">Choose how this app connects. Your choice is remembered, and you can change it later in Settings inside Chiron.</p>
 
   <button class="card" id="local">
     <strong>Run everything on this computer</strong>
@@ -80,10 +88,6 @@
     <button class="go" id="connect">Connect</button>
   </div>
 
-  <div id="progress" role="progressbar" aria-label="Starting Chiron">
-    <div class="track"><div class="fill"></div></div>
-    <div class="label"><span class="spinner" aria-hidden="true"></span><span id="progress-text"></span></div>
-  </div>
   <p id="status" role="status"></p>
   <p class="ver">Chiron 0.1.1</p>
 </main>
@@ -118,12 +122,19 @@
   async function go(mode, server, username, password) {
     try {
       say('');
+      document.getElementById('picker').hidden = true;
+      document.getElementById('starting').hidden = false;
       startProgress(mode === 'local'
         ? 'Starting Chiron on this computer'
         : 'Connecting and syncing your local copy. First sync can take a while');
       await invoke('choose_mode', { mode, server: server || null,
         username: username || null, password: password || null });
-    } catch (e) { stopProgress(); say(String(e)); }
+    } catch (e) {
+      stopProgress();
+      document.getElementById('starting').hidden = true;
+      document.getElementById('picker').hidden = false;
+      say(String(e));
+    }
   }
 
   document.getElementById('local').addEventListener('click', () => go('local'));
@@ -140,10 +151,13 @@
     go('client', v, u, pw);
   });
 
-  // Returning user: resume the saved mode without showing the picker.
+  // Returning user: resume the saved mode. The picker stays hidden
+  // until we know there is no saved choice, so a set-up app opens
+  // straight into Chiron and never flashes the Welcome screen.
   invoke('saved_mode').then((cfg) => {
-    if (cfg && cfg.mode) go(cfg.mode, cfg.server);
-  }).catch(() => {});
+    if (cfg && cfg.mode) go(cfg.mode, cfg.server, cfg.username, cfg.password);
+    else document.getElementById('picker').hidden = false;
+  }).catch(() => { document.getElementById('picker').hidden = false; });
 </script>
 </body>
 </html>

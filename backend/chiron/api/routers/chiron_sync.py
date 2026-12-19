@@ -220,3 +220,58 @@ async def periodic_sync_task() -> None:
         except Exception:
             pass
         await asyncio.sleep(30)
+
+
+# --- desktop connection setting ---------------------------------------------
+# The desktop shell remembers the chosen mode itself. Changing it later
+# happens in Settings inside the app: this writes a one-shot switch file
+# in the backend home, and the shell applies (and deletes) it on the next
+# app open, before anything starts.
+
+class DesktopConnectionBody(BaseModel):
+    mode: str = Field(pattern="^(local|client)$")
+    server: str | None = Field(default=None, max_length=500)
+    username: str | None = Field(default=None, max_length=100)
+    password: str | None = Field(default=None, max_length=500)
+
+
+def _is_desktop() -> bool:
+    return "CHIRON_DESKTOP_REPLICA" in os.environ
+
+
+@router.get("/desktop-connection")
+async def desktop_connection(payload: TokenPayload = Depends(require_auth)) -> dict:
+    if not _is_desktop():
+        return {"desktop": False}
+    replica = os.environ.get("CHIRON_DESKTOP_REPLICA") == "1"
+    cfg = sync.load_config() if replica else None
+    return {
+        "desktop": True,
+        "mode": "client" if replica else "local",
+        "server": cfg["server"] if cfg else None,
+        "username": cfg["username"] if cfg else None,
+    }
+
+
+@router.post("/desktop-connection")
+async def set_desktop_connection(
+    body: DesktopConnectionBody, payload: TokenPayload = Depends(require_auth)
+) -> dict:
+    if not _is_desktop():
+        raise HTTPException(status_code=404, detail="Not a desktop install")
+    if payload.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    if body.mode == "client" and not (body.server and body.username and body.password):
+        raise HTTPException(status_code=400, detail="Server, username and password are required")
+    from chiron.runtime.home import get_runtime_home
+
+    home = get_runtime_home()
+    home.mkdir(parents=True, exist_ok=True)
+    switch = home / "desktop-switch.json"
+    data = {"mode": body.mode, "server": body.server,
+            "username": body.username, "password": body.password}
+    tmp = switch.with_suffix(".tmp")
+    tmp.write_text(__import__("json").dumps(data), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, switch)
+    return {"ok": True, "applies_on_restart": True}

@@ -30,6 +30,10 @@ struct Config {
     mode: Option<String>,
     server: Option<String>,
     username: Option<String>,
+    // Only ever carried in memory from a pending switch request
+    // written by Settings; never written into config.json.
+    #[serde(skip_serializing)]
+    password: Option<String>,
 }
 
 struct Backend(Mutex<Option<Child>>);
@@ -42,6 +46,25 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 fn saved_mode(app: AppHandle) -> Option<Config> {
+    // A connection change made in the app's Settings lands as a
+    // one-shot switch file in the backend home (local or replica).
+    // Apply it here, before anything starts, so the next open goes
+    // straight to the newly chosen mode. The file, which may carry
+    // the server password for pairing, is deleted as it is read.
+    if let Ok(data_dir) = app.path().app_data_dir() {
+        for home in [data_dir.clone(), data_dir.join("offline-replica")] {
+            let switch = home.join("desktop-switch.json");
+            if let Ok(text) = fs::read_to_string(&switch) {
+                let _ = fs::remove_file(&switch);
+                if let Ok(cfg) = serde_json::from_str::<Config>(&text) {
+                    if cfg.mode.is_some() {
+                        let _ = save_config(&app, &cfg);
+                        return Some(cfg);
+                    }
+                }
+            }
+        }
+    }
     let path = config_path(&app).ok()?;
     let text = fs::read_to_string(path).ok()?;
     serde_json::from_str(&text).ok()
@@ -298,6 +321,12 @@ async fn choose_mode(
             } else {
                 format!("https://{raw}")
             };
+            // Remember the choice before anything starts, so closing
+            // the app mid-start never brings the Welcome picker back.
+            save_config(&app, &Config {
+                mode: Some(mode.clone()), server: Some(url.clone()),
+                username: username.clone(), password: None,
+            })?;
             let app2 = app.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             let slot = Mutex::new(state.0.lock().unwrap().take());
@@ -314,12 +343,12 @@ async fn choose_mode(
                     replica_connect(&url, &user, &pass)?;
                 }
             }
-            save_config(&app, &Config {
-                mode: Some(mode), server: Some(url), username: username.clone(),
-            })?;
             navigate(&app, &format!("http://127.0.0.1:{REPLICA_PORT}"))
         }
         "local" => {
+            save_config(&app, &Config {
+                mode: Some(mode.clone()), server: None, username: None, password: None,
+            })?;
             let app2 = app.clone();
             // Venv creation and pip install block; keep them off the UI thread
             // by running the whole start on a blocking thread via a channel.
@@ -333,7 +362,6 @@ async fn choose_mode(
             let (result, child) = rx.recv().map_err(|e| e.to_string())?;
             *state.0.lock().unwrap() = child;
             result?;
-            save_config(&app, &Config { mode: Some(mode), server: None, username: None })?;
             navigate(&app, &format!("http://127.0.0.1:{LOCAL_PORT}"))
         }
         _ => Err(format!("unknown mode: {mode}")),

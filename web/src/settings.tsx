@@ -150,6 +150,7 @@ export function SettingsApp() {
           {active === 'tampilan' && <AppearancePanel me={auth?.me ?? ''} />}
           {active === 'koneksi' && (
             <>
+              {auth?.isAdmin && <DesktopConnectionPanel />}
               {auth?.isAdmin && <ConnectionPanel />}
               {auth?.isAdmin && <ChatGPTPanel />}
               <PersonalityPanel />
@@ -834,6 +835,88 @@ function ConnectionPanel() {
   )
 }
 
+
+
+function DesktopConnectionPanel() {
+  const { t } = useT()
+  const [info, setInfo] = useState<{ desktop: boolean; mode?: string; server?: string | null } | null>(null)
+  const [target, setTarget] = useState<'local' | 'client'>('local')
+  const [server, setServer] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/chiron/sync/desktop-connection', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled && d) { setInfo(d); if (d.mode) setTarget(d.mode === 'client' ? 'local' : 'client') } })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  if (!info?.desktop) return null
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMsg(''); setErr('')
+    try {
+      const r = await fetch('/api/chiron/sync/desktop-connection', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(target === 'client'
+          ? { mode: 'client', server: server.trim(), username: username.trim(), password }
+          : { mode: 'local' }),
+      })
+      if (!r.ok) throw new Error(String(r.status))
+      setMsg(t('settings.desktop.saved')); setPassword('')
+    } catch { setErr(t('settings.desktop.failed')) } finally { setBusy(false) }
+  }
+  return (
+    <Section icon="plug" title={t('settings.desktop.title')}>
+      <p className="desc">{t('settings.desktop.desc')}</p>
+      <p className="desc">{info.mode === 'client' && info.server
+        ? t('settings.desktop.currentClient', { server: info.server })
+        : t('settings.desktop.currentLocal')}</p>
+      <form onSubmit={save}>
+        <div className="field">
+          <label>{t('settings.desktop.title')}</label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className={target === 'local' ? 'btn-primary' : 'btn-ghost'}
+              style={{ width: 'auto', padding: '0 18px' }} onClick={() => setTarget('local')}>
+              {t('settings.desktop.toLocal')}
+            </button>
+            <button type="button" className={target === 'client' ? 'btn-primary' : 'btn-ghost'}
+              style={{ width: 'auto', padding: '0 18px' }} onClick={() => setTarget('client')}>
+              {t('settings.desktop.toClient')}
+            </button>
+          </div>
+        </div>
+        {target === 'client' && (
+          <>
+            <div className="field">
+              <label>{t('settings.desktop.server')}</label>
+              <input value={server} onChange={(e) => setServer(e.target.value)}
+                placeholder="https://chiron.example.com" required />
+            </div>
+            <div className="field">
+              <label>{t('settings.desktop.username')}</label>
+              <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+            </div>
+            <div className="field">
+              <label>{t('settings.desktop.password')}</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password" required />
+            </div>
+          </>
+        )}
+        <button className="btn-primary" disabled={busy} style={{ width: 'auto', padding: '0 22px' }}>
+          {busy ? t('settings.conn.saving') : t('settings.desktop.save')}
+        </button>
+        {msg && <p className="ok-msg">{msg}</p>}
+        {err && <p className="err">{err}</p>}
+      </form>
+    </Section>
+  )
+}
 
 interface ChatGPTStatus {
   connection: string
