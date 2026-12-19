@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Chiron
+Name=Chiron Desktop
 Comment=The AI Learning & Workspace that runs on your server, or your desktop
 Exec=chiron-desktop
 Icon=chiron
 Terminal=false
 Categories=Education;Office;Utility;
 Keywords=learning;workspace;AI;library;notes;calendar;
-StartupWMClass=app.usechiron.desktop
+StartupWMClass=chiron-desktop

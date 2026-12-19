@@ -685,6 +685,7 @@ interface EpubRendition {
   themes: {
     register: (name: string, rules: Record<string, Record<string, string>>) => void
     select: (name: string) => void
+    override: (name: string, value: string, priority?: boolean) => void
   }
   destroy: () => void
 }
@@ -780,9 +781,10 @@ function foldShade(c: CurlState, dark: boolean): string {
 // at the same offset and size with its document copied, so text, cover
 // art, and theme render exactly as on screen. Blob resource URLs from
 // epubjs stay valid in the clone; scripts stay off via sandbox.
-function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: number }, w: number, h: number, bg: string, dark: boolean): HTMLDivElement {
+function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: number }, w: number, h: number, bg: string, dark: boolean): { node: HTMLDivElement; ready: Promise<void> } {
   const wrap = document.createElement('div')
   wrap.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;background:${bg};pointer-events:none`
+  const loads: Array<Promise<void>> = []
   host.querySelectorAll('iframe').forEach((frame) => {
     const rect = frame.getBoundingClientRect()
     const doc = frame.contentDocument
@@ -800,33 +802,79 @@ function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: numbe
       : 'body{background:#fffdf7 !important;color:#26221c !important}'
     const html = doc.documentElement.outerHTML.replace(
       /<\/head>/i, `<style data-chiron-reader-theme>${themeCss}</style></head>`)
+    loads.push(new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, 1200)
+      clone.addEventListener('load', () => { window.clearTimeout(timer); resolve() }, { once: true })
+    }))
     clone.srcdoc = `<!DOCTYPE html>${html}`
     wrap.appendChild(clone)
   })
-  return wrap
+  // A srcdoc iframe paints asynchronously. Showing the flap or reveal
+  // before its document loads is what put blank and stale text frames
+  // over the destination page during a turn, so callers must await
+  // this before the snapshot layer becomes visible.
+  return { node: wrap, ready: Promise.all(loads).then(() => undefined) }
 }
 
-function registerReaderThemes(rendition: EpubRendition) {
+interface ReaderPrefs { fontSize: number; font: 'serif' | 'sans'; lineHeight: number; margin: number }
+const READER_PREFS_KEY = 'chiron-reader-prefs'
+const DEFAULT_READER_PREFS: ReaderPrefs = { fontSize: 100, font: 'serif', lineHeight: 1.6, margin: 28 }
+function loadReaderPrefs(): ReaderPrefs {
+  try {
+    const raw = JSON.parse(localStorage.getItem(READER_PREFS_KEY) ?? '{}') as Partial<ReaderPrefs>
+    return {
+      fontSize: Math.min(160, Math.max(70, Number(raw.fontSize) || DEFAULT_READER_PREFS.fontSize)),
+      font: raw.font === 'sans' ? 'sans' : 'serif',
+      lineHeight: Math.min(2.1, Math.max(1.25, Number(raw.lineHeight) || DEFAULT_READER_PREFS.lineHeight)),
+      margin: Math.min(72, Math.max(0, Number.isFinite(raw.margin) ? Number(raw.margin) : DEFAULT_READER_PREFS.margin)),
+    }
+  } catch { return DEFAULT_READER_PREFS }
+}
+const READER_FONTS = {
+  serif: "Georgia, 'Times New Roman', 'Nimbus Roman', serif",
+  sans: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+}
+
+function registerReaderThemes(rendition: EpubRendition, prefs: ReaderPrefs = DEFAULT_READER_PREFS) {
   const imgRules = {
     width: 'auto !important', height: 'auto !important',
     'max-width': '100% !important', 'max-height': '100% !important',
     'object-fit': 'contain !important', display: 'block !important',
     'margin-left': 'auto !important', 'margin-right': 'auto !important',
   }
+  // Page margins belong to the reader, not the book: Gutenberg and
+  // friends ship body margins and indents that differ per chapter and
+  // per column count, which made some pages sit closer to the edge
+  // than others. Neutralize the book's page box and paragraph rhythm;
+  // headings, quotes, and images keep their own styling. The visible
+  // margin is the host inset the user controls.
+  const textRules = {
+    'font-size': `${prefs.fontSize}% !important`,
+    'font-family': `${READER_FONTS[prefs.font]} !important`,
+    'line-height': `${prefs.lineHeight} !important`,
+  }
+  const pageBox = {
+    margin: '0 !important', padding: '0 !important', 'touch-action': 'none', ...textRules,
+  }
+  const para = { 'line-height': `${prefs.lineHeight} !important`, 'margin-top': '0 !important', 'margin-bottom': '0.7em !important' }
   rendition.themes.register('dark', {
-    body: { background: '#211d17 !important', color: '#ece5d8 !important', 'touch-action': 'none' },
+    body: { background: '#211d17 !important', color: '#ece5d8 !important', ...pageBox },
+    'body > div': { margin: '0 !important', padding: '0 !important' },
+    p: para, li: para,
     a: { color: '#e0a458 !important' },
     img: imgRules, svg: imgRules,
   })
   rendition.themes.register('light', {
-    body: { background: '#fffdf7 !important', color: '#26221c !important', 'touch-action': 'none' },
+    body: { background: '#fffdf7 !important', color: '#26221c !important', ...pageBox },
+    'body > div': { margin: '0 !important', padding: '0 !important' },
+    p: para, li: para,
     img: imgRules, svg: imgRules,
   })
 }
 
 function EpubBook({ fileId }: { fileId: string }) {
   const { t } = useT()
-  const [theme] = useTheme()
+  const [theme, setTheme] = useTheme()
   const tRef = useRef(t)
   tRef.current = t
   const themeRef = useRef(theme)
@@ -853,8 +901,16 @@ function EpubBook({ fileId }: { fileId: string }) {
   const shadowRef = useRef<{ book: EpubBookHandle; rendition: EpubRendition; host: HTMLDivElement; loc: string; waiters: Array<() => void> } | null>(null)
   const revealLayerRef = useRef<HTMLDivElement>(null)
   const flapInnerRef = useRef<HTMLDivElement>(null)
-  const flapCacheRef = useRef<{ key: string; node: HTMLDivElement } | null>(null)
-  const revealCacheRef = useRef<{ key: string; node: HTMLDivElement } | null>(null)
+  const flapCacheRef = useRef<{ key: string; node: HTMLDivElement; ready: Promise<void> } | null>(null)
+  const revealCacheRef = useRef<{ key: string; node: HTMLDivElement; ready: Promise<void> } | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [prefs, setPrefs] = useState<ReaderPrefs>(loadReaderPrefs)
+  const prefsRef = useRef(prefs); prefsRef.current = prefs
+  const [showTextPanel, setShowTextPanel] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const turnWaitersRef = useRef<Array<() => void>>([])
+  const prepBusyRef = useRef(false)
+  const prefsTimerRef = useRef<number | undefined>(undefined)
   const prepTokenRef = useRef(0)
   const [snap, setSnap] = useState({ flap: false, reveal: false })
 
@@ -869,6 +925,46 @@ function EpubBook({ fileId }: { fileId: string }) {
     revealCacheRef.current = null
     setSnap({ flap: false, reveal: false })
   }, [theme])
+
+  // Text settings apply live to both renditions and are remembered
+  // on this device. Repagination keeps the reading position by
+  // redisplaying the current CFI once the change settles.
+  useEffect(() => {
+    try { localStorage.setItem(READER_PREFS_KEY, JSON.stringify(prefs)) } catch {  }
+    for (const r of [rendRef.current, shadowRef.current?.rendition]) {
+      if (!r) continue
+      registerReaderThemes(r, prefs)
+      r.themes.select(themeRef.current)
+      r.themes.override('font-size', `${prefs.fontSize}%`, true)
+      r.themes.override('font-family', READER_FONTS[prefs.font], true)
+      r.themes.override('line-height', String(prefs.lineHeight), true)
+    }
+    if (shadowRef.current) shadowRef.current.host.style.inset = `${prefs.margin}px`
+    flapCacheRef.current?.node.remove(); revealCacheRef.current?.node.remove()
+    flapCacheRef.current = null; revealCacheRef.current = null
+    window.clearTimeout(prefsTimerRef.current)
+    prefsTimerRef.current = window.setTimeout(() => {
+      const cfi = locationRef.current.start
+      if (cfi && displayedRef.current) {
+        void rendRef.current?.display(cfi).catch(() => undefined)
+        void shadowRef.current?.rendition.display(cfi).catch(() => undefined)
+      }
+    }, 300)
+  }, [prefs])
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (rootRef.current?.requestFullscreen) await rootRef.current.requestFullscreen()
+      else throw new Error('unsupported')
+    } catch { toast({ kind: 'error', body: tRef.current('reader.fullscreenFail') }) }
+  }
 
   // epubjs only listens to browser-window resize; Chiron windows are
   // floating divs, so observe the host and resize the rendition ourselves.
@@ -941,10 +1037,11 @@ function EpubBook({ fileId }: { fileId: string }) {
         setSpread(initW >= READER_SPREAD_MIN_WIDTH)
         const rendition = book.renderTo(host, { width: initW, height: initH, flow: 'paginated', spread: 'auto', minSpreadWidth: READER_SPREAD_MIN_WIDTH })
         rendRef.current = rendition
-        registerReaderThemes(rendition)
+        registerReaderThemes(rendition, prefsRef.current)
         rendition.themes.select(themeRef.current)
         rendition.on('relocated', (loc) => {
           locationRef.current = { start: loc.start.cfi, end: loc.end?.cfi ?? '', index: loc.start.index ?? -1 }
+          turnWaitersRef.current.splice(0).forEach((fn) => fn())
           setAtCover((loc.start.index ?? -1) === 0)
           setLabel(tRef.current('reader.epubPosition', { pct: (Math.round((loc.start.percentage ?? 0) * 1000) / 10).toFixed(0) }))
           void saveReadingPosition(fileId, { cfi: loc.start.cfi, fraction: loc.start.percentage })
@@ -978,12 +1075,13 @@ function EpubBook({ fileId }: { fileId: string }) {
           if (!cancelled && stage && bufRef.current) {
             const shadowHost = document.createElement('div')
             shadowHost.className = 'epub-shadow-host'
+            shadowHost.style.inset = `${prefsRef.current.margin}px`
             shadowHost.setAttribute('aria-hidden', 'true')
             stage.appendChild(shadowHost)
             const shadowBook = (ePub as (d: ArrayBuffer) => unknown)(bufRef.current.slice(0)) as EpubBookHandle
             const { w: sw, h: sh } = sizeRef.current
             const shadowRendition = shadowBook.renderTo(shadowHost, { width: sw, height: sh, flow: 'paginated', spread: 'auto', minSpreadWidth: READER_SPREAD_MIN_WIDTH })
-            registerReaderThemes(shadowRendition)
+            registerReaderThemes(shadowRendition, prefsRef.current)
             shadowRendition.themes.select(themeRef.current)
             const shadow = { book: shadowBook, rendition: shadowRendition, host: shadowHost, loc: '', waiters: [] as Array<() => void> }
             shadowRendition.on('relocated', (loc) => {
@@ -1037,20 +1135,22 @@ function EpubBook({ fileId }: { fileId: string }) {
     const token = ++prepTokenRef.current
     const { w, h } = sizeRef.current
     const loc = locationRef.current
-    const stageRect = stage.getBoundingClientRect()
-    const flapKey = `${loc.start}|${w}x${h}|${themeRef.current}`
+    const flapKey = `${loc.start}|${w}x${h}|${themeRef.current}|${JSON.stringify(prefsRef.current)}`
     if (flapCacheRef.current?.key !== flapKey) {
-      flapCacheRef.current = { key: flapKey, node: cloneHostSnapshot(host, stageRect, w, h, pageBg(), themeRef.current === 'dark') }
+      const snapShot = cloneHostSnapshot(host, host.getBoundingClientRect(), w, h, pageBg(), themeRef.current === 'dark')
+      flapCacheRef.current = { key: flapKey, ...snapShot }
     }
     if (flapInnerRef.current) {
       flapInnerRef.current.appendChild(flapCacheRef.current.node)
-      setSnap((s) => ({ ...s, flap: true }))
+      await flapCacheRef.current.ready
+      if (token === prepTokenRef.current) setSnap((s) => ({ ...s, flap: true }))
     }
-    const revealKey = `${dir}|${loc.start}|${w}x${h}|${themeRef.current}`
+    const revealKey = `${dir}|${loc.start}|${w}x${h}|${themeRef.current}|${JSON.stringify(prefsRef.current)}`
     if (revealCacheRef.current?.key === revealKey) {
       if (revealLayerRef.current) {
         revealLayerRef.current.appendChild(revealCacheRef.current.node)
-        setSnap((s) => ({ ...s, reveal: true }))
+        await revealCacheRef.current.ready
+        if (token === prepTokenRef.current) setSnap((s) => ({ ...s, reveal: true }))
       }
       return true
     }
@@ -1074,11 +1174,12 @@ function EpubBook({ fileId }: { fileId: string }) {
       // Give the shadow section a frame to lay out before cloning it.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       if (token !== prepTokenRef.current) return true
-      const node = cloneHostSnapshot(shadow.host, shadow.host.getBoundingClientRect(), w, h, pageBg(), themeRef.current === 'dark')
-      revealCacheRef.current = { key: revealKey, node }
+      const snapShot = cloneHostSnapshot(shadow.host, shadow.host.getBoundingClientRect(), w, h, pageBg(), themeRef.current === 'dark')
+      revealCacheRef.current = { key: revealKey, ...snapShot }
       if (revealLayerRef.current) {
-        revealLayerRef.current.appendChild(node)
-        setSnap((s) => ({ ...s, reveal: true }))
+        revealLayerRef.current.appendChild(snapShot.node)
+        await snapShot.ready
+        if (token === prepTokenRef.current) setSnap((s) => ({ ...s, reveal: true }))
       }
       return true
     } catch {
@@ -1106,7 +1207,20 @@ function EpubBook({ fileId }: { fileId: string }) {
       applyCurl({ ...c, fx, fy })
       if (landing(fx)) doTurn()
       if (k < 1) settleRef.current = requestAnimationFrame(step)
-      else { doTurn(); window.setTimeout(() => applyCurl(null), 30) }
+      else {
+        doTurn()
+        // The flap and reveal only come down once the destination
+        // spread has actually relocated and painted. Removing them
+        // on a fixed timer swapped in a half-laid-out page, which
+        // read as old and new text overlapping for a few frames.
+        const settled = turnPage
+          ? Promise.race([
+              new Promise<void>((resolve) => turnWaitersRef.current.push(resolve)),
+              new Promise<void>((resolve) => window.setTimeout(resolve, 700)),
+            ])
+          : Promise.resolve()
+        void settled.then(() => requestAnimationFrame(() => requestAnimationFrame(() => applyCurl(null))))
+      }
     }
     settleRef.current = requestAnimationFrame(step)
   }
@@ -1128,7 +1242,7 @@ function EpubBook({ fileId }: { fileId: string }) {
   }
 
   const animateTurn = (dir: 1 | -1) => {
-    if (err || progress !== null || curlRef.current) return
+    if (err || progress !== null || curlRef.current || prepBusyRef.current) return
     if (dir === -1 && locationRef.current.index === 0) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { turn(dir); return }
     const { w, h } = sizeRef.current
@@ -1136,15 +1250,23 @@ function EpubBook({ fileId }: { fileId: string }) {
     const cx = dir === 1 ? w : 0
     const cy = h * 0.85
     const c: CurlState = { dir, cx, cy, fx: cx, fy: cy, w, h, ...pageGeom(dir, w), reduced: false }
-    applyCurl(c)
+    // Snapshots first, animation second. Starting the curl before
+    // the flap and reveal documents loaded showed blank and stale
+    // frames over the page. If preparation is slow, turn plainly
+    // instead of glitching.
+    prepBusyRef.current = true
     void (async () => {
+      const prep = prepareCurl(dir)
       const hasTarget = await Promise.race([
-        prepareCurl(dir),
-        new Promise<boolean>((r) => window.setTimeout(() => r(true), 700)),
+        prep,
+        new Promise<boolean | null>((r) => window.setTimeout(() => r(null), 900)),
       ])
-      if (!curlRef.current) return
-      if (!hasTarget) { applyCurl(null); return }
-      animateCurlTo(curlRef.current, dir === 1 ? 0 : w, true, 640)
+      prepBusyRef.current = false
+      if (curlRef.current) return
+      if (hasTarget === false) return
+      if (hasTarget === null) { turn(dir); return }
+      applyCurl(c)
+      requestAnimationFrame(() => animateCurlTo(c, dir === 1 ? 0 : w, true, 640))
     })()
   }
 
@@ -1266,15 +1388,26 @@ function EpubBook({ fileId }: { fileId: string }) {
   }, [])
 
 
+  const segBtn = (active: boolean): React.CSSProperties => ({
+    flex: 1, height: 34, borderRadius: 9, cursor: 'pointer', fontSize: 13, fontWeight: 600,
+    border: '1px solid var(--border)',
+    background: active ? 'var(--accent)' : 'var(--surface)',
+    color: active ? '#fff' : 'var(--text)',
+    transition: 'background .16s ease, color .16s ease',
+  })
+  const panelLabel: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 650, color: 'var(--muted)', margin: '12px 0 6px' }
+
   return (
-    <div className="epub-reader">
+    <div className="epub-reader" ref={rootRef}>
       <div ref={stageRef} className={`epub-stage${spread ? ' spread' : ''}`} tabIndex={0}
+        style={{ background: theme === 'dark' ? '#211d17' : '#fffdf7' }}
         onPointerDown={(e) => { stageRef.current?.focus({ preventScroll: true }); if (!(e.target as HTMLElement).closest('button')) pointerDown(e) }}
         onPointerMove={(e) => { if (dragRef.current?.active) e.preventDefault(); pointerMove(e) }}
         onPointerUp={(e) => pointerUp(e)}
         onPointerCancel={(e) => pointerUp(e)}
         onKeyDown={(e) => keyTurn(e)}>
-        <div ref={hostRef} className={`epub-host${spread && atCover ? ' cover-right' : ''}`} />
+        <div ref={hostRef} className={`epub-host${spread && atCover ? ' cover-right' : ''}`}
+          style={{ inset: prefs.margin }} />
         {progress !== null && !err && (
           <div className="epub-loading" role="status">
             <p>{t('reader.loadingBook')}{progress > 0 ? ` ${progress}%` : ''}</p>
@@ -1294,16 +1427,17 @@ function EpubBook({ fileId }: { fileId: string }) {
           return (
             <>
               <div ref={revealLayerRef} className="epub-curl-layer" aria-hidden="true"
-                style={{ display: active && snap.reveal ? 'block' : 'none', clipPath: geo ? clipPath(geo.corner) : undefined }} />
+                style={{ display: active && snap.reveal ? 'block' : 'none', inset: prefs.margin, clipPath: geo ? clipPath(geo.corner) : undefined }} />
               <div className="epub-curl-layer epub-curl-flap" aria-hidden="true"
-                style={{ display: active ? 'block' : 'none', clipPath: geo ? clipPath(geo.flap) : undefined }}>
+                style={{ display: active ? 'block' : 'none', inset: prefs.margin, clipPath: geo ? clipPath(geo.flap) : undefined }}>
                 <div ref={flapInnerRef} className="epub-curl-flap-inner"
                   style={{ display: snap.flap ? 'block' : 'none', transform: active ? reflectionMatrix(active) : undefined }} />
                 {active && !snap.flap && <div className="epub-curl-flap-fallback" />}
                 {active && <div className="epub-curl-flap-shade" style={{ background: foldShade(active, theme === 'dark') }} />}
               </div>
               {active && geo && (
-                <svg className="epub-curl" viewBox={`0 0 ${active.w} ${active.h}`} preserveAspectRatio="none" aria-hidden="true">
+                <svg className="epub-curl" viewBox={`0 0 ${active.w} ${active.h}`} preserveAspectRatio="none" aria-hidden="true"
+                  style={{ inset: prefs.margin, width: `calc(100% - ${prefs.margin * 2}px)`, height: `calc(100% - ${prefs.margin * 2}px)` }}>
                   <defs>
                     <linearGradient id="epub-curl-shade" gradientUnits="userSpaceOnUse" x1={active.fx} y1={active.fy} x2={active.cx} y2={active.cy}>
                       <stop offset="0%" stopColor="#000" stopOpacity="0" />
@@ -1320,7 +1454,43 @@ function EpubBook({ fileId }: { fileId: string }) {
           )
         })()}
       </div>
+      {showTextPanel && (
+        <div className="reader-text-panel" role="dialog" aria-label={t('reader.textSettings')}>
+          <span style={{ ...panelLabel, marginTop: 0 }}>{t('reader.fontSize')}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button className="reader-nav-bottom" aria-label={t('reader.fontSmaller')}
+              onClick={() => setPrefs((p) => ({ ...p, fontSize: Math.max(70, p.fontSize - 10) }))}>A−</button>
+            <span style={{ flex: 1, textAlign: 'center', fontSize: 13 }}>{prefs.fontSize}%</span>
+            <button className="reader-nav-bottom" aria-label={t('reader.fontLarger')}
+              onClick={() => setPrefs((p) => ({ ...p, fontSize: Math.min(160, p.fontSize + 10) }))}>A+</button>
+          </div>
+          <span style={panelLabel}>{t('reader.fontFamily')}</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button style={{ ...segBtn(prefs.font === 'serif'), fontFamily: READER_FONTS.serif }}
+              onClick={() => setPrefs((p) => ({ ...p, font: 'serif' }))}>{t('reader.fontSerif')}</button>
+            <button style={{ ...segBtn(prefs.font === 'sans'), fontFamily: READER_FONTS.sans }}
+              onClick={() => setPrefs((p) => ({ ...p, font: 'sans' }))}>{t('reader.fontSans')}</button>
+          </div>
+          <span style={panelLabel}>{t('reader.lineSpacing')}: {prefs.lineHeight.toFixed(1)}</span>
+          <input type="range" min={1.3} max={2.1} step={0.1} value={prefs.lineHeight} style={{ width: '100%' }}
+            aria-label={t('reader.lineSpacing')}
+            onChange={(e) => setPrefs((p) => ({ ...p, lineHeight: Number(e.target.value) }))} />
+          <span style={panelLabel}>{t('reader.pageMargin')}: {prefs.margin}px</span>
+          <input type="range" min={0} max={72} step={4} value={prefs.margin} style={{ width: '100%' }}
+            aria-label={t('reader.pageMargin')}
+            onChange={(e) => setPrefs((p) => ({ ...p, margin: Number(e.target.value) }))} />
+          <span style={panelLabel}>{t('reader.theme')}</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button style={segBtn(theme === 'light')} onClick={() => setTheme('light')}>{t('reader.themeLight')}</button>
+            <button style={segBtn(theme === 'dark')} onClick={() => setTheme('dark')}>{t('reader.themeDark')}</button>
+          </div>
+        </div>
+      )}
       <div className="epub-footer">
+        <button className="reader-nav-bottom" aria-label={t('reader.textSettings')} title={t('reader.textSettings')}
+          aria-expanded={showTextPanel} onClick={() => setShowTextPanel((v) => !v)}>
+          <span style={{ fontWeight: 700, fontSize: 14 }}>Aa</span>
+        </button>
         <button className="reader-nav-bottom" aria-label={t('reader.prev')} title={t('reader.prev')}
           onClick={() => animateTurn(-1)}>
           <Icon name="chevron-left" size={18} />
@@ -1329,6 +1499,12 @@ function EpubBook({ fileId }: { fileId: string }) {
         <button className="reader-nav-bottom" aria-label={t('reader.next')} title={t('reader.next')}
           onClick={() => animateTurn(1)}>
           <Icon name="chevron-right" size={18} />
+        </button>
+        <button className="reader-nav-bottom"
+          aria-label={t(isFullscreen ? 'reader.exitFullscreen' : 'reader.fullscreen')}
+          title={t(isFullscreen ? 'reader.exitFullscreen' : 'reader.fullscreen')}
+          onClick={() => void toggleFullscreen()}>
+          <Icon name="maximize" size={16} />
         </button>
       </div>
     </div>

@@ -293,10 +293,12 @@ jobs:
           grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' /tmp/deb-files.txt || true
           grep -q 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml' /tmp/deb-files.txt
           grep -q 'usr/share/applications/Chiron.desktop' /tmp/deb-files.txt
+          grep -q 'usr/share/icons/hicolor/512x512/apps/chiron.png' /tmp/deb-files.txt
           echo "== rpm =="
           grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' /tmp/rpm-files.txt || true
           grep -qx '/usr/share/metainfo/app.usechiron.desktop.metainfo.xml' /tmp/rpm-files.txt
           grep -qx '/usr/share/applications/Chiron.desktop' /tmp/rpm-files.txt
+          grep -qx '/usr/share/icons/hicolor/512x512/apps/chiron.png' /tmp/rpm-files.txt
           echo "metainfo present in deb and rpm"
 
       # Job logs need repo admin rights to download; keep the failing
@@ -487,6 +489,7 @@ jobs:
           grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' /tmp/arch-files.txt || true
           grep -qx 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml' /tmp/arch-files.txt
           grep -qx 'usr/share/applications/Chiron.desktop' /tmp/arch-files.txt
+          grep -qx 'usr/share/icons/hicolor/512x512/apps/chiron.png' /tmp/arch-files.txt
           echo "metainfo present in Arch package"
 
       - name: Rename Arch package to the uniform asset pattern

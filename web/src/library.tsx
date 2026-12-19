@@ -595,6 +595,21 @@ export function LibraryApp() {
       toast({ kind: 'error', body: ex instanceof Error ? ex.message : t('bk.fail') })
     }
   }
+  // A finished download's title opens the book in the reader, the
+  // same window pattern as clicking a Library entry. Titles still
+  // downloading or processing stay plain text: there is no book to
+  // open yet, and a dead-looking link would only confuse.
+  const downloadTitle = (d: OADownload, className: string) => (
+    ['done', 'already'].includes(d.status) && d.library_file_id ? (
+      <button type="button" className={`${className} lib-dl-title-link`}
+        title={t('dl.openBook')} aria-label={`${t('dl.openBook')}: ${d.title}`}
+        onClick={() => { setDlOpen(false); setMode('files'); openApp('reader', d.library_file_id!, d.title) }}>
+        {d.title}
+      </button>
+    ) : (
+      <span className={className} title={['queued', 'downloading', 'processing'].includes(d.status) ? t('dl.notReady') : undefined}>{d.title}</span>
+    )
+  )
   const downloadActions = (d: OADownload) => d.status === 'failed' && d.source && d.book_id ? (
     <span className="lib-upload-actions">
       <button type="button" className="btn-ghost small" onClick={() => void retryDownload(d)}>{t('common.retry')}</button>
@@ -645,7 +660,7 @@ export function LibraryApp() {
                   const pct = d.total && d.total > 0 ? Math.min(100, Math.round((d.received / d.total) * 100)) : d.percent ?? null
                   return (
                     <div key={d.id} className="lib-dl-item">
-                      <div className="lib-dl-item-title">{d.title}</div>
+                      {downloadTitle(d, 'lib-dl-item-title')}
                       <div className={`lib-dl-bar${pct === null && ['queued', 'downloading', 'processing'].includes(d.status) ? ' indet' : ''}`}>
                         <div className="lib-dl-bar-fill" style={{ width: ['done', 'already'].includes(d.status) ? '100%' : pct !== null ? `${pct}%` : '40%' }} />
                       </div>
@@ -738,7 +753,7 @@ export function LibraryApp() {
                       <span className="lib-upload-skel-line" />
                       <span className="lib-upload-skel-line short" />
                     </span>
-                    <span className="lib-card-title">{d.title}</span>
+                    {downloadTitle(d, 'lib-card-title')}
                     {d.authors && d.authors.length > 0 && <span className="lib-card-author">{d.authors.join(', ')}</span>}
                     {downloadBar(d)}
                     <span className="lib-upload-status">{downloadStatusText(d)}</span>
@@ -850,7 +865,7 @@ export function LibraryApp() {
                     <span className="lib-upload-skel-line short" />
                   </span>
                   <span className="lib-title-text lib-upload-title">
-                    <span className="lib-title-name">{d.title}</span>
+                    {downloadTitle(d, 'lib-title-name')}
                     {downloadBar(d)}
                   </span>
                 </span>
