@@ -61,20 +61,67 @@ def _root() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
+def _inside(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except Exception:
+        return False
+
+
+def _appdata_home() -> Path:
+    if platform.system() == "Windows":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "app.usechiron.desktop"
+    if platform.system() == "Darwin":
+        return Path.home() / "Library" / "Application Support" / "app.usechiron.desktop"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "app.usechiron.desktop"
+
+
+def _writable_home() -> Path:
+    """First writable runtime home that is NOT the install/code tree.
+
+    Layered on purpose: a stale backend, a missing env var, or a
+    CHIRON_HOME accidentally pointing into the install tree must never
+    send backups into a root-owned folder such as /usr/lib again.
+    """
+    candidates = []
+    env_home = os.environ.get("CHIRON_HOME", "").strip()
+    if env_home:
+        candidates.append(Path(env_home))
+    if _mode() == "server":
+        candidates.append(_root() / "backend")
+    candidates.append(_appdata_home())
+    root = _root()
+    for cand in candidates:
+        # The install/code tree is off limits for desktop backups.
+        # A server's own backend folder is its data home and stays
+        # allowed, subject to the writable probe below.
+        if _mode() != "server" and _inside(cand, root):
+            continue
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            probe = cand / ".chiron-write-probe"
+            probe.write_text("ok")
+            probe.unlink()
+            return cand
+        except Exception:
+            continue
+    raise RuntimeError("no writable data folder")
+
+
 def _data_dir() -> Path:
-    home = os.environ.get("CHIRON_HOME", "").strip()
-    base = Path(home) if home else _root() / "backend"
-    return base / "data"
+    env_home = os.environ.get("CHIRON_HOME", "").strip()
+    if env_home and not _inside(Path(env_home), _root()):
+        return Path(env_home) / "data"
+    if _mode() == "desktop":
+        return _appdata_home() / "data"
+    return _root() / "backend" / "data"
 
 
 def _backup_dir() -> Path:
-    # Backups live under the writable runtime home (the desktop app-data
-    # folder, or backend/ on a server), never in the install tree: a
-    # packaged desktop install sits in a root-owned folder such as
-    # /usr/lib, where creating backups-updater is permission-denied.
-    home = os.environ.get("CHIRON_HOME", "").strip()
-    base = Path(home) if home else _root() / "backend"
-    d = base / "backups-updater"
+    d = _writable_home() / "backups-updater"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -90,10 +137,18 @@ def _backup_dirs() -> list[Path]:
 def _mode() -> str:
     if os.environ.get("CHIRON_DESKTOP") == "1" or \
             os.environ.get("CHIRON_MODE", "").strip().lower() == "desktop" or \
-            "CHIRON_DESKTOP_REPLICA" in os.environ:
-        # The desktop shell always sets CHIRON_DESKTOP_REPLICA (0 for
-        # full-local, 1 for the connect-mode replica), so its presence
-        # alone marks a desktop backend even if CHIRON_DESKTOP is unset.
+            "CHIRON_DESKTOP_REPLICA" in os.environ or \
+            os.environ.get("APPIMAGE"):
+        return "desktop"
+    # No env at all (stale or hand-started backend): the install
+    # location itself is a desktop sign. A packaged desktop backend
+    # runs from a system install tree or the bundled interpreter,
+    # and its data home is the per-user app-data folder.
+    root = str(_root()).replace("\\", "/").lower()
+    exe = str(Path(sys.executable)).replace("\\", "/").lower()
+    home = os.environ.get("CHIRON_HOME", "").replace("\\", "/").lower()
+    if "/usr/lib/chiron" in root or "/program files/" in root or \
+            "resources/python" in exe or "app.usechiron.desktop" in home:
         return "desktop"
     if Path("/.dockerenv").exists() or os.environ.get("CHIRON_DOCKER") == "1":
         return "docker"
@@ -248,7 +303,11 @@ async def status(_: TokenPayload = Depends(require_admin)):
 
 @router.post("/backup")
 async def backup(_: TokenPayload = Depends(require_admin)):
-    info = await asyncio.to_thread(_make_backup)
+    try:
+        info = await asyncio.to_thread(_make_backup)
+    except Exception as e:
+        _, message = _friendly_error(e)
+        raise HTTPException(500, message)
     return {"ok": True, "backup": info,
             "download": f"/api/chiron/update/backup/{info['name']}"}
 
@@ -370,7 +429,12 @@ def _apply_desktop(latest: dict) -> None:
     _make_backup()
     name = _desktop_asset_name(latest["version"])
     dest_dir = Path.home() / "Downloads"
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        probe = dest_dir / ".chiron-write-probe"
+        probe.write_text("ok"); probe.unlink()
+    except Exception:
+        dest_dir = _backup_dir()
     dest = dest_dir / name
     _set("download", 35)
     _download(_asset(latest, name)["url"], dest)

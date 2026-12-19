@@ -155,6 +155,44 @@ fn force_auth_on(home: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Reclaim the backend port from a stale Chiron backend left behind by
+/// an earlier app version. Without this, a freshly upgraded shell
+/// spawns a backend that cannot bind, sees the port answering, and
+/// happily talks to the OLD backend code forever (the 19 Dec 2026
+/// updater permission error: new frontend, pre-fix backend).
+#[cfg(unix)]
+fn reclaim_stale_backend(port: u16) {
+    if TcpStream::connect(("127.0.0.1", port)).is_err() {
+        return;
+    }
+    let me = std::process::id();
+    if let Ok(entries) = fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            if pid == me { continue; }
+            let Ok(cmd) = fs::read(entry.path().join("cmdline")) else { continue };
+            let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
+            if cmd.contains("-m chiron serve") && cmd.contains(&format!("--port {port}")) {
+                unsafe { libc_kill(pid as i32, 15) };
+            }
+        }
+    }
+    for _ in 0..50 {
+        if TcpStream::connect(("127.0.0.1", port)).is_err() { return; }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[cfg(unix)]
+unsafe fn libc_kill(pid: i32, sig: i32) {
+    extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
+    unsafe { kill(pid, sig) };
+}
+
+#[cfg(not(unix))]
+fn reclaim_stale_backend(_port: u16) {}
+
 fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, port: u16, replica: bool) -> Result<(), String> {
     if slot.lock().unwrap().is_some() {
         return Ok(());
@@ -221,6 +259,7 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
     };
 
     force_auth_on(&data_dir)?;
+    reclaim_stale_backend(port);
     // Backend output goes to a log in the data folder instead of
     // /dev/null, so a failed start can be diagnosed after the fact.
     let log = fs::OpenOptions::new()
@@ -238,7 +277,8 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
         }
         None => (Stdio::null(), Stdio::null()),
     };
-    let child = Command::new(&py)
+    let mut cmd = Command::new(&py);
+    cmd
         .args(["-m", "chiron", "serve", "--host", "127.0.0.1", "--port"])
         .arg(port.to_string())
         .current_dir(&backend)
@@ -258,13 +298,26 @@ fn start_backend(app: &AppHandle, slot: &Mutex<Option<Child>>, home_name: &str, 
         // writable user site-packages instead of the install tree.
         .env("PYTHONUSERBASE", base_dir.join("python-user"))
         .stdout(stdout)
-        .stderr(stderr)
+        .stderr(stderr);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let child = cmd
         .spawn()
         .map_err(|e| format!("starting the Chiron backend: {e}"))?;
     *slot.lock().unwrap() = Some(child);
 
     let deadline = Instant::now() + Duration::from_secs(120);
     while Instant::now() < deadline {
+        if let Some(child) = slot.lock().unwrap().as_mut() {
+            if let Ok(Some(status)) = child.try_wait() {
+                return Err(format!(
+                    "The local Chiron backend stopped while starting ({status}). Details are in backend.log in the Chiron data folder."
+                ));
+            }
+        }
         if TcpStream::connect(("127.0.0.1", port)).is_ok() {
             return Ok(());
         }
@@ -377,7 +430,10 @@ fn main() {
             if let tauri::WindowEvent::Destroyed = event {
                 if let Some(state) = window.app_handle().try_state::<Backend>() {
                     if let Some(mut child) = state.0.lock().unwrap().take() {
+                        #[cfg(unix)]
+                        unsafe { libc_kill(-(child.id() as i32), 15) };
                         let _ = child.kill();
+                        let _ = child.wait();
                     }
                 }
             }

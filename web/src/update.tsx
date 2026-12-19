@@ -14,7 +14,7 @@ export function UpdatePanel() {
   const check = useCallback(async () => {
     setBusy('check'); setErr('')
     try { setInfo(await checkUpdate(APP_VERSION, APP_BUILD_HASH)) }
-    catch (e) { setErr(e instanceof Error ? e.message : t('update.checkFail')) }
+    catch { setErr(t('update.checkFail')) }
     finally { setBusy(null) }
   }, [t])
   useEffect(() => { void check() }, [check])
@@ -36,7 +36,7 @@ export function UpdatePanel() {
       const a = document.createElement('a')
       a.href = r.download; a.download = r.backup.name; a.click()
       setInfo((prev) => prev ? { ...prev, last_backup: r.backup } : prev)
-    } catch (e) { setErr(e instanceof Error ? e.message : t('update.backupFail')) }
+    } catch { setErr(t('update.backupFail')) }
     finally { setBusy(null) }
   }
   const apply = async () => {
@@ -45,7 +45,7 @@ export function UpdatePanel() {
       const r = await applyUpdate()
       if (r.manual && r.commands) setDockerCmds(r.commands)
       else setInfo((prev) => prev ? { ...prev, state: { running: true, step: 'check', progress: 2, error: '', error_code: '', done: false } } : prev)
-    } catch (e) { setErr(e instanceof Error ? e.message : t('update.fail')) }
+    } catch { setErr(t('update.fail')) }
     finally { setBusy(null) }
   }
   const fmtDate = (iso: string) => new Intl.DateTimeFormat(undefined,
@@ -95,7 +95,7 @@ export function UpdatePanel() {
         </div>
       )}
       {info?.state.done && !info.state.error && <p className="ok-msg">{t('update.done')}</p>}
-      {info?.state.error && <p className="err">{t('update.fail')} {info.state.error_code === 'permission' ? t('update.err.permission') : info.state.error_code === 'network' ? t('update.err.network') : info.state.error_code === 'checksum' ? t('update.err.checksum') : info.state.error_code === 'missing' ? t('update.err.missing') : info.state.error_code ? t('update.err.generic') : info.state.error}</p>}
+      {info?.state.error && <p className="err">{t('update.fail')} {info.state.error_code === 'permission' ? t('update.err.permission') : info.state.error_code === 'network' ? t('update.err.network') : info.state.error_code === 'checksum' ? t('update.err.checksum') : info.state.error_code === 'missing' ? t('update.err.missing') : t('update.err.generic')}</p>}
       {dockerCmds.length > 0 && (
         <><p className="desc">{t('update.dockerNote')}</p>
         <pre className="update-cmds">{dockerCmds.join('\n')}</pre></>
