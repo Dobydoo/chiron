@@ -220,11 +220,19 @@ rewrites `pkgver` to the tag for that run and warns if the committed
 value differs.
 
 `packaging/linux/chiron.desktop` is the desktop entry the Arch
-package installs as
-`/usr/share/applications/app.usechiron.desktop.desktop` (named after
-the Tauri identifier so Wayland window matching works). The `.deb`
-and `.rpm` get a Tauri-generated desktop entry instead; keep
-`Exec=chiron-desktop` and the icon name consistent between the two.
+package and the AppImage install as
+`/usr/share/applications/Chiron.desktop`. The `.deb` and `.rpm`
+get a Tauri-generated desktop entry from
+`packaging/linux/chiron.desktop.template` under the same
+`Chiron.desktop` name (Tauri names it after the product), so every
+package carries the same desktop file name, `Exec=chiron-desktop`,
+and icon name. Every Linux package also carries the AppStream
+metainfo `packaging/linux/app.usechiron.desktop.metainfo.xml` at
+`/usr/share/metainfo/` (inside the AppDir for the AppImage), whose
+launchable points at `Chiron.desktop`, so GNOME Software, KDE
+Discover, and other software centers can show the app details.
+CI validates the metainfo and checks it landed inside the deb,
+rpm, and Arch packages.
 
 ## Version bump checklist
 

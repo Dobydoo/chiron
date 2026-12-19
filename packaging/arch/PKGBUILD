@@ -7,7 +7,7 @@
 #   /usr/lib/chiron/resources/backend/      Python engine
 #   /usr/lib/chiron/resources/python/       bundled Python + dependencies
 #   /usr/lib/chiron/resources/web/dist/     built web interface
-#   /usr/share/applications/app.usechiron.desktop.desktop
+#   /usr/share/applications/Chiron.desktop
 #   /usr/share/icons/hicolor/512x512/apps/chiron.png
 #   /usr/share/metainfo/app.usechiron.desktop.metainfo.xml
 #
@@ -121,7 +121,7 @@ package() {
     -exec rm -rf {} +
 
   install -Dm644 packaging/linux/chiron.desktop \
-    "$pkgdir/usr/share/applications/app.usechiron.desktop.desktop"
+    "$pkgdir/usr/share/applications/Chiron.desktop"
   install -Dm644 docs/images/chiron-logo.png \
     "$pkgdir/usr/share/icons/hicolor/512x512/apps/chiron.png"
   # AppStream metainfo so GNOME Software, KDE Discover and other

@@ -30,7 +30,7 @@
   </developer>
   <url type="homepage">https://usechiron.app</url>
   <url type="bugtracker">https://github.com/Dobydoo/chiron/issues</url>
-  <launchable type="desktop-id">app.usechiron.desktop.desktop</launchable>
+  <launchable type="desktop-id">Chiron.desktop</launchable>
   <icon type="stock">chiron</icon>
   <categories>
     <category>Education</category>

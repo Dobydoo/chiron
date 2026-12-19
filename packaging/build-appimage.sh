@@ -68,7 +68,7 @@ cp -a "$RESOURCES/backend" "$APPDIR/usr/lib/Chiron/resources/backend"
 cp -a "$RESOURCES/python" "$APPDIR/usr/lib/Chiron/resources/python"
 cp -a "$RESOURCES/web/dist" "$APPDIR/usr/lib/Chiron/resources/web/dist"
 install -Dm644 "$ROOT/packaging/linux/chiron.desktop" \
-  "$APPDIR/usr/share/applications/app.usechiron.desktop.desktop"
+  "$APPDIR/usr/share/applications/Chiron.desktop"
 install -Dm644 "$ROOT/docs/images/chiron-logo.png" \
   "$APPDIR/usr/share/icons/hicolor/512x512/apps/chiron.png"
 # AppStream metainfo inside the AppDir, same file the deb, rpm and
@@ -79,8 +79,8 @@ install -Dm644 "$ROOT/packaging/linux/app.usechiron.desktop.metainfo.xml" \
 test -f "$APPDIR/usr/share/metainfo/app.usechiron.desktop.metainfo.xml"
 
 # appimagetool wants the desktop file and icon at the AppDir root.
-cp "$APPDIR/usr/share/applications/app.usechiron.desktop.desktop" \
-  "$APPDIR/app.usechiron.desktop.desktop"
+cp "$APPDIR/usr/share/applications/Chiron.desktop" \
+  "$APPDIR/Chiron.desktop"
 cp "$ROOT/docs/images/chiron-logo.png" "$APPDIR/chiron.png"
 
 cat > "$APPDIR/AppRun" <<'APPRUN'
