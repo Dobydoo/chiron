@@ -956,6 +956,7 @@ const STRINGS_C = {
   'bk.searchPlaceholder': S('Cari judul, penulis, atau topik...', 'Search titles, authors, or topics...'),
   'bk.searchBtn': S('Cari', 'Search'),
   'bk.searching': S('Mencari...', 'Searching...'),
+  'bk.searchingProgress': S('Mencari... ({found} dari maks {limit} buku)', 'Searching... ({found} of up to {limit} books)'),
   'bk.startHint': S('Cari buku bacaan gratis dari Project Gutenberg dan Open Library. Buku domain publik / akses bebas bisa diunduh langsung ke Perpustakaan untuk dibaca di sini.', 'Search free reading books from Project Gutenberg and Open Library. Public-domain / free-access copies download straight into your Library to read here.'),
   'bk.noResults': S('Tidak ada hasil untuk pencarian ini.', 'No results for this search.'),
   'bk.resultsCount': S('{n} hasil', '{n} results'),

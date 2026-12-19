@@ -1384,13 +1384,44 @@ function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
     })
   })()
 
+  const [foundCount, setFoundCount] = useState(0)
+  // Each catalog answers on its own; results appear as soon as one
+  // source returns, capped at BOOKS_PER_SEARCH per page so a slow
+  // source never leaves the user staring at a bare loading bar.
+  const BOOKS_PER_SEARCH = 20
   const runSearch = async (nextPage: number) => {
     if (!bq.trim()) return
     setSearching(true); setBErr('')
+    if (nextPage === 1) { setResults([]); setFoundCount(0) }
+    const base = nextPage === 1 ? 0 : results.length
+    let found = 0
+    let totalSum = 0
+    let failures = 0
+    const take = (data: { results: BookResult[]; total: number }) => {
+      totalSum += data.total
+      setTotal(totalSum)
+      setResults((prev) => {
+        const seen = new Set(prev.map((b) => b.book_key))
+        const fresh = data.results.filter((b) => !seen.has(b.book_key))
+        const room = Math.max(0, base + BOOKS_PER_SEARCH - prev.length)
+        const next = [...prev, ...fresh.slice(0, room)]
+        found = next.length - base
+        setFoundCount(found)
+        return next
+      })
+      setSearched(true)
+    }
     try {
-      const data = await searchBooks({ q: bq.trim(), lang: lang || undefined, page: nextPage })
-      setResults((prev) => (nextPage === 1 ? data.results : [...prev, ...data.results]))
-      setTotal(data.total)
+      const query = { q: bq.trim(), lang: lang || undefined, page: nextPage }
+      await Promise.all((['gutendex', 'openlibrary'] as const).map(async (source) => {
+        try { take(await searchBooks({ ...query, source })) }
+        catch { failures += 1 }
+      }))
+      if (found === 0) {
+        try { take(await searchBooks({ ...query, source: 'archive' })) }
+        catch { failures += 1 }
+      }
+      if (found === 0 && failures >= 3) throw new Error(t('bk.searchFail'))
       setPage(nextPage)
       setSearched(true)
     } catch (ex) {
@@ -1446,14 +1477,23 @@ function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
         </div>
         <div>
           <button type="submit" className="btn-primary" style={{ width: 'auto', padding: '0 22px', height: 36 }} disabled={searching || !bq.trim()}>
-            <Icon name="search" size={14} /> {searching ? t('bk.searching') : t('bk.searchBtn')}
+            <Icon name="search" size={14} /> {searching ? t('bk.searchingProgress', { found: foundCount, limit: BOOKS_PER_SEARCH }) : t('bk.searchBtn')}
           </button>
         </div>
       </form>
       {searching && (
-        <div className="search-progress" role="progressbar" aria-label={t('bk.searching')}>
-          <div className="search-progress-fill" />
-        </div>
+        <>
+          <div className="search-progress" role="progressbar"
+            aria-label={t('bk.searchingProgress', { found: foundCount, limit: BOOKS_PER_SEARCH })}
+            aria-valuemin={0} aria-valuemax={BOOKS_PER_SEARCH} aria-valuenow={foundCount}>
+            <div className="search-progress-fill" style={foundCount > 0
+              ? { width: `${Math.min(100, (foundCount / BOOKS_PER_SEARCH) * 100)}%`, animation: 'none' }
+              : undefined} />
+          </div>
+          <p role="status" style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, padding: '6px 14px 0' }}>
+            {t('bk.searchingProgress', { found: foundCount, limit: BOOKS_PER_SEARCH })}
+          </p>
+        </>
       )}
       {bErr && <p className="err" style={{ padding: '8px 14px 0' }}>{bErr}</p>}
       {results.length > 0 && (
@@ -1492,8 +1532,9 @@ function BooksPanel({ t, onChanged, onOpen, onDownloadStart }: {
               <span>{t('library.colStatus')}</span>
               <span>{t('library.colActions')}</span>
             </div>
-            {shownBooks.map((b) => (
-              <div key={b.book_key} className="lib-trow">
+            {shownBooks.map((b, i) => (
+              <div key={b.book_key} className="lib-trow book-row-in"
+                style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}>
                 <span className="lib-tcell">
                   <span style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                     <BookCover

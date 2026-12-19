@@ -542,9 +542,34 @@ async def books_search(
     lang: str = Query(""),
     page: int = Query(1, ge=1, le=200),
     per_page: int = Query(10, ge=1, le=25),
+    source: str = Query(""),
 ) -> dict[str, Any]:
     if lang not in ("", "id", "en"):
         raise HTTPException(status_code=422, detail="Filter bahasa tidak dikenal")
+    if source not in ("", "gutendex", "openlibrary", "archive"):
+        raise HTTPException(status_code=422, detail="Sumber buku tidak dikenal")
+    # One source per request lets the UI show each catalog's results
+    # the moment they arrive instead of waiting for the slowest one.
+    if source:
+        fn = {
+            "gutendex": _search_gutendex,
+            "openlibrary": _search_openlibrary,
+            "archive": _search_archive,
+        }[source]
+        try:
+            results, total = await fn(q, lang, page, per_page)
+        except Exception as exc:  # noqa: BLE001
+            _log.warning("Book search source %s failed: %r", source, exc)
+            raise HTTPException(
+                status_code=502, detail="Sumber buku tidak terjangkau",
+            ) from exc
+        index = await _book_index(payload.user_id)
+        for item in results:
+            hit = index.get(item["book_key"])
+            item["in_library"] = hit is not None
+            item["library_file_id"] = hit
+        return {"results": results, "total": total, "page": page,
+                "per_page": per_page, "source": source}
     gut, ol = await asyncio.gather(
         _search_gutendex(q, lang, page, per_page),
         _search_openlibrary(q, lang, page, per_page),

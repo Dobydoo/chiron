@@ -4135,6 +4135,10 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
 .epub-curl-flap { z-index: 5; filter: drop-shadow(0 6px 14px rgba(0,0,0,.28)); }
 .epub-curl-flap-inner { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
 .epub-curl-flap-fallback { position: absolute; inset: 0; background: linear-gradient(100deg, #e7dbc0, #fdfaf1 55%, #efe5cf); }
+:root[data-theme="dark"] .epub-curl-flap-fallback { background: linear-gradient(100deg, #171310, #2a241c 55%, #1d1915); }
+.lib-trow.book-row-in { animation: bookRowIn 0.35s ease both; }
+@keyframes bookRowIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lib-trow.book-row-in { animation: none; } }
 .epub-curl-flap-shade { position: absolute; inset: 0; pointer-events: none; }
 .epub-loading {
   position: absolute; inset: 0; z-index: 5; display: grid; place-content: center;

@@ -557,9 +557,11 @@ export async function searchBooks(params: {
   q: string
   lang?: string
   page?: number
+  source?: 'gutendex' | 'openlibrary' | 'archive'
 }): Promise<BookSearchPage> {
   const qs = new URLSearchParams({ q: params.q, page: String(params.page ?? 1) })
   if (params.lang) qs.set('lang', params.lang)
+  if (params.source) qs.set('source', params.source)
   const r = await req(`/api/chiron/books/search?${qs.toString()}`)
   if (!r.ok) {
     const d = await r.json().catch(() => null) as { detail?: string } | null

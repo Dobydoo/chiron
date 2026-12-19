@@ -10,7 +10,16 @@ export { applyLang, storedLang, useLang, type Lang } from './i18n'
 export type Theme = 'light' | 'dark'
 
 export function storedTheme(): Theme {
-  try { return localStorage.getItem('chiron-theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
+  // A saved choice wins; first run follows the device theme so the
+  // desktop Welcome screen and the setup wizard never jump between
+  // dark and light.
+  try {
+    const saved = localStorage.getItem('chiron-theme')
+    if (saved === 'dark' || saved === 'light') return saved
+  } catch {  }
+  try {
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  } catch { return 'light' }
 }
 
 export function usePrefersReducedMotion(): boolean {

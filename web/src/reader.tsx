@@ -780,7 +780,7 @@ function foldShade(c: CurlState, dark: boolean): string {
 // at the same offset and size with its document copied, so text, cover
 // art, and theme render exactly as on screen. Blob resource URLs from
 // epubjs stay valid in the clone; scripts stay off via sandbox.
-function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: number }, w: number, h: number, bg: string): HTMLDivElement {
+function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: number }, w: number, h: number, bg: string, dark: boolean): HTMLDivElement {
   const wrap = document.createElement('div')
   wrap.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;background:${bg};pointer-events:none`
   host.querySelectorAll('iframe').forEach((frame) => {
@@ -791,7 +791,16 @@ function cloneHostSnapshot(host: HTMLElement, origin: { left: number; top: numbe
     clone.setAttribute('sandbox', 'allow-same-origin')
     clone.setAttribute('aria-hidden', 'true')
     clone.style.cssText = `position:absolute;left:${(rect.left - origin.left).toFixed(1)}px;top:${(rect.top - origin.top).toFixed(1)}px;width:${rect.width.toFixed(1)}px;height:${rect.height.toFixed(1)}px;border:0;pointer-events:none;background:${bg}`
-    clone.srcdoc = `<!DOCTYPE html>${doc.documentElement.outerHTML}`
+    // epubjs injects theme rules through CSSOM, which outerHTML does
+    // not serialize, so a cloned page kept the book's own light paper
+    // after switching to the dark theme. Restate the reader theme
+    // explicitly inside the snapshot.
+    const themeCss = dark
+      ? 'body{background:#211d17 !important;color:#ece5d8 !important}a{color:#e0a458 !important}'
+      : 'body{background:#fffdf7 !important;color:#26221c !important}'
+    const html = doc.documentElement.outerHTML.replace(
+      /<\/head>/i, `<style data-chiron-reader-theme>${themeCss}</style></head>`)
+    clone.srcdoc = `<!DOCTYPE html>${html}`
     wrap.appendChild(clone)
   })
   return wrap
@@ -852,6 +861,13 @@ function EpubBook({ fileId }: { fileId: string }) {
   useEffect(() => {
     rendRef.current?.themes.select(theme)
     shadowRef.current?.rendition.themes.select(theme)
+    // Snapshots cloned under the old theme must never be reused for
+    // the next page turn.
+    flapCacheRef.current?.node.remove()
+    revealCacheRef.current?.node.remove()
+    flapCacheRef.current = null
+    revealCacheRef.current = null
+    setSnap({ flap: false, reveal: false })
   }, [theme])
 
   // epubjs only listens to browser-window resize; Chiron windows are
@@ -1024,7 +1040,7 @@ function EpubBook({ fileId }: { fileId: string }) {
     const stageRect = stage.getBoundingClientRect()
     const flapKey = `${loc.start}|${w}x${h}|${themeRef.current}`
     if (flapCacheRef.current?.key !== flapKey) {
-      flapCacheRef.current = { key: flapKey, node: cloneHostSnapshot(host, stageRect, w, h, pageBg()) }
+      flapCacheRef.current = { key: flapKey, node: cloneHostSnapshot(host, stageRect, w, h, pageBg(), themeRef.current === 'dark') }
     }
     if (flapInnerRef.current) {
       flapInnerRef.current.appendChild(flapCacheRef.current.node)
@@ -1058,7 +1074,7 @@ function EpubBook({ fileId }: { fileId: string }) {
       // Give the shadow section a frame to lay out before cloning it.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       if (token !== prepTokenRef.current) return true
-      const node = cloneHostSnapshot(shadow.host, shadow.host.getBoundingClientRect(), w, h, pageBg())
+      const node = cloneHostSnapshot(shadow.host, shadow.host.getBoundingClientRect(), w, h, pageBg(), themeRef.current === 'dark')
       revealCacheRef.current = { key: revealKey, node }
       if (revealLayerRef.current) {
         revealLayerRef.current.appendChild(node)

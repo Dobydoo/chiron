@@ -5,17 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chiron</title>
 <style>
-  :root { color-scheme: light dark; --bg:#0e0f12; --card:#171a20; --text:#f2f3f5; --muted:#a7adb8; --line:#262b34; --accent:#d9a441; }
-  @media (prefers-color-scheme: light) { :root { --bg:#f6f4ef; --card:#ffffff; --text:#1b1d21; --muted:#5c636e; --line:#e3ded2; } }
+  /* Same tokens as the Chiron app, following the device theme, so
+     this screen and the setup wizard behind it read as one product. */
+  :root { color-scheme: light; --bg:#fdfcf9; --canvas:#f4f0e6; --card:#ffffff; --text:#1c1816;
+          --muted:#6d645a; --line:#e6decc; --accent:#b0501e; --on-accent:#ffffff; --input:#f7f2e7; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --bg:#16130f; --canvas:#1d1915; --card:#242019; --text:#f0ead9;
+            --muted:#a79b88; --line:#3a332a; --accent:#cd7438; --on-accent:#ffffff; --input:#1a1611; }
+  }
   * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text);
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background: radial-gradient(560px 380px at 12% 8%, rgba(176,80,30,.14), transparent 62%), var(--canvas); color:var(--text);
          font-family: system-ui, -apple-system, "Segoe UI", sans-serif; padding:24px; }
   main { width:min(560px,100%); animation: rise .45s ease both; }
   @keyframes rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
   h1 { font-size:28px; margin:0 0 6px; letter-spacing:-.02em; }
   .sub { color:var(--muted); margin:0 0 24px; line-height:1.5; }
   .card { display:block; width:100%; text-align:left; background:var(--card); color:var(--text);
-          border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:0 0 12px;
+          border:1px solid var(--line); box-shadow:0 8px 26px rgba(28,25,16,.08); border-radius:16px; padding:18px 20px; margin:0 0 12px;
           cursor:pointer; transition: border-color .18s ease, transform .18s ease; font:inherit; }
   .card:hover, .card:focus-visible { border-color:var(--accent); transform:translateY(-1px); outline:none; }
   .card strong { display:block; font-size:16px; margin-bottom:4px; }
@@ -25,14 +31,30 @@
   .row input { min-width:0; }
   .row #server { flex-basis:100%; }
   input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
-          background:var(--card); color:var(--text); font:inherit; }
+          background:var(--input); color:var(--text); font:inherit; }
   input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   button.go { padding:12px 18px; border-radius:12px; border:0; background:var(--accent);
-              color:#191204; font:inherit; font-weight:600; cursor:pointer; }
+              color:var(--on-accent); font:inherit; font-weight:600; cursor:pointer; }
   #status { color:var(--muted); font-size:14px; min-height:20px; line-height:1.5; }
+  .card:disabled, button.go:disabled { opacity:.55; cursor:default; transform:none; }
+  #progress { display:none; margin:14px 0 4px; animation: rise .3s ease both; }
+  #progress.on { display:block; }
+  #progress .track { height:6px; border-radius:999px; background:var(--line); overflow:hidden; }
+  #progress .fill { height:100%; width:38%; border-radius:999px; background:var(--accent);
+                    animation: slide 1.15s ease-in-out infinite; }
+  @keyframes slide { 0% { transform:translateX(-110%); } 100% { transform:translateX(290%); } }
+  #progress .label { display:flex; align-items:center; gap:8px; margin-top:10px;
+                     color:var(--muted); font-size:14px; line-height:1.5; }
+  .spinner { width:16px; height:16px; flex:none; border-radius:50%;
+             border:2px solid var(--line); border-top-color:var(--accent);
+             animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
   .ver { color:var(--muted); font-size:12px; margin-top:20px; }
   @media (prefers-reduced-motion: reduce) {
-    main, .row { animation:none; } .card { transition:none; } .card:hover { transform:none; }
+    main, .row, #progress { animation:none; } .card { transition:none; }
+    .card:hover { transform:none; }
+    #progress .fill { animation:none; width:100%; opacity:.5; }
+    .spinner { animation:none; border-top-color:var(--line); }
   }
 </style>
 </head>
@@ -58,6 +80,10 @@
     <button class="go" id="connect">Connect</button>
   </div>
 
+  <div id="progress" role="progressbar" aria-label="Starting Chiron">
+    <div class="track"><div class="fill"></div></div>
+    <div class="label"><span class="spinner" aria-hidden="true"></span><span id="progress-text"></span></div>
+  </div>
   <p id="status" role="status"></p>
   <p class="ver">Chiron 0.1.0</p>
 </main>
@@ -65,15 +91,39 @@
   const invoke = window.__TAURI__.core.invoke;
   const status = document.getElementById('status');
   const say = (t) => { status.textContent = t; };
+  const progress = document.getElementById('progress');
+  const progressText = document.getElementById('progress-text');
+  let progressTimer = null;
+
+  // Starting the bundled backend takes a few seconds and reports no
+  // percentage, so show a moving bar, a spinner, and elapsed seconds.
+  // The user can always tell it is working, never stuck.
+  function startProgress(text) {
+    const t0 = Date.now();
+    const tick = () => {
+      const secs = Math.floor((Date.now() - t0) / 1000);
+      progressText.textContent = secs > 0 ? text + ' (' + secs + 's)' : text;
+    };
+    tick();
+    progress.classList.add('on');
+    progressTimer = setInterval(tick, 1000);
+    document.querySelectorAll('button.card, button.go').forEach((b) => { b.disabled = true; });
+  }
+  function stopProgress() {
+    clearInterval(progressTimer);
+    progress.classList.remove('on');
+    document.querySelectorAll('button.card, button.go').forEach((b) => { b.disabled = false; });
+  }
 
   async function go(mode, server, username, password) {
     try {
-      say(mode === 'local'
-        ? 'Starting Chiron on this computer.'
-        : 'Connecting and syncing your local copy. First sync can take a while.');
+      say('');
+      startProgress(mode === 'local'
+        ? 'Starting Chiron on this computer'
+        : 'Connecting and syncing your local copy. First sync can take a while');
       await invoke('choose_mode', { mode, server: server || null,
         username: username || null, password: password || null });
-    } catch (e) { say(String(e)); }
+    } catch (e) { stopProgress(); say(String(e)); }
   }
 
   document.getElementById('local').addEventListener('click', () => go('local'));
