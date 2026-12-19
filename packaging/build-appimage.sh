@@ -71,6 +71,12 @@ install -Dm644 "$ROOT/packaging/linux/chiron.desktop" \
   "$APPDIR/usr/share/applications/app.usechiron.desktop.desktop"
 install -Dm644 "$ROOT/docs/images/chiron-logo.png" \
   "$APPDIR/usr/share/icons/hicolor/512x512/apps/chiron.png"
+# AppStream metainfo inside the AppDir, same file the deb, rpm and
+# Arch packages carry, so software centers and AppImage tools can
+# show the app details.
+install -Dm644 "$ROOT/packaging/linux/app.usechiron.desktop.metainfo.xml" \
+  "$APPDIR/usr/share/metainfo/app.usechiron.desktop.metainfo.xml"
+test -f "$APPDIR/usr/share/metainfo/app.usechiron.desktop.metainfo.xml"
 
 # appimagetool wants the desktop file and icon at the AppDir root.
 cp "$APPDIR/usr/share/applications/app.usechiron.desktop.desktop" \

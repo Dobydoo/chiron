@@ -44,6 +44,11 @@ Here is everything new in this version, in plain words.
 - **The app remembers how you connect.** Set the desktop app up once and it opens straight into your choice every time, no Welcome screen on every launch. Want to switch between running on this computer and connecting to your own Chiron server later? Change it in Settings inside Chiron, then reopen the app.
 - **Updating from inside the app works.** The desktop app now downloads the right installer for your computer, checks it, and opens it, and backups are kept with your own data. No more permission errors when you press Update now.
 - **Notes are nicer to write in.** A formatting bar for bold, italic, headings, quotes, code, and links, bullet, numbered, and task lists that indent properly with Tab and continue when you press Enter, and a preview that shows the finished note. Tick tasks off right in the preview. Your existing notes open exactly as before.
+- **Software centers know Chiron now.** Every Linux installer
+  carries the app details, name, description, icon, and screenshot,
+  that GNOME Software, KDE Discover, and other software centers
+  show on the app page. No more blank loading screen while the
+  store digs through the installer to find out what Chiron is.
 - **Finding books feels alive.** Book search now shows results as
   soon as each catalog answers, one batch at a time, instead of
   waiting for the slowest one. While it searches you see how many

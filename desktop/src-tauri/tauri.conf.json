@@ -33,7 +33,11 @@
           "libgtk-3-0",
           "libayatana-appindicator3-1",
           "librsvg2-2"
-        ]
+        ],
+        "desktopTemplate": "../../packaging/linux/chiron.desktop.template",
+        "files": {
+          "/usr/share/metainfo/app.usechiron.desktop.metainfo.xml": "../../packaging/linux/app.usechiron.desktop.metainfo.xml"
+        }
       },
       "rpm": {
         "depends": [
@@ -41,7 +45,11 @@
           "gtk3",
           "libayatana-appindicator-gtk3",
           "librsvg2"
-        ]
+        ],
+        "desktopTemplate": "../../packaging/linux/chiron.desktop.template",
+        "files": {
+          "/usr/share/metainfo/app.usechiron.desktop.metainfo.xml": "../../packaging/linux/app.usechiron.desktop.metainfo.xml"
+        }
       }
     },
     "longDescription": "Chiron is a self-hosted AI learning and workspace. Run it fully on this computer, or connect to your own Chiron server. Bring your own AI provider key.",
@@ -58,9 +66,16 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "startMenuFolder": "Chiron"
       }
-    }
+    },
+    "publisher": "1505 Studio",
+    "copyright": "Copyright (c) 2026 Widodo (1505 Studio)",
+    "homepage": "https://usechiron.app",
+    "license": "Apache-2.0"
   },
   "identifier": "app.usechiron.desktop",
   "productName": "Chiron",

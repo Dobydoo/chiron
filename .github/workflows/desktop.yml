@@ -145,7 +145,18 @@ jobs:
             curl \
             wget \
             file \
-            patchelf
+            patchelf \
+            rpm \
+            appstream
+
+      # The AppStream metainfo ships in every Linux package so GNOME
+      # Software, KDE Discover and other software centers can show
+      # the app details. Fail early if it stops being valid.
+      - name: Validate AppStream metainfo
+        if: matrix.platform == 'linux'
+        run: |
+          appstreamcli validate --no-net \
+            packaging/linux/app.usechiron.desktop.metainfo.xml
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -257,6 +268,22 @@ jobs:
         run: |
           set -o pipefail
           bash packaging/build-appimage.sh 2>&1 | tee build-appimage.log
+
+      # Prove the metainfo and desktop file actually landed inside
+      # the deb and rpm, not just in the config.
+      - name: Verify metainfo inside Linux packages
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=desktop/src-tauri/target/release/bundle
+          echo "== deb =="
+          dpkg-deb -c "$B"/deb/*.deb | grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' || true
+          dpkg-deb -c "$B"/deb/*.deb | grep -q 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml'
+          echo "== rpm =="
+          rpm -qlp "$B"/rpm/*.rpm | grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' || true
+          rpm -qlp "$B"/rpm/*.rpm | grep -qx '/usr/share/metainfo/app.usechiron.desktop.metainfo.xml'
+          echo "metainfo present in deb and rpm"
 
       # Job logs need repo admin rights to download; keep the failing
       # step output as an artifact so packaging failures are visible.
@@ -437,6 +464,16 @@ jobs:
           { grep -iE 'error|failed|fatal|panic' arch-build.log | tail -n 15 || true; tail -n 5 arch-build.log; } \
             | sed 's/%/%25/g' > /tmp/tail.txt
           echo "::error::errors in arch-build.log%0A$(paste -sd'|' /tmp/tail.txt | sed 's/|/%0A/g')"
+
+      - name: Verify metainfo inside Arch package
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar --zstd -tf packaging/arch/*.pkg.tar.zst \
+            | grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' || true
+          tar --zstd -tf packaging/arch/*.pkg.tar.zst \
+            | grep -qx 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml'
+          echo "metainfo present in Arch package"
 
       - name: Rename Arch package to the uniform asset pattern
         shell: bash

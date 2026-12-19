@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.usechiron.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Chiron</name>
+  <summary>Self-hosted AI learning and workspace</summary>
+  <description>
+    <p>
+      Chiron is your own AI learning and workspace. Your books, notes,
+      calendar, and email stay with you, and you bring your own AI
+      account or key.
+    </p>
+    <p>
+      Run everything on this computer, or connect the desktop app to
+      your own Chiron server and keep a local copy that syncs when the
+      server is reachable. Python is bundled in the installer, so
+      there is nothing extra to install first.
+    </p>
+    <ul>
+      <li>Chat with the AI provider you choose, including ChatGPT plan sign-in</li>
+      <li>A library for your books, with a reader that follows your theme</li>
+      <li>Notes with formatting, lists, and tasks</li>
+      <li>Calendar, email, tasks, and study practice in one workspace</li>
+      <li>Light and dark themes that follow your device</li>
+    </ul>
+  </description>
+  <developer id="app.usechiron">
+    <name>Widodo (1505 Studio)</name>
+  </developer>
+  <url type="homepage">https://usechiron.app</url>
+  <url type="bugtracker">https://github.com/Dobydoo/chiron/issues</url>
+  <url type="vcs-browser">https://github.com/Dobydoo/chiron</url>
+  <launchable type="desktop-id">app.usechiron.desktop.desktop</launchable>
+  <icon type="stock">chiron</icon>
+  <categories>
+    <category>Education</category>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>learning</keyword>
+    <keyword>workspace</keyword>
+    <keyword>AI</keyword>
+    <keyword>library</keyword>
+    <keyword>notes</keyword>
+    <keyword>calendar</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Dobydoo/chiron/main/docs/images/chiron-light-dark.jpg</image>
+      <caption>Chiron in light and dark mode</caption>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>chiron-desktop</binary>
+  </provides>
+  <branding>
+    <color type="primary" scheme_preference="light">#f7f2ea</color>
+    <color type="primary" scheme_preference="dark">#221a14</color>
+  </branding>
+  <releases>
+    <release version="0.1.1" date="2026-12-19">
+      <description>
+        <p>
+          The desktop installers now carry everything Chiron needs,
+          sign in with ChatGPT is here, admins can let people create
+          their own account, Notes got a formatting bar with proper
+          lists, and updating from inside the app works.
+        </p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-13">
+      <description>
+        <p>First public release of Chiron.</p>
+      </description>
+    </release>
+  </releases>
+</component>

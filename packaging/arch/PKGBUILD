@@ -9,6 +9,7 @@
 #   /usr/lib/chiron/resources/web/dist/     built web interface
 #   /usr/share/applications/app.usechiron.desktop.desktop
 #   /usr/share/icons/hicolor/512x512/apps/chiron.png
+#   /usr/share/metainfo/app.usechiron.desktop.metainfo.xml
 #
 # Python is bundled, not a system dependency: build() runs
 # packaging/bundle-python.sh, which downloads a pinned standalone
@@ -92,6 +93,7 @@ check() {
   test -f desktop/resources/backend/requirements/full.txt
   test -x desktop/resources/python/bin/python3
   test -f desktop/resources/web/dist/index.html
+  test -f packaging/linux/app.usechiron.desktop.metainfo.xml
   test ! -e desktop/resources/backend/data
   test ! -e desktop/resources/backend/.venv
 }
@@ -122,6 +124,11 @@ package() {
     "$pkgdir/usr/share/applications/app.usechiron.desktop.desktop"
   install -Dm644 docs/images/chiron-logo.png \
     "$pkgdir/usr/share/icons/hicolor/512x512/apps/chiron.png"
+  # AppStream metainfo so GNOME Software, KDE Discover and other
+  # software centers show the app details without digging through
+  # the package. Same file the deb, rpm and AppImage carry.
+  install -Dm644 packaging/linux/app.usechiron.desktop.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/app.usechiron.desktop.metainfo.xml"
 
   install -Dm644 backend/LICENSE \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment={{comment}}
+Exec={{exec}}{{exec_arg}}
+Icon=chiron
+Terminal=false
+Categories=Education;Office;Utility;
+Keywords=learning;workspace;AI;library;notes;calendar;
+StartupWMClass=app.usechiron.desktop

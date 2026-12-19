@@ -7,3 +7,4 @@ Icon=chiron
 Terminal=false
 Categories=Education;Office;Utility;
 Keywords=learning;workspace;AI;library;notes;calendar;
+StartupWMClass=app.usechiron.desktop
