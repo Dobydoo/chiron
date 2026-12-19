@@ -110,7 +110,7 @@ OPENALEX_BASE = "https://api.openalex.org"
 
 
 OPENALEX_MAILTO = "hello@1505s.com"
-_USER_AGENT = f"Chiron/0.1.0 (mailto:{OPENALEX_MAILTO})"
+_USER_AGENT = f"Chiron/0.1.1 (mailto:{OPENALEX_MAILTO})"
 _SELECT = (
     "id,doi,title,publication_year,authorships,primary_location,"
     "best_oa_location,locations,open_access,biblio,cited_by_count,type,"

@@ -49,7 +49,7 @@ from uuid import uuid4
 logger = logging.getLogger(__name__)
 
 
-CHIRON_VERSION = os.environ.get("CHIRON_VERSION", "").strip() or "0.1.0"
+CHIRON_VERSION = os.environ.get("CHIRON_VERSION", "").strip() or "0.1.1"
 SCHEMA_VERSION = 1
 DEFAULT_ENDPOINT = "https://usechiron.app/api/telemetry"
 HEARTBEAT_INTERVAL = timedelta(days=7)

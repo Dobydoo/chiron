@@ -24,7 +24,7 @@
 # uses that file instead of downloading the GitHub archive below.
 
 pkgname=chiron-desktop
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="The AI Learning & Workspace that runs on your server, or your desktop"
 arch=('x86_64')

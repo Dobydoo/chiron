@@ -1,6 +1,6 @@
 pkgbase = chiron-desktop
 	pkgdesc = The AI Learning & Workspace that runs on your server, or your desktop
-	pkgver = 0.1.0
+	pkgver = 0.1.1
 	pkgrel = 1
 	url = https://usechiron.app
 	arch = x86_64
@@ -19,7 +19,7 @@ pkgbase = chiron-desktop
 	depends = hicolor-icon-theme
 	options = !lto
 	options = !debug
-	source = chiron-desktop-0.1.0.tar.gz::https://github.com/Dobydoo/chiron/archive/refs/tags/0.1.0.tar.gz
+	source = chiron-desktop-0.1.1.tar.gz::https://github.com/Dobydoo/chiron/archive/refs/tags/0.1.1.tar.gz
 	sha256sums = SKIP
 
 pkgname = chiron-desktop

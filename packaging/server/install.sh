@@ -4,7 +4,7 @@
 # Env overrides: CHIRON_DOWNLOAD_BASE, CHIRON_INSTALL_DIR, CHIRON_PORT
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.1.1"
 BASE="${CHIRON_DOWNLOAD_BASE:-https://usechiron.app/download}"
 INSTALL_DIR="${CHIRON_INSTALL_DIR:-$HOME/chiron}"
 PORT="${CHIRON_PORT:-8001}"
