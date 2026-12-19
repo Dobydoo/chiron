@@ -4134,9 +4134,22 @@ input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border
   display: block; height: 100%; border-radius: 99px;
   background: var(--accent, #d9a441); transition: width .4s ease;
 }
+.update-step-line { display: flex; align-items: center; gap: 8px; }
+.update-spinner {
+  width: 14px; height: 14px; flex-shrink: 0; border-radius: 50%;
+  border: 2px solid var(--border); border-top-color: var(--accent, #d9a441);
+  animation: spin .8s linear infinite;
+}
+.update-bar span {
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: update-shimmer 1.4s linear infinite;
+}
+@keyframes update-shimmer { from { background-position: 200% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .update-log, .update-commits { animation: none; }
-  .update-bar span { transition: none; }
+  .update-bar span { transition: none; animation: none; }
+  .update-spinner { animation-duration: 2.4s; }
 }
 
 .reader-nav {

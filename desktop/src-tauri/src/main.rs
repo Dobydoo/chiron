@@ -422,10 +422,19 @@ async fn choose_mode(
     }
 }
 
+/// Restart the whole desktop app after an update has installed.
+/// The window-destroyed handler kills the backend process group;
+/// app.restart() then relaunches this shell, which starts the new
+/// backend from the freshly installed package.
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    app.restart();
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Backend(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![saved_mode, choose_mode])
+        .invoke_handler(tauri::generate_handler![saved_mode, choose_mode, restart_app])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 if let Some(state) = window.app_handle().try_state::<Backend>() {

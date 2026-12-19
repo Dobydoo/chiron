@@ -42,7 +42,18 @@ Here is everything new in this version, in plain words.
   underneath. Your reading position stays exactly where it was, and
   you do not need to reopen the book.
 - **The app remembers how you connect.** Set the desktop app up once and it opens straight into your choice every time, no Welcome screen on every launch. Want to switch between running on this computer and connecting to your own Chiron server later? Change it in Settings inside Chiron, then reopen the app.
-- **Updating from inside the app works.** The desktop app now downloads the right installer for your computer, checks it, and opens it, and backups are kept with your own data. It also clears out a leftover backend from an older version instead of quietly talking to it, which was the real cause of the permission error some people saw when pressing Update now.
+- **Updating from inside the app works, and shows it working.**
+  The desktop app downloads the right installer for your computer
+  with a live progress bar, how much has downloaded, the speed,
+  and the time left, then installs it for real through your
+  system's own installer, asking for your password the normal way
+  when one is needed. It only says the update is done once the new
+  version is actually installed, and then offers to restart the
+  app for you. If anything fails along the way, the downloaded
+  update is kept, so trying again does not download it again. It
+  also clears out a leftover backend from an older version instead
+  of quietly talking to it, which was the real cause of the
+  permission error some people saw when pressing Update now.
 - **Updates tell you which build you will get.** When a fix build
   is available, the Updates dialog now spells out the build you
   have and the build you will have after updating, so you can

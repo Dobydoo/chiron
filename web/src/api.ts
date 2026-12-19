@@ -1884,7 +1884,8 @@ export interface UpdateInfo {
   update_available: boolean
   update_kind: 'version' | 'rebuild' | null
   last_backup: { name: string; size: number; at: string } | null
-  state: { running: boolean; step: string; progress: number; error: string; error_code?: string; done: boolean }
+  pending_not_installed?: boolean
+  state: { running: boolean; step: string; progress: number; error: string; error_code?: string; done: boolean; downloaded?: number; total?: number; speed?: number; eta?: number | null; cached?: boolean; restart_ready?: boolean; installer_opened?: boolean; started_at?: string | null }
 }
 
 export async function checkUpdate(version: string, build: string): Promise<UpdateInfo> {

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import platform
 import re
@@ -52,7 +53,11 @@ HEADERS = {"Accept": "application/vnd.github+json",
            "User-Agent": "chiron-updater"}
 
 _state: dict = {"running": False, "step": "", "progress": 0,
-                "error": "", "error_code": "", "done": False, "mode": ""}
+                "error": "", "error_code": "", "done": False, "mode": "",
+                "downloaded": 0, "total": 0, "speed": 0, "eta": None,
+                "cached": False, "restart_ready": False,
+                "installer_opened": False, "started_at": None,
+                "target_version": "", "target_build": ""}
 _lock = threading.Lock()
 
 
@@ -132,6 +137,50 @@ def _backup_dirs() -> list[Path]:
     if legacy not in dirs and legacy.is_dir():
         dirs.append(legacy)
     return dirs
+
+
+def _cache_dir() -> Path:
+    d = _writable_home() / "update-cache"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _pending_path() -> Path:
+    return _writable_home() / "update-pending.json"
+
+
+def _read_pending() -> dict | None:
+    try:
+        data = json.loads(_pending_path().read_text())
+        return data if isinstance(data, dict) and data.get("build") else None
+    except Exception:
+        return None
+
+
+def _write_pending(version: str, build: str, installer: Path) -> None:
+    try:
+        _pending_path().write_text(json.dumps(
+            {"version": version, "build": build,
+             "installer": installer.name}))
+    except Exception:
+        pass
+
+
+def _clear_pending() -> None:
+    try:
+        _pending_path().unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def _prune_cache(keep: Path) -> None:
+    """Keep only the newest cached installer; they are ~416 MB each."""
+    try:
+        for f in _cache_dir().iterdir():
+            if f.is_file() and f.resolve() != keep.resolve():
+                f.unlink(missing_ok=True)
+    except Exception:
+        pass
 
 
 def _mode() -> str:
@@ -283,7 +332,20 @@ async def check(version: str = "", build: str = "",
     newer_build = bool(latest["build"] and build
                        and latest["build"] != build
                        and not newer_version)
+    # A pending marker from an earlier attempt: if the running build
+    # is the pending one, the update landed and the marker clears.
+    # If it is still the old build, the installer never finished and
+    # the UI must say so instead of pretending the restart updated.
+    pending = _read_pending()
+    pending_not_installed = False
+    if pending:
+        if build and pending.get("build") == build:
+            _clear_pending()
+            pending = None
+        elif newer_version or newer_build:
+            pending_not_installed = True
     return {
+        "pending_not_installed": pending_not_installed,
         "mode": _mode(),
         "current": {"version": version, "build": build},
         "latest": latest,
@@ -347,6 +409,16 @@ def _friendly_error(e: Exception) -> tuple[str, str]:
         return ("checksum",
                 "The downloaded update did not pass its safety check, "
                 "so nothing was installed. Please try again.")
+    if "cancelled" in msg:
+        return ("cancelled",
+                "The install was cancelled, so nothing changed. "
+                "The downloaded update is kept, so trying again "
+                "will not download it again.")
+    if "installer failed" in msg:
+        return ("install",
+                "The system installer could not finish. The "
+                "downloaded update is kept, so trying again will "
+                "not download it again.")
     if "not found" in msg.lower() or "No macOS" in msg:
         return ("missing",
                 "No installer for this computer was found in the "
@@ -357,11 +429,11 @@ def _friendly_error(e: Exception) -> tuple[str, str]:
 
 
 def _set(step: str, progress: int, error: str = "",
-         done: bool = False, error_code: str = "") -> None:
+         done: bool = False, error_code: str = "", **extra) -> None:
     with _lock:
         _state.update(step=step, progress=progress, error=error,
                       error_code=error_code,
-                      done=done, running=not done and not error)
+                      done=done, running=not done and not error, **extra)
 
 
 def _fail(e: Exception) -> None:
@@ -377,23 +449,56 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def _verify(path: Path, sums_text: str) -> None:
+def _expected_sha(name: str, sums_text: str) -> str | None:
     for line in sums_text.splitlines():
         parts = line.split()
-        if len(parts) >= 2 and parts[-1].lstrip("*") == path.name:
-            if _sha256(path) != parts[0].lower():
-                raise RuntimeError(f"Checksum mismatch for {path.name}")
-            return
-    raise RuntimeError(f"{path.name} not listed in checksums")
+        if len(parts) >= 2 and parts[-1].lstrip("*") == name:
+            return parts[0].lower()
+    return None
 
 
-def _download(url: str, dest: Path) -> None:
+def _verify(path: Path, sums_text: str) -> None:
+    expected = _expected_sha(path.name, sums_text)
+    if expected is None:
+        raise RuntimeError(f"{path.name} not listed in checksums")
+    if _sha256(path) != expected:
+        raise RuntimeError(f"Checksum mismatch for {path.name}")
+
+
+def _download(url: str, dest: Path, total_hint: int = 0,
+              progress_from: int = 15, progress_to: int = 70) -> None:
+    """Stream to a .part file, reporting real bytes, speed and ETA.
+
+    The old code set a fixed 35% for the whole 416 MB download, so
+    the bar looked stuck for minutes. Progress now follows bytes.
+    """
+    part = dest.with_suffix(dest.suffix + ".part")
+    downloaded = 0
+    started = time.monotonic()
+    last_report = 0.0
     with httpx.stream("GET", url, follow_redirects=True,
                       timeout=600, trust_env=False) as r:
         r.raise_for_status()
-        with open(dest, "wb") as fh:
+        total = int(r.headers.get("content-length") or 0) or total_hint
+        with open(part, "wb") as fh:
             for chunk in r.iter_bytes(1 << 20):
                 fh.write(chunk)
+                downloaded += len(chunk)
+                now = time.monotonic()
+                if now - last_report < 0.5 and downloaded < total:
+                    continue
+                last_report = now
+                elapsed = max(now - started, 0.001)
+                speed = downloaded / elapsed
+                eta = int((total - downloaded) / speed) \
+                    if total and speed > 0 else None
+                frac = downloaded / total if total else 0
+                progress = int(progress_from
+                               + frac * (progress_to - progress_from))
+                _set("download", min(progress, progress_to),
+                     downloaded=downloaded, total=total,
+                     speed=int(speed), eta=eta)
+    part.replace(dest)
 
 
 def _asset(latest: dict, name: str) -> dict:
@@ -424,37 +529,105 @@ def _desktop_asset_name(version: str) -> str:
     return f"chiron-{version}-appimage-x86_64.AppImage"
 
 
+def _install_desktop(dest: Path) -> bool:
+    """Install the downloaded package for real; True when installed.
+
+    The old flow only xdg-opened the rpm and declared success, so a
+    restart before GNOME Software finished came back on the old
+    build. Now the system package manager installs it, with the
+    user's own polkit password prompt where one is needed. Returns
+    False only when no install path exists and the installer was
+    merely opened for the user to finish by hand.
+    """
+    system = platform.system()
+    if system == "Windows":
+        # NSIS current-user installer, silent, waited on.
+        result = subprocess.run([str(dest), "/S"], timeout=1800)
+        if result.returncode != 0:
+            raise RuntimeError("installer failed")
+        return True
+    if system == "Darwin":
+        subprocess.Popen(["open", str(dest)])
+        return False
+    if dest.suffix == ".AppImage":
+        current = os.environ.get("APPIMAGE", "")
+        if current and Path(current).is_file() and os.access(current, os.W_OK):
+            tmp = Path(current).with_suffix(".AppImage.new")
+            shutil.copy2(dest, tmp)
+            tmp.chmod(0o755)
+            tmp.replace(current)
+            return True
+        subprocess.Popen(["xdg-open", str(dest)])
+        return False
+    if shutil.which("pkexec"):
+        if dest.suffix == ".rpm":
+            cmd = ["pkexec", "dnf", "install", "-y", str(dest)]
+        elif dest.suffix == ".deb":
+            cmd = ["pkexec", "apt-get", "install", "-y", str(dest)]
+        elif dest.name.endswith(".pkg.tar.zst"):
+            cmd = ["pkexec", "pacman", "-U", "--noconfirm", str(dest)]
+        else:
+            cmd = None
+        if cmd:
+            result = subprocess.run(cmd, timeout=1800)
+            if result.returncode == 0:
+                return True
+            if result.returncode in (126, 127):
+                raise RuntimeError("install cancelled")
+            raise RuntimeError("installer failed")
+    subprocess.Popen(["xdg-open", str(dest)])
+    return False
+
+
 def _apply_desktop(latest: dict) -> None:
-    _set("backup", 10)
+    version, build = latest["version"], latest.get("build", "")
+    _set("prepare", 5, target_version=version, target_build=build,
+         cached=False, restart_ready=False, installer_opened=False,
+         downloaded=0, total=0, speed=0, eta=None)
     _make_backup()
-    name = _desktop_asset_name(latest["version"])
-    dest_dir = Path.home() / "Downloads"
-    try:
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        probe = dest_dir / ".chiron-write-probe"
-        probe.write_text("ok"); probe.unlink()
-    except Exception:
-        dest_dir = _backup_dir()
-    dest = dest_dir / name
-    _set("download", 35)
-    _download(_asset(latest, name)["url"], dest)
-    _set("verify", 70)
+    name = _desktop_asset_name(version)
+    asset = _asset(latest, name)
+    cache_name = f"{version}-{build or 'latest'}-{name}"
+    dest = _cache_dir() / cache_name
+    # The checksum file names the plain asset, so verification runs
+    # against the asset name, not the cache file name.
+    sums = ""
     try:
         sums = httpx.get(_asset(latest, "SHA256SUMS-desktop.txt")["url"],
-                         follow_redirects=True, timeout=60, trust_env=False).text
-        _verify(dest, sums)
-    except KeyError:
-        pass
-    if dest.suffix == ".AppImage":
-        dest.chmod(0o755)
-    _set("launch", 90)
-    if platform.system() == "Windows":
-        os.startfile(dest)  # noqa: S606 - user-confirmed installer
-    elif platform.system() == "Darwin":
-        subprocess.Popen(["open", str(dest)])
+                         follow_redirects=True, timeout=60,
+                         trust_env=False).text
+    except Exception:
+        sums = ""
+    expected = _expected_sha(name, sums) if sums else None
+    cached = False
+    if dest.is_file() and expected and _sha256(dest) == expected:
+        cached = True
+        _set("cached", 70, cached=True, downloaded=dest.stat().st_size,
+             total=dest.stat().st_size, speed=0, eta=0)
     else:
-        subprocess.Popen(["xdg-open", str(dest)])
-    _set("done", 100, done=True)
+        if dest.is_file():
+            dest.unlink(missing_ok=True)
+        _set("download", 15, downloaded=0,
+             total=int(asset.get("size") or 0))
+        _download(asset["url"], dest,
+                  total_hint=int(asset.get("size") or 0))
+        _set("verify", 72, speed=0, eta=None)
+        if expected and _sha256(dest) != expected:
+            dest.unlink(missing_ok=True)
+            raise RuntimeError(f"Checksum mismatch for {name}")
+    _prune_cache(dest)
+    _write_pending(version, build, dest)
+    _set("install", 80, cached=cached, speed=0, eta=None)
+    installed = _install_desktop(dest)
+    if installed:
+        _set("done", 100, done=True, restart_ready=True,
+             installer_opened=False)
+    else:
+        # Installer merely opened: not done, no restart offer yet.
+        # The pending marker makes the next check say plainly that
+        # the update is not installed if the build is still old.
+        _set("installer_opened", 90, done=True, restart_ready=False,
+             installer_opened=True)
 
 
 def _snapshot_code() -> Path:
@@ -498,7 +671,7 @@ def _apply_server(latest: dict) -> None:
     try:
         tarball = tmp / f"chiron-{version}.tar.gz"
         _set("download", 25)
-        _download(_asset(latest, tarball.name)["url"], tarball)
+        _download(_asset(latest, tarball.name)["url"], tarball, total_hint=int(_asset(latest, tarball.name).get("size") or 0), progress_from=25, progress_to=45)
         _set("verify", 45)
         sums = httpx.get(_asset(latest, "SHA256SUMS")["url"],
                          follow_redirects=True, timeout=60, trust_env=False).text
@@ -548,7 +721,7 @@ def _apply_server(latest: dict) -> None:
         return
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    _set("restart", 100, done=True)
+    _set("restart", 100, done=True, restart_ready=True)
 
     def restart() -> None:
         # Spawn the replacement detached via start.sh, then exit. An
@@ -597,7 +770,11 @@ async def apply(body: ApplyBody,
         if _state["running"]:
             raise HTTPException(409, "An update is already running")
         _state.update(running=True, step="check", progress=2,
-                      error="", error_code="", done=False, mode=mode)
+                      error="", error_code="", done=False, mode=mode,
+                      downloaded=0, total=0, speed=0, eta=None,
+                      cached=False, restart_ready=False,
+                      installer_opened=False,
+                      started_at=datetime.now(timezone.utc).isoformat())
     async with httpx.AsyncClient(timeout=20, follow_redirects=True, trust_env=False) as c:
         latest = await _latest(c)
     latest.pop("build_sha", None)
