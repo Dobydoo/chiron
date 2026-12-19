@@ -285,12 +285,16 @@ jobs:
         run: |
           set -euo pipefail
           B=desktop/src-tauri/target/release/bundle
+          # List to files first: grep -q on a pipe SIGPIPEs the
+          # producer and pipefail then fails the step.
+          dpkg-deb -c "$B"/deb/*.deb > /tmp/deb-files.txt
+          rpm -qlp "$B"/rpm/*.rpm > /tmp/rpm-files.txt
           echo "== deb =="
-          dpkg-deb -c "$B"/deb/*.deb | grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' || true
-          dpkg-deb -c "$B"/deb/*.deb | grep -q 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml'
+          grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' /tmp/deb-files.txt || true
+          grep -q 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml' /tmp/deb-files.txt
           echo "== rpm =="
-          rpm -qlp "$B"/rpm/*.rpm | grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' || true
-          rpm -qlp "$B"/rpm/*.rpm | grep -qx '/usr/share/metainfo/app.usechiron.desktop.metainfo.xml'
+          grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' /tmp/rpm-files.txt || true
+          grep -qx '/usr/share/metainfo/app.usechiron.desktop.metainfo.xml' /tmp/rpm-files.txt
           echo "metainfo present in deb and rpm"
 
       # Job logs need repo admin rights to download; keep the failing
@@ -477,10 +481,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tar --zstd -tf packaging/arch/*.pkg.tar.zst \
-            | grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' || true
-          tar --zstd -tf packaging/arch/*.pkg.tar.zst \
-            | grep -qx 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml'
+          tar --zstd -tf packaging/arch/*.pkg.tar.zst > /tmp/arch-files.txt
+          grep -E 'metainfo|applications/.*\.desktop|icons/.*chiron' /tmp/arch-files.txt || true
+          grep -qx 'usr/share/metainfo/app.usechiron.desktop.metainfo.xml' /tmp/arch-files.txt
           echo "metainfo present in Arch package"
 
       - name: Rename Arch package to the uniform asset pattern
