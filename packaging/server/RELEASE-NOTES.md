@@ -55,6 +55,22 @@ Here is everything new in this version, in plain words.
   books it has found so far, up to 20 per search, and you can load
   more when you want. No more long loading bar with no sign of life.
 
+- **Reading feels like a real book.** Page turns no longer flash
+  old and new text over each other, and every page keeps the same
+  margins instead of drifting with the book's own styling. A new
+  text button in the reader lets you change font size, serif or
+  sans, line spacing, page margins, and theme, and a full screen
+  button makes reading on a phone or small window much nicer. Your
+  choices are remembered and your place in the book stays put.
+- **Finished downloads open with one click.** In the Downloads
+  panel, the title of a book that has finished downloading now
+  opens it straight in the reader. Books still downloading or
+  processing stay plain until they are ready.
+- **The desktop app shows its real name and icon.** In your dock,
+  task switcher, and window title it now appears as Chiron Desktop
+  with the Chiron logo, instead of a raw program name and a generic
+  icon.
+
 ## Desktop
 
 Download the installer for your system from the release assets:
